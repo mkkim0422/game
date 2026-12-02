@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "note": "수치는 플레이테스트 전 초안. damage는 무기 공격력 대비 배율, 시간은 초, 거리는 px(640x360 기준, 캐릭터 48px).",
+  "version": 2,
+  "note": "수치는 플레이테스트 전 초안. damage는 무기 공격력 대비 배율, 시간은 초, 거리는 px(640x360 기준, 캐릭터 48px). v2: 성장 공식(player_progression)과 룬 3슬롯(skill_runes) 추가.",
   "grades": {
     "common": {
       "name": "일반",
@@ -46,6 +46,563 @@
       "duration": 0.18,
       "cooldown": 1.2,
       "invulnerable": 0.15
+    }
+  },
+  "player_progression": {
+    "note": "플레이어 성장의 단일 기준. stages_master의 recommended_power는 이 표의 공식과 expected_build로 계산된다.",
+    "aether_level": {
+      "name": "에테르 레벨",
+      "min": 1,
+      "max": 60,
+      "xp_sources": [
+        "던전 클리어(stages_master의 xp_reward.clear)",
+        "적 처치(xp_reward.per_kill)"
+      ],
+      "attack_growth_per_level": 1.07,
+      "max_hp_growth_per_level": 1.062,
+      "base_max_hp": 100,
+      "xp_to_next_formula": "round(80 * level ^ 1.6, -1)",
+      "table": [
+        {
+          "level": 1,
+          "attack_mult": 1.0,
+          "max_hp": 100,
+          "xp_to_next": 80
+        },
+        {
+          "level": 2,
+          "attack_mult": 1.07,
+          "max_hp": 106,
+          "xp_to_next": 240
+        },
+        {
+          "level": 3,
+          "attack_mult": 1.145,
+          "max_hp": 113,
+          "xp_to_next": 460
+        },
+        {
+          "level": 4,
+          "attack_mult": 1.225,
+          "max_hp": 120,
+          "xp_to_next": 740
+        },
+        {
+          "level": 5,
+          "attack_mult": 1.311,
+          "max_hp": 127,
+          "xp_to_next": 1050
+        },
+        {
+          "level": 6,
+          "attack_mult": 1.403,
+          "max_hp": 135,
+          "xp_to_next": 1410
+        },
+        {
+          "level": 7,
+          "attack_mult": 1.501,
+          "max_hp": 143,
+          "xp_to_next": 1800
+        },
+        {
+          "level": 8,
+          "attack_mult": 1.606,
+          "max_hp": 152,
+          "xp_to_next": 2230
+        },
+        {
+          "level": 9,
+          "attack_mult": 1.718,
+          "max_hp": 162,
+          "xp_to_next": 2690
+        },
+        {
+          "level": 10,
+          "attack_mult": 1.838,
+          "max_hp": 172,
+          "xp_to_next": 3180
+        },
+        {
+          "level": 11,
+          "attack_mult": 1.967,
+          "max_hp": 182,
+          "xp_to_next": 3710
+        },
+        {
+          "level": 12,
+          "attack_mult": 2.105,
+          "max_hp": 194,
+          "xp_to_next": 4260
+        },
+        {
+          "level": 13,
+          "attack_mult": 2.252,
+          "max_hp": 206,
+          "xp_to_next": 4850
+        },
+        {
+          "level": 14,
+          "attack_mult": 2.41,
+          "max_hp": 219,
+          "xp_to_next": 5460
+        },
+        {
+          "level": 15,
+          "attack_mult": 2.579,
+          "max_hp": 232,
+          "xp_to_next": 6090
+        },
+        {
+          "level": 16,
+          "attack_mult": 2.759,
+          "max_hp": 247,
+          "xp_to_next": 6760
+        },
+        {
+          "level": 17,
+          "attack_mult": 2.952,
+          "max_hp": 262,
+          "xp_to_next": 7440
+        },
+        {
+          "level": 18,
+          "attack_mult": 3.159,
+          "max_hp": 278,
+          "xp_to_next": 8160
+        },
+        {
+          "level": 19,
+          "attack_mult": 3.38,
+          "max_hp": 295,
+          "xp_to_next": 8890
+        },
+        {
+          "level": 20,
+          "attack_mult": 3.617,
+          "max_hp": 314,
+          "xp_to_next": 9650
+        },
+        {
+          "level": 21,
+          "attack_mult": 3.87,
+          "max_hp": 333,
+          "xp_to_next": 10440
+        },
+        {
+          "level": 22,
+          "attack_mult": 4.141,
+          "max_hp": 354,
+          "xp_to_next": 11250
+        },
+        {
+          "level": 23,
+          "attack_mult": 4.43,
+          "max_hp": 376,
+          "xp_to_next": 12070
+        },
+        {
+          "level": 24,
+          "attack_mult": 4.741,
+          "max_hp": 399,
+          "xp_to_next": 12920
+        },
+        {
+          "level": 25,
+          "attack_mult": 5.072,
+          "max_hp": 424,
+          "xp_to_next": 13800
+        },
+        {
+          "level": 26,
+          "attack_mult": 5.427,
+          "max_hp": 450,
+          "xp_to_next": 14690
+        },
+        {
+          "level": 27,
+          "attack_mult": 5.807,
+          "max_hp": 478,
+          "xp_to_next": 15610
+        },
+        {
+          "level": 28,
+          "attack_mult": 6.214,
+          "max_hp": 507,
+          "xp_to_next": 16540
+        },
+        {
+          "level": 29,
+          "attack_mult": 6.649,
+          "max_hp": 539,
+          "xp_to_next": 17500
+        },
+        {
+          "level": 30,
+          "attack_mult": 7.114,
+          "max_hp": 572,
+          "xp_to_next": 18470
+        },
+        {
+          "level": 31,
+          "attack_mult": 7.612,
+          "max_hp": 608,
+          "xp_to_next": 19470
+        },
+        {
+          "level": 32,
+          "attack_mult": 8.145,
+          "max_hp": 645,
+          "xp_to_next": 20480
+        },
+        {
+          "level": 33,
+          "attack_mult": 8.715,
+          "max_hp": 685,
+          "xp_to_next": 21510
+        },
+        {
+          "level": 34,
+          "attack_mult": 9.325,
+          "max_hp": 728,
+          "xp_to_next": 22570
+        },
+        {
+          "level": 35,
+          "attack_mult": 9.978,
+          "max_hp": 773,
+          "xp_to_next": 23640
+        },
+        {
+          "level": 36,
+          "attack_mult": 10.677,
+          "max_hp": 821,
+          "xp_to_next": 24730
+        },
+        {
+          "level": 37,
+          "attack_mult": 11.424,
+          "max_hp": 872,
+          "xp_to_next": 25840
+        },
+        {
+          "level": 38,
+          "attack_mult": 12.224,
+          "max_hp": 926,
+          "xp_to_next": 26960
+        },
+        {
+          "level": 39,
+          "attack_mult": 13.079,
+          "max_hp": 983,
+          "xp_to_next": 28110
+        },
+        {
+          "level": 40,
+          "attack_mult": 13.995,
+          "max_hp": 1044,
+          "xp_to_next": 29270
+        },
+        {
+          "level": 41,
+          "attack_mult": 14.974,
+          "max_hp": 1109,
+          "xp_to_next": 30450
+        },
+        {
+          "level": 42,
+          "attack_mult": 16.023,
+          "max_hp": 1178,
+          "xp_to_next": 31640
+        },
+        {
+          "level": 43,
+          "attack_mult": 17.144,
+          "max_hp": 1251,
+          "xp_to_next": 32860
+        },
+        {
+          "level": 44,
+          "attack_mult": 18.344,
+          "max_hp": 1328,
+          "xp_to_next": 34090
+        },
+        {
+          "level": 45,
+          "attack_mult": 19.628,
+          "max_hp": 1411,
+          "xp_to_next": 35340
+        },
+        {
+          "level": 46,
+          "attack_mult": 21.002,
+          "max_hp": 1498,
+          "xp_to_next": 36600
+        },
+        {
+          "level": 47,
+          "attack_mult": 22.473,
+          "max_hp": 1591,
+          "xp_to_next": 37880
+        },
+        {
+          "level": 48,
+          "attack_mult": 24.046,
+          "max_hp": 1690,
+          "xp_to_next": 39180
+        },
+        {
+          "level": 49,
+          "attack_mult": 25.729,
+          "max_hp": 1795,
+          "xp_to_next": 40500
+        },
+        {
+          "level": 50,
+          "attack_mult": 27.53,
+          "max_hp": 1906,
+          "xp_to_next": 41830
+        },
+        {
+          "level": 51,
+          "attack_mult": 29.457,
+          "max_hp": 2024,
+          "xp_to_next": 43170
+        },
+        {
+          "level": 52,
+          "attack_mult": 31.519,
+          "max_hp": 2150,
+          "xp_to_next": 44530
+        },
+        {
+          "level": 53,
+          "attack_mult": 33.725,
+          "max_hp": 2283,
+          "xp_to_next": 45910
+        },
+        {
+          "level": 54,
+          "attack_mult": 36.086,
+          "max_hp": 2424,
+          "xp_to_next": 47310
+        },
+        {
+          "level": 55,
+          "attack_mult": 38.612,
+          "max_hp": 2575,
+          "xp_to_next": 48720
+        },
+        {
+          "level": 56,
+          "attack_mult": 41.315,
+          "max_hp": 2734,
+          "xp_to_next": 50140
+        },
+        {
+          "level": 57,
+          "attack_mult": 44.207,
+          "max_hp": 2904,
+          "xp_to_next": 51580
+        },
+        {
+          "level": 58,
+          "attack_mult": 47.302,
+          "max_hp": 3084,
+          "xp_to_next": 53040
+        },
+        {
+          "level": 59,
+          "attack_mult": 50.613,
+          "max_hp": 3275,
+          "xp_to_next": 54510
+        },
+        {
+          "level": 60,
+          "attack_mult": 54.156,
+          "max_hp": 3478,
+          "xp_to_next": null
+        }
+      ]
+    },
+    "armor": {
+      "note": "갑옷은 무기와 같은 5등급(grades.power_mult)을 쓴다. 등급 배율은 최대 체력과 방어도에 곱해진다. 외형은 능력치와 무관하며 광장의 거울에서 바꾼다.",
+      "base_armor_value": 10,
+      "grade_mult": {
+        "common": 1.0,
+        "uncommon": 1.3,
+        "rare": 1.8,
+        "legendary": 2.6,
+        "mythic": 3.8
+      },
+      "looks": [
+        {
+          "id": "wanderer",
+          "name": "방랑자의 옷",
+          "male": "res://assets/sprites/characters/char_r0_c0.png",
+          "female": "res://assets/sprites/characters/char_r2_c0.png"
+        },
+        {
+          "id": "plate",
+          "name": "기사의 판금",
+          "male": "res://assets/sprites/characters/char_r0_c2.png",
+          "female": "res://assets/sprites/characters/char_r2_c2.png"
+        },
+        {
+          "id": "ranger",
+          "name": "순찰자의 두건",
+          "male": "res://assets/sprites/characters/char_r0_c4.png",
+          "female": "res://assets/sprites/characters/char_r2_c4.png"
+        },
+        {
+          "id": "shadow",
+          "name": "그림자 복면",
+          "male": "res://assets/sprites/characters/char_r0_c5.png",
+          "female": "res://assets/sprites/characters/char_r2_c5.png"
+        },
+        {
+          "id": "arcane",
+          "name": "비전 로브",
+          "male": "res://assets/sprites/characters/char_r0_c6.png",
+          "female": "res://assets/sprites/characters/char_r2_c6.png"
+        }
+      ]
+    },
+    "enhancement": {
+      "name": "대장간 강화",
+      "min": 0,
+      "max": 15,
+      "mult_per_step": 1.12,
+      "applies_to": {
+        "weapon": [
+          "attack"
+        ],
+        "armor": [
+          "max_hp",
+          "armor_value"
+        ]
+      },
+      "unlocked_at": "a1_s10",
+      "table": [
+        {
+          "step": 0,
+          "mult": 1.0
+        },
+        {
+          "step": 1,
+          "mult": 1.12
+        },
+        {
+          "step": 2,
+          "mult": 1.254
+        },
+        {
+          "step": 3,
+          "mult": 1.405
+        },
+        {
+          "step": 4,
+          "mult": 1.574
+        },
+        {
+          "step": 5,
+          "mult": 1.762
+        },
+        {
+          "step": 6,
+          "mult": 1.974
+        },
+        {
+          "step": 7,
+          "mult": 2.211
+        },
+        {
+          "step": 8,
+          "mult": 2.476
+        },
+        {
+          "step": 9,
+          "mult": 2.773
+        },
+        {
+          "step": 10,
+          "mult": 3.106
+        },
+        {
+          "step": 11,
+          "mult": 3.479
+        },
+        {
+          "step": 12,
+          "mult": 3.896
+        },
+        {
+          "step": 13,
+          "mult": 4.363
+        },
+        {
+          "step": 14,
+          "mult": 4.887
+        },
+        {
+          "step": 15,
+          "mult": 5.474
+        }
+      ]
+    },
+    "boss_base_hp": {
+      "mid_boss": 3500,
+      "act_boss": 6000,
+      "final_boss": 9000,
+      "overrides": {
+        "a1_s05": 1100
+      },
+      "overrides_note": "첫 보스전(1-5)은 25~30초 안에 끝나도록 기본 체력만 낮춘다. 공식은 동일."
+    },
+    "formulas": {
+      "attack": "weapon.base_attack * 1.07^(level-1) * grades[weapon.grade].power_mult * 1.12^weapon.enhance",
+      "max_hp": "100 * 1.062^(level-1) * grades[armor.grade].power_mult * 1.12^armor.enhance",
+      "armor_value": "10 * grades[armor.grade].power_mult * 1.12^armor.enhance",
+      "damage_reduction": "min(0.6, armor_value / (armor_value + 60 * stage.enemy_scale.damage))",
+      "effective_dps": "attack * weapon.basic_dps_mult * (1 + crit_chance * (crit_mult - 1))",
+      "combat_power": "int((effective_dps * 2.5) + (max_hp * 0.4) + (armor_value * 3.0))",
+      "boss_hp": "base_hp * (1.085 ^ stage_index)   # stage_index = 전체 순번 1~60 (stages[].order), base_hp = boss_base_hp.overrides[스테이지 id]가 있으면 그 값, 없으면 boss_base_hp[보스 종류]",
+      "compare": "월드맵은 combat_power와 stage.recommended_power를 실시간 비교한다. 80% 미만 '위험', 80~100% '도전', 100% 이상 '적정'."
+    },
+    "crit": {
+      "base_chance": 0.05,
+      "base_mult": 1.5
+    },
+    "expected_build": {
+      "note": "recommended_power 계산용 기준 장비. 스테이지 전체 순번 g에 대해 level=g.",
+      "grade_by_order": [
+        [
+          10,
+          "common"
+        ],
+        [
+          20,
+          "uncommon"
+        ],
+        [
+          35,
+          "rare"
+        ],
+        [
+          50,
+          "legendary"
+        ],
+        [
+          60,
+          "mythic"
+        ]
+      ],
+      "enhance_by_order": "min(15, (g - 1) // 4)"
+    },
+    "enemy_growth": {
+      "hp_per_stage": 1.085,
+      "damage_per_stage": 1.093,
+      "target": "기대 장비 기준으로 전 구간에서 일반 적에게 10~20대 맞으면 사망"
     }
   },
   "weapon_classes": {
@@ -113,41 +670,46 @@
         "move_speed_mult": 0.6,
         "note": "시전 중 경직 면역"
       },
-      "mod_runes": [
+      "basic_dps_mult": 2.603,
+      "form_runes": [
         {
-          "id": "gs_rune_quake",
-          "name": "지진의 룬",
-          "effect": "회전 베기가 끝날 때 지면 강타 추가",
-          "change": {
-            "finisher": {
-              "damage": 2.2,
-              "radius": 72,
-              "stun": 0.8
-            }
-          }
-        },
-        {
-          "id": "gs_rune_vortex",
-          "name": "소용돌이의 룬",
-          "effect": "회전 중 주변 적을 끌어당김, 지속시간 +0.6초",
-          "change": {
-            "pull_radius": 110,
-            "duration": 1.8,
-            "ticks": 7
-          }
-        },
-        {
-          "id": "gs_rune_execution",
+          "id": "gs_form_execution",
           "name": "처형의 룬",
-          "effect": "회전 대신 한 번의 일격으로 변경, 체력 30% 이하 적에게 2배 피해",
+          "effect": "회전 대신 한 번의 일격. 체력 30% 이하 적에게 2배 피해",
           "change": {
             "type": "melee_arc",
-            "damage": 4.0,
-            "arc": 180,
+            "damage": 3.2,
+            "arc": 140,
             "range": 60,
-            "execute_threshold": 0.3,
-            "execute_mult": 2.0,
-            "cooldown": 9.0
+            "execute_below": 0.3,
+            "execute_mult": 2.0
+          }
+        },
+        {
+          "id": "gs_form_quake",
+          "name": "지진의 룬",
+          "effect": "검을 내리꽂아 전방 직선으로 균열 3개가 차례로 터짐",
+          "change": {
+            "type": "ground_line",
+            "damage": 1.3,
+            "hits": 3,
+            "length": 180,
+            "width": 36,
+            "stagger": 0.3
+          }
+        },
+        {
+          "id": "gs_form_vortex",
+          "name": "소용돌이의 룬",
+          "effect": "제자리에서 1.8초 회전하며 적을 끌어당기고 끝에 폭발",
+          "change": {
+            "type": "channel_pull",
+            "damage": 0.5,
+            "ticks": 6,
+            "duration": 1.8,
+            "radius": 70,
+            "pull": 40,
+            "finisher_damage": 1.6
           }
         }
       ],
@@ -217,11 +779,12 @@
         "radius": 60,
         "cast_range": 260
       },
-      "mod_runes": [
+      "basic_dps_mult": 2.105,
+      "form_runes": [
         {
-          "id": "bow_rune_split",
+          "id": "bow_form_split",
           "name": "갈래의 룬",
-          "effect": "화살비 대신 전방 부채꼴로 화살 7발 발사",
+          "effect": "화살비 대신 전방 부채꼴로 화살 7발",
           "change": {
             "type": "projectile_fan",
             "count": 7,
@@ -231,22 +794,29 @@
           }
         },
         {
-          "id": "bow_rune_snare",
-          "name": "올가미의 룬",
-          "effect": "화살비 범위 안의 적 이동속도 -60%, 범위 +25%",
+          "id": "bow_form_backstep",
+          "name": "후퇴 사격의 룬",
+          "effect": "뒤로 뛰어오르며 떠난 자리에 화살비. 도약 중 무적",
           "change": {
-            "slow": 0.6,
-            "radius": 75
+            "type": "leap_back_volley",
+            "leap_back": 90,
+            "invulnerable": 0.3,
+            "damage": 0.5,
+            "ticks": 6,
+            "radius": 60
           }
         },
         {
-          "id": "bow_rune_backstep",
-          "name": "후퇴 사격의 룬",
-          "effect": "뒤로 뛰어오르며 발밑에 화살비 — 시전 중 무적",
+          "id": "bow_form_snipe",
+          "name": "저격의 룬",
+          "effect": "0.8초 조준 후 화면 끝까지 관통하는 한 발",
           "change": {
-            "leap_back": 90,
-            "invulnerable": 0.3,
-            "cast_range": 0
+            "type": "piercing_line",
+            "windup": 0.8,
+            "damage": 4.5,
+            "width": 14,
+            "pierce": "all",
+            "cooldown": 10.0
           }
         }
       ],
@@ -329,37 +899,41 @@
         "damage": 1.8,
         "note": "가장 가까운 적의 등 뒤로 순간이동, 다음 공격 1회 확정 치명타"
       },
-      "mod_runes": [
+      "basic_dps_mult": 4.0,
+      "form_runes": [
         {
-          "id": "dg_rune_chain",
-          "name": "연쇄 암살의 룬",
-          "effect": "그림자 걸음으로 적을 처치하면 재사용 대기시간 초기화",
-          "change": {
-            "reset_on_kill": true
-          }
-        },
-        {
-          "id": "dg_rune_smoke",
-          "name": "연막의 룬",
-          "effect": "출발 지점에 연막을 남김 — 2초간 적이 대상을 잃음",
-          "change": {
-            "smoke": {
-              "radius": 50,
-              "duration": 2.0
-            }
-          }
-        },
-        {
-          "id": "dg_rune_fan",
+          "id": "dg_form_fan",
           "name": "칼날 부채의 룬",
           "effect": "순간이동 대신 주변 360도로 단검 12개 투척",
           "change": {
             "type": "projectile_ring",
             "count": 12,
-            "damage": 0.9,
-            "speed": 360,
-            "range": 160,
-            "cooldown": 6.0
+            "damage": 0.7,
+            "range": 150
+          }
+        },
+        {
+          "id": "dg_form_chain",
+          "name": "연쇄 암습의 룬",
+          "effect": "가까운 적 최대 3명의 등 뒤로 차례로 순간이동하며 벰",
+          "change": {
+            "type": "blink_chain",
+            "targets": 3,
+            "damage": 1.2,
+            "blink_range": 130,
+            "cooldown": 6.5
+          }
+        },
+        {
+          "id": "dg_form_smoke",
+          "name": "연막의 룬",
+          "effect": "발밑에 3초 연막. 안의 적은 대상을 잃고 나는 공격 속도 +30%",
+          "change": {
+            "type": "zone_buff",
+            "radius": 64,
+            "duration": 3.0,
+            "attack_speed": 0.3,
+            "enemy_lose_target": true
           }
         }
       ],
@@ -417,9 +991,10 @@
         "windup": 0.35,
         "knockback": 90
       },
-      "mod_runes": [
+      "basic_dps_mult": 2.0,
+      "form_runes": [
         {
-          "id": "st_rune_meteor",
+          "id": "st_form_meteor",
           "name": "유성의 룬",
           "effect": "자기 주변 대신 마우스 위치에 1초 뒤 낙하, 피해 +50%",
           "change": {
@@ -427,32 +1002,33 @@
             "delay": 1.0,
             "damage": 3.9,
             "radius": 70,
-            "cast_range": 240
+            "cast_range": 260
           }
         },
         {
-          "id": "st_rune_orbit",
-          "name": "공전의 룬",
-          "effect": "폭발 대신 6초간 주위를 도는 원소 구체 3개 소환",
+          "id": "st_form_orbit",
+          "name": "궤도의 룬",
+          "effect": "폭발 대신 6초간 주위를 도는 원소 구체 3개",
           "change": {
             "type": "orbitals",
             "count": 3,
-            "damage": 0.6,
             "duration": 6.0,
-            "orbit_radius": 44,
-            "cooldown": 10.0
+            "damage": 0.6,
+            "orbit_radius": 46,
+            "hit_interval": 0.5
           }
         },
         {
-          "id": "st_rune_channel",
-          "name": "집속의 룬",
+          "id": "st_form_beam",
+          "name": "광선의 룬",
           "effect": "폭발 대신 마우스 방향으로 2초간 광선 유지",
           "change": {
             "type": "channel_beam",
+            "duration": 2.0,
             "damage": 0.45,
             "ticks": 10,
-            "duration": 2.0,
-            "range": 260,
+            "length": 240,
+            "width": 16,
             "move_speed_mult": 0.4
           }
         }
@@ -528,43 +1104,44 @@
         },
         "note": "방어 중 피격되면 즉시 반격, 피격되지 않으면 약한 강타(피해 1.0)"
       },
-      "mod_runes": [
+      "basic_dps_mult": 2.254,
+      "form_runes": [
         {
-          "id": "hm_rune_shockwave",
-          "name": "충격파의 룬",
-          "effect": "반격이 전방 직선으로 뻗는 균열로 변경",
-          "change": {
-            "counter": {
-              "type": "line",
-              "damage": 2.0,
-              "length": 200,
-              "width": 36,
-              "stun": 0.8
-            }
-          }
-        },
-        {
-          "id": "hm_rune_aegis",
-          "name": "방벽의 룬",
-          "effect": "방어 성공 시 최대 체력 20%의 보호막 4초",
-          "change": {
-            "shield_on_guard": {
-              "amount": 0.2,
-              "duration": 4.0
-            }
-          }
-        },
-        {
-          "id": "hm_rune_leap",
+          "id": "hm_form_leap",
           "name": "도약의 룬",
           "effect": "방어 대신 마우스 위치로 뛰어올라 착지 강타",
           "change": {
             "type": "leap_slam",
-            "leap_range": 150,
-            "damage": 2.8,
-            "radius": 64,
-            "stun": 0.8,
-            "cooldown": 9.0
+            "leap_range": 160,
+            "damage": 2.6,
+            "radius": 60,
+            "stun": 0.8
+          }
+        },
+        {
+          "id": "hm_form_shockwave",
+          "name": "균열의 룬",
+          "effect": "방어 대신 전방 직선으로 뻗는 균열. 맞은 적 기절",
+          "change": {
+            "type": "ground_line",
+            "damage": 2.2,
+            "hits": 1,
+            "length": 200,
+            "width": 40,
+            "stun": 0.7
+          }
+        },
+        {
+          "id": "hm_form_aegis",
+          "name": "성역의 룬",
+          "effect": "4초간 성역 전개. 안에서 받는 피해 -50%, 끝날 때 막아낸 피해만큼 폭발",
+          "change": {
+            "type": "zone_guard",
+            "radius": 72,
+            "duration": 4.0,
+            "damage_reduction": 0.5,
+            "release_ratio": 1.0,
+            "release_min_damage": 1.5
           }
         }
       ],
@@ -575,15 +1152,195 @@
       }
     }
   },
-  "skill_rune_rules": {
-    "note": "개조 스킬 룬은 연성 마법진의 재료 룬(대장장이/화염/도박사)과 다른 것. 무기 클래스별 3종 중 장착 슬롯 수만큼 선택.",
-    "socket_unlocks": {
-      "skill_rune_socket_1": "a2_s05",
-      "skill_rune_socket_2": "a2_s15",
-      "skill_rune_socket_3": "a3_s15"
+  "skill_runes": {
+    "note": "개조 스킬 룬은 연성 마법진의 재료 룬과 다른 것. 슬롯 3개는 역할이 달라 어떤 조합이든 100% 함께 동작한다.",
+    "slots": {
+      "form": {
+        "slot": 1,
+        "name": "형태 변형",
+        "unlock": "skill_rune_socket_1",
+        "unlocked_at": "a2_s05",
+        "source": "weapon_classes[무기].form_runes 3종 중 1개",
+        "rule": "우클릭 스킬의 공격 형태를 바꾼다. change의 값이 skill의 같은 키를 덮어쓰고, 없는 키는 skill 원본을 따른다."
+      },
+      "modifier": {
+        "slot": 2,
+        "name": "원소·특수 부여",
+        "unlock": "skill_rune_socket_2",
+        "unlocked_at": "a2_s15",
+        "source": "skill_runes.modifier_pool 중 1개 (모든 무기 공용)",
+        "rule": "어떤 형태 룬을 끼웠든 우클릭 스킬(on_skill)과 기본 공격(on_basic)에 함께 적용된다."
+      },
+      "catalyst": {
+        "slot": 3,
+        "name": "증폭·유틸",
+        "unlock": "skill_rune_socket_3",
+        "unlocked_at": "a3_s15",
+        "source": "skill_runes.catalyst_pool 중 1개 (모든 무기 공용)",
+        "rule": "수치만 바꾼다. 형태 룬이 바꾼 뒤의 최종 수치에 곱해진다."
+      }
     },
-    "exclusive": "스킬의 type을 바꾸는 룬(change.type이 있는 룬)은 한 번에 하나만 장착 가능",
-    "acquire": "룬 각인사에게 재료로 구매하거나 중간 보스 첫 클리어 보상"
+    "stacking": {
+      "with_weapon_element": "부여 룬의 원소가 무기 원소와 같으면 상태이상 축적 +50%. 다르면 둘 다 걸리되 룬 쪽 상태이상은 지속시간 50%.",
+      "with_special_option": "같은 종류(연쇄·흡혈·보호막)는 수치를 더한다. 흡혈의 초당 회복 상한은 둘 중 큰 값 하나만 적용.",
+      "tick_skills": "여러 번 때리는 스킬(ticks)은 부여 룬의 on_skill 효과를 시전당 1번만 발동한다."
+    },
+    "acquire": "룬 각인사에게 재료로 구매하거나 중간 보스 첫 클리어 보상",
+    "modifier_pool": [
+      {
+        "id": "mod_ember",
+        "name": "불씨의 룬",
+        "element": "fire",
+        "effect": "스킬 적중 지점에 화염 폭발, 기본 공격 4번째마다 화상",
+        "on_skill": {
+          "explosion_damage": 0.8,
+          "radius": 40,
+          "apply": "burn"
+        },
+        "on_basic": {
+          "every_n_hits": 4,
+          "apply": "burn"
+        }
+      },
+      {
+        "id": "mod_rime",
+        "name": "서리의 룬",
+        "element": "frost",
+        "effect": "스킬에 맞은 적 2초간 감속 40%, 기본 공격이 한기 1중첩",
+        "on_skill": {
+          "slow": 0.4,
+          "duration": 2.0
+        },
+        "on_basic": {
+          "apply": "chill",
+          "stacks": 1
+        }
+      },
+      {
+        "id": "mod_spark",
+        "name": "전류의 룬",
+        "element": "lightning",
+        "effect": "스킬 적중 시 주변 3명에게 번개 전이, 기본 공격 15% 확률로 전이",
+        "on_skill": {
+          "chain_targets": 3,
+          "chain_damage": 0.5,
+          "chain_range": 90
+        },
+        "on_basic": {
+          "chance": 0.15,
+          "chain_targets": 1,
+          "chain_damage": 0.4
+        }
+      },
+      {
+        "id": "mod_venom",
+        "name": "맹독의 룬",
+        "element": "poison",
+        "effect": "스킬 적중 시 중독 3중첩, 기본 공격 3번째마다 중독 1중첩",
+        "on_skill": {
+          "apply": "poison",
+          "stacks": 3
+        },
+        "on_basic": {
+          "every_n_hits": 3,
+          "apply": "poison",
+          "stacks": 1
+        }
+      },
+      {
+        "id": "mod_hex",
+        "name": "저주의 룬",
+        "element": "dark",
+        "effect": "스킬에 맞은 적에게 저주, 저주 걸린 적에게 기본 공격 피해 +10%",
+        "on_skill": {
+          "apply": "curse"
+        },
+        "on_basic": {
+          "damage_vs_cursed": 0.1
+        }
+      },
+      {
+        "id": "mod_barrier",
+        "name": "수호의 룬",
+        "element": null,
+        "effect": "스킬 적중 시 최대 체력 5%의 보호막 4초, 기본 공격 10번째마다 보호막 2%",
+        "on_skill": {
+          "shield_max_hp_ratio": 0.05,
+          "duration": 4.0,
+          "max_shield_ratio": 0.2
+        },
+        "on_basic": {
+          "every_n_hits": 10,
+          "shield_max_hp_ratio": 0.02
+        }
+      },
+      {
+        "id": "mod_leech",
+        "name": "갈증의 룬",
+        "element": null,
+        "effect": "스킬 피해의 6%, 기본 공격 피해의 1.5%만큼 체력 회복",
+        "on_skill": {
+          "leech_ratio": 0.06
+        },
+        "on_basic": {
+          "leech_ratio": 0.015
+        },
+        "cap_per_sec_max_hp_ratio": 0.03
+      }
+    ],
+    "catalyst_pool": [
+      {
+        "id": "cat_quickcast",
+        "name": "신속의 촉매",
+        "effect": "우클릭 스킬 재사용 대기시간 -20%",
+        "stat": {
+          "skill_cooldown": -0.2
+        }
+      },
+      {
+        "id": "cat_expanse",
+        "name": "확장의 촉매",
+        "effect": "공격 범위와 투사체 크기 +25%",
+        "stat": {
+          "area": 0.25,
+          "projectile_size": 0.25
+        }
+      },
+      {
+        "id": "cat_keen",
+        "name": "예리함의 촉매",
+        "effect": "치명타 피해 배율 1.5배 → 2.0배",
+        "stat": {
+          "crit_mult": 0.5
+        }
+      },
+      {
+        "id": "cat_momentum",
+        "name": "기세의 촉매",
+        "effect": "대시할 때마다 우클릭 스킬 재사용 대기시간 1초 단축",
+        "stat": {
+          "skill_cooldown_on_dash": -1.0
+        }
+      },
+      {
+        "id": "cat_overflow",
+        "name": "범람의 촉매",
+        "effect": "우클릭 스킬 피해 +25%, 지속형 스킬은 지속시간도 +20%",
+        "stat": {
+          "skill_damage": 0.25,
+          "skill_duration": 0.2
+        }
+      },
+      {
+        "id": "cat_reserve",
+        "name": "비축의 촉매",
+        "effect": "우클릭 스킬을 2회까지 충전 (재사용 대기시간 +25%)",
+        "stat": {
+          "skill_charges": 1,
+          "skill_cooldown": 0.25
+        }
+      }
+    ]
   },
   "elements": {
     "fire": {

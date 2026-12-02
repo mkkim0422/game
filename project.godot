@@ -8,7 +8,12 @@ config_version=5
 
 config/name="Aether Plaza"
 config/description="에테르의 광장 — 던전에서 재료를 모아 광장 마법진으로 무기를 연성하는 2D 탑다운 액션 RPG"
+run/main_scene="res://scenes/Title.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+Game="*res://scripts/Game.gd"
 
 [display]
 
@@ -18,6 +23,11 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
+
+[gui]
+
+theme/custom_font="res://assets/fonts/Galmuri11.ttf"
+theme/default_font_size=12
 
 [rendering]
 
