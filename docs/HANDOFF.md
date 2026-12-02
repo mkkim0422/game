@@ -6,9 +6,9 @@
 
 ## 0. 다른 PC에서 이어가기 (2026-12-04 추가)
 1. `git clone https://github.com/mkkim0422/game.git C:\game` (다른 폴더여도 된다. 이미 받아 둔 PC라면 `git pull`)
-2. Godot 4.7.2 Windows 64비트 표준판(.NET 아님)을 https://godotengine.org/download/archive/ 에서 받아 `C:	ools\godot\`에 압축을 푼다. 약 150MB. `Godot_v4.7.2-stable_win64.exe`와 `..._console.exe` 두 파일이 그 폴더에 있어야 한다.
+2. Godot 4.7.2 Windows 64비트 표준판(.NET 아님)을 https://godotengine.org/download/archive/ 에서 받아 `C:\tools\godot\`에 압축을 푼다. 약 150MB. `Godot_v4.7.2-stable_win64.exe`와 `..._console.exe` 두 파일이 그 폴더에 있어야 한다.
 3. 저장소 폴더의 `에테르의_광장_실행.bat`을 더블클릭한다. 처음 한 번은 에셋을 불러오느라 수십 초 걸릴 수 있다(화면이 깨지면 `<godot_console> --headless --path C:\game --import`를 한 번 돌린 뒤 다시 실행).
-4. 세이브(`%APPDATA%\Godotpp_userdata\Aether Plaza\savegame.json`)는 저장소에 없다. 새 PC에서는 새 게임으로 시작한다. 옮기려면 이 파일을 같은 위치에 복사한다.
+4. 세이브(`%APPDATA%\Godot\app_userdata\Aether Plaza\savegame.json`)는 저장소에 없다. 새 PC에서는 새 게임으로 시작한다. 옮기려면 이 파일을 같은 위치에 복사한다.
 5. 에셋을 다시 자를 때만 Python 3 + `pip install pillow numpy`가 필요하다. 게임 실행에는 필요 없다.
 6. 클로드 코드의 기억 파일은 PC마다 따로다. 새 PC의 클로드 코드에는 "docs/HANDOFF.md를 읽고 이어서 하자"로 시작한다.
 
