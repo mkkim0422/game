@@ -1,0 +1,3787 @@
+{
+  "Gemini_Generated_Image_js6y6zjs6y6zjs6y.png": {
+    "action": "keep",
+    "out": "assets/maps/town_plaza_v1.png"
+  },
+  "Gemini_Generated_Image_9vtx949vtx949vtx (1).png": {
+    "action": "keep",
+    "out": "assets/maps/town_plaza_v2.png"
+  },
+  "Gemini_Generated_Image_js6y6zjs6y6zjs6y (1).png": {
+    "action": "keep",
+    "out": "assets/ui/world_map_v1.png"
+  },
+  "Gemini_Generated_Image_9vtx949vtx949vtx.png": {
+    "action": "keep",
+    "out": "assets/ui/world_map_v2.png"
+  },
+  "Gemini_Generated_Image_wps02twps02twps0.png": {
+    "action": "keep",
+    "out": "assets/ui/title_keyart.png"
+  },
+  "Gemini_Generated_Image_r11rlyr11rlyr11r.png": {
+    "action": "reference",
+    "out": "assets/concept/battle_ashen_foundry.png"
+  },
+  "Gemini_Generated_Image_r11rlyr11rlyr11r (1).png": {
+    "action": "reference",
+    "out": "assets/concept/battle_abyssal_spire.png"
+  },
+  "Gemini_Generated_Image_o70hkzo70hkzo70h (2).png": {
+    "action": "slice",
+    "watermark_pixels_removed": 5738,
+    "counts": {
+      "male": 16,
+      "female": 15
+    },
+    "count": 31,
+    "excluded": [
+      "hero_female_r1_c7"
+    ],
+    "files": [
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c0.png",
+        "group": "male",
+        "row": 0,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          113,
+          74,
+          259,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c1.png",
+        "group": "male",
+        "row": 0,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          401,
+          80,
+          557,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c2.png",
+        "group": "male",
+        "row": 0,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          814,
+          73,
+          963,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c3.png",
+        "group": "male",
+        "row": 0,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1112,
+          73,
+          1262,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c4.png",
+        "group": "male",
+        "row": 0,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1509,
+          73,
+          1656,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c5.png",
+        "group": "male",
+        "row": 0,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1783,
+          73,
+          1948,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c6.png",
+        "group": "male",
+        "row": 0,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2199,
+          80,
+          2344,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r0_c7.png",
+        "group": "male",
+        "row": 0,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2482,
+          80,
+          2639,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c0.png",
+        "group": "male",
+        "row": 1,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          62,
+          436,
+          317,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c1.png",
+        "group": "male",
+        "row": 1,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          337,
+          429,
+          606,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c2.png",
+        "group": "male",
+        "row": 1,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          779,
+          412,
+          1043,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c3.png",
+        "group": "male",
+        "row": 1,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1038,
+          407,
+          1354,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c4.png",
+        "group": "male",
+        "row": 1,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1479,
+          401,
+          1721,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c5.png",
+        "group": "male",
+        "row": 1,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1783,
+          401,
+          2007,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c6.png",
+        "group": "male",
+        "row": 1,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2154,
+          420,
+          2408,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_male_r1_c7.png",
+        "group": "male",
+        "row": 1,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2431,
+          418,
+          2747,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c0.png",
+        "group": "female",
+        "row": 0,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          104,
+          900,
+          269,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c1.png",
+        "group": "female",
+        "row": 0,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          378,
+          906,
+          542,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c2.png",
+        "group": "female",
+        "row": 0,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          837,
+          894,
+          1010,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c3.png",
+        "group": "female",
+        "row": 0,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1112,
+          894,
+          1280,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c4.png",
+        "group": "female",
+        "row": 0,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1468,
+          906,
+          1652,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c5.png",
+        "group": "female",
+        "row": 0,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1765,
+          906,
+          1962,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c6.png",
+        "group": "female",
+        "row": 0,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2196,
+          906,
+          2366,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r0_c7.png",
+        "group": "female",
+        "row": 0,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2477,
+          906,
+          2638,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c0.png",
+        "group": "female",
+        "row": 1,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          75,
+          1254,
+          304,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c1.png",
+        "group": "female",
+        "row": 1,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          355,
+          1254,
+          575,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c2.png",
+        "group": "female",
+        "row": 1,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          804,
+          1226,
+          1006,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c3.png",
+        "group": "female",
+        "row": 1,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1100,
+          1221,
+          1355,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c4.png",
+        "group": "female",
+        "row": 1,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1411,
+          1227,
+          1699,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c5.png",
+        "group": "female",
+        "row": 1,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1742,
+          1221,
+          2014,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/hero/hero_female_r1_c6.png",
+        "group": "female",
+        "row": 1,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2161,
+          1232,
+          2402,
+          1497
+        ]
+      }
+    ]
+  },
+  "Gemini_Generated_Image_e63taue63taue63t.png": {
+    "action": "slice",
+    "watermark_pixels_removed": 3458,
+    "counts": {
+      "all": 31
+    },
+    "count": 31,
+    "excluded": [
+      "char_r3_c7"
+    ],
+    "files": [
+      {
+        "file": "assets/sprites/characters/char_r0_c0.png",
+        "group": "",
+        "row": 0,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          113,
+          74,
+          258,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c1.png",
+        "group": "",
+        "row": 0,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          401,
+          80,
+          556,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c2.png",
+        "group": "",
+        "row": 0,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          787,
+          63,
+          991,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c3.png",
+        "group": "",
+        "row": 0,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1078,
+          68,
+          1262,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c4.png",
+        "group": "",
+        "row": 0,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1457,
+          76,
+          1656,
+          354
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c5.png",
+        "group": "",
+        "row": 0,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1734,
+          85,
+          1975,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c6.png",
+        "group": "",
+        "row": 0,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2130,
+          68,
+          2409,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r0_c7.png",
+        "group": "",
+        "row": 0,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2445,
+          68,
+          2703,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c0.png",
+        "group": "",
+        "row": 1,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          113,
+          390,
+          260,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c1.png",
+        "group": "",
+        "row": 1,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          409,
+          393,
+          556,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c2.png",
+        "group": "",
+        "row": 1,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          787,
+          387,
+          991,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c3.png",
+        "group": "",
+        "row": 1,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1074,
+          394,
+          1262,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c4.png",
+        "group": "",
+        "row": 1,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1452,
+          390,
+          1656,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c5.png",
+        "group": "",
+        "row": 1,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1743,
+          396,
+          1966,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c6.png",
+        "group": "",
+        "row": 1,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2167,
+          379,
+          2377,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r1_c7.png",
+        "group": "",
+        "row": 1,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2447,
+          388,
+          2679,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c0.png",
+        "group": "",
+        "row": 2,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          105,
+          901,
+          267,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c1.png",
+        "group": "",
+        "row": 2,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          378,
+          906,
+          539,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c2.png",
+        "group": "",
+        "row": 2,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          826,
+          893,
+          1032,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c3.png",
+        "group": "",
+        "row": 2,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1113,
+          901,
+          1290,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c4.png",
+        "group": "",
+        "row": 2,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1422,
+          900,
+          1658,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c5.png",
+        "group": "",
+        "row": 2,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1735,
+          912,
+          1977,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c6.png",
+        "group": "",
+        "row": 2,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2148,
+          898,
+          2435,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r2_c7.png",
+        "group": "",
+        "row": 2,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2445,
+          906,
+          2683,
+          1187
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c0.png",
+        "group": "",
+        "row": 3,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          91,
+          1221,
+          259,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c1.png",
+        "group": "",
+        "row": 3,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          360,
+          1227,
+          536,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c2.png",
+        "group": "",
+        "row": 3,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          819,
+          1215,
+          1006,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c3.png",
+        "group": "",
+        "row": 3,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1113,
+          1219,
+          1290,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c4.png",
+        "group": "",
+        "row": 3,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1438,
+          1221,
+          1642,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c5.png",
+        "group": "",
+        "row": 3,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1754,
+          1220,
+          1961,
+          1497
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/char_r3_c6.png",
+        "group": "",
+        "row": 3,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2174,
+          1227,
+          2397,
+          1497
+        ]
+      }
+    ]
+  },
+  "Gemini_Generated_Image_dqb4exdqb4exdqb4.png": {
+    "action": "slice",
+    "watermark_pixels_removed": 3201,
+    "counts": {
+      "char": 16,
+      "icon": 30
+    },
+    "count": 46,
+    "excluded": [],
+    "files": [
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c0.png",
+        "group": "char",
+        "row": 0,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          51,
+          74,
+          270,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c1.png",
+        "group": "char",
+        "row": 0,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          384,
+          85,
+          619,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c2.png",
+        "group": "char",
+        "row": 0,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          787,
+          63,
+          990,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c3.png",
+        "group": "char",
+        "row": 0,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1078,
+          69,
+          1262,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c4.png",
+        "group": "char",
+        "row": 0,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1428,
+          69,
+          1662,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c5.png",
+        "group": "char",
+        "row": 0,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1735,
+          86,
+          1974,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c6.png",
+        "group": "char",
+        "row": 0,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2126,
+          70,
+          2408,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r0_c7.png",
+        "group": "char",
+        "row": 0,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2446,
+          70,
+          2705,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c0.png",
+        "group": "char",
+        "row": 1,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          109,
+          390,
+          264,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c1.png",
+        "group": "char",
+        "row": 1,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          350,
+          401,
+          581,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c2.png",
+        "group": "char",
+        "row": 1,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          787,
+          386,
+          990,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c3.png",
+        "group": "char",
+        "row": 1,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1072,
+          395,
+          1261,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c4.png",
+        "group": "char",
+        "row": 1,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1428,
+          378,
+          1663,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c5.png",
+        "group": "char",
+        "row": 1,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1749,
+          401,
+          1982,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c6.png",
+        "group": "char",
+        "row": 1,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2168,
+          378,
+          2377,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/characters/weaponsheet_char_r1_c7.png",
+        "group": "char",
+        "row": 1,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2446,
+          388,
+          2680,
+          666
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c0.png",
+        "group": "icon",
+        "row": 0,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          62,
+          727,
+          286,
+          953
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c1.png",
+        "group": "icon",
+        "row": 0,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          327,
+          723,
+          551,
+          954
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c2.png",
+        "group": "icon",
+        "row": 0,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          572,
+          702,
+          832,
+          960
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c3.png",
+        "group": "icon",
+        "row": 0,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          844,
+          707,
+          1080,
+          953
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c4.png",
+        "group": "icon",
+        "row": 0,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1100,
+          689,
+          1359,
+          960
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c5.png",
+        "group": "icon",
+        "row": 0,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1411,
+          728,
+          1622,
+          909
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c6.png",
+        "group": "icon",
+        "row": 0,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1676,
+          716,
+          1873,
+          930
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c7.png",
+        "group": "icon",
+        "row": 0,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1944,
+          670,
+          2152,
+          933
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c8.png",
+        "group": "icon",
+        "row": 0,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2185,
+          690,
+          2413,
+          929
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r0_c9.png",
+        "group": "icon",
+        "row": 0,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2431,
+          671,
+          2702,
+          939
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c0.png",
+        "group": "icon",
+        "row": 1,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          61,
+          981,
+          274,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c1.png",
+        "group": "icon",
+        "row": 1,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          321,
+          981,
+          541,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c2.png",
+        "group": "icon",
+        "row": 1,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          585,
+          971,
+          810,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c3.png",
+        "group": "icon",
+        "row": 1,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          848,
+          968,
+          1057,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c4.png",
+        "group": "icon",
+        "row": 1,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1108,
+          959,
+          1335,
+          1205
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c5.png",
+        "group": "icon",
+        "row": 1,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1400,
+          946,
+          1616,
+          1182
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c6.png",
+        "group": "icon",
+        "row": 1,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1663,
+          940,
+          1891,
+          1181
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c7.png",
+        "group": "icon",
+        "row": 1,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1921,
+          928,
+          2167,
+          1182
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c8.png",
+        "group": "icon",
+        "row": 1,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2183,
+          940,
+          2408,
+          1182
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r1_c9.png",
+        "group": "icon",
+        "row": 1,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2437,
+          905,
+          2717,
+          1181
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c0.png",
+        "group": "icon",
+        "row": 2,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          59,
+          1244,
+          292,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c1.png",
+        "group": "icon",
+        "row": 2,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          321,
+          1244,
+          555,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c2.png",
+        "group": "icon",
+        "row": 2,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          579,
+          1243,
+          818,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c3.png",
+        "group": "icon",
+        "row": 2,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          843,
+          1247,
+          1071,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c4.png",
+        "group": "icon",
+        "row": 2,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1101,
+          1212,
+          1356,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c5.png",
+        "group": "icon",
+        "row": 2,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1400,
+          1233,
+          1644,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c6.png",
+        "group": "icon",
+        "row": 2,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1657,
+          1239,
+          1898,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c7.png",
+        "group": "icon",
+        "row": 2,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1919,
+          1207,
+          2186,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c8.png",
+        "group": "icon",
+        "row": 2,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2180,
+          1231,
+          2420,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/weapons/weaponsheet_icon_r2_c9.png",
+        "group": "icon",
+        "row": 2,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2436,
+          1184,
+          2710,
+          1479
+        ]
+      }
+    ]
+  },
+  "Gemini_Generated_Image_h6fenmh6fenmh6fe.png": {
+    "action": "slice",
+    "watermark_pixels_removed": 3732,
+    "counts": {
+      "char": 16,
+      "icon": 30
+    },
+    "count": 46,
+    "excluded": [],
+    "files": [
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c0.png",
+        "group": "char",
+        "row": 0,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          80,
+          81,
+          258,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c1.png",
+        "group": "char",
+        "row": 0,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          373,
+          85,
+          555,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c2.png",
+        "group": "char",
+        "row": 0,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          781,
+          76,
+          970,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c3.png",
+        "group": "char",
+        "row": 0,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1092,
+          81,
+          1262,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c4.png",
+        "group": "char",
+        "row": 0,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1464,
+          74,
+          1692,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c5.png",
+        "group": "char",
+        "row": 0,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1765,
+          80,
+          2020,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c6.png",
+        "group": "char",
+        "row": 0,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2158,
+          70,
+          2419,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r0_c7.png",
+        "group": "char",
+        "row": 0,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2430,
+          76,
+          2708,
+          355
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c0.png",
+        "group": "char",
+        "row": 1,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          79,
+          393,
+          259,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c1.png",
+        "group": "char",
+        "row": 1,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          380,
+          396,
+          554,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c2.png",
+        "group": "char",
+        "row": 1,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          781,
+          389,
+          973,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c3.png",
+        "group": "char",
+        "row": 1,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1090,
+          392,
+          1262,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c4.png",
+        "group": "char",
+        "row": 1,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1465,
+          384,
+          1723,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c5.png",
+        "group": "char",
+        "row": 1,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1764,
+          392,
+          2020,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c6.png",
+        "group": "char",
+        "row": 1,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2131,
+          385,
+          2421,
+          666
+        ]
+      },
+      {
+        "file": "assets/sprites/archer/archer_char_r1_c7.png",
+        "group": "char",
+        "row": 1,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2432,
+          391,
+          2671,
+          666
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c0.png",
+        "group": "icon",
+        "row": 0,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          63,
+          713,
+          297,
+          949
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c1.png",
+        "group": "icon",
+        "row": 0,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          323,
+          712,
+          562,
+          951
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c2.png",
+        "group": "icon",
+        "row": 0,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          563,
+          682,
+          835,
+          966
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c3.png",
+        "group": "icon",
+        "row": 0,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          845,
+          687,
+          1088,
+          950
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c4.png",
+        "group": "icon",
+        "row": 0,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1087,
+          681,
+          1370,
+          965
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c5.png",
+        "group": "icon",
+        "row": 0,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1410,
+          713,
+          1634,
+          939
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c6.png",
+        "group": "icon",
+        "row": 0,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1657,
+          700,
+          1898,
+          943
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c7.png",
+        "group": "icon",
+        "row": 0,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1918,
+          681,
+          2159,
+          953
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c8.png",
+        "group": "icon",
+        "row": 0,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2179,
+          672,
+          2411,
+          942
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r0_c9.png",
+        "group": "icon",
+        "row": 0,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2421,
+          665,
+          2707,
+          957
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c0.png",
+        "group": "icon",
+        "row": 1,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          66,
+          990,
+          278,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c1.png",
+        "group": "icon",
+        "row": 1,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          329,
+          990,
+          539,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c2.png",
+        "group": "icon",
+        "row": 1,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          587,
+          972,
+          817,
+          1203
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c3.png",
+        "group": "icon",
+        "row": 1,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          846,
+          968,
+          1070,
+          1200
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c4.png",
+        "group": "icon",
+        "row": 1,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1108,
+          969,
+          1340,
+          1204
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c5.png",
+        "group": "icon",
+        "row": 1,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1400,
+          976,
+          1620,
+          1198
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c6.png",
+        "group": "icon",
+        "row": 1,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1663,
+          970,
+          1887,
+          1198
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c7.png",
+        "group": "icon",
+        "row": 1,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1916,
+          951,
+          2168,
+          1201
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c8.png",
+        "group": "icon",
+        "row": 1,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2183,
+          968,
+          2408,
+          1199
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r1_c9.png",
+        "group": "icon",
+        "row": 1,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2442,
+          951,
+          2683,
+          1198
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c0.png",
+        "group": "icon",
+        "row": 2,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          71,
+          1241,
+          302,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c1.png",
+        "group": "icon",
+        "row": 2,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          333,
+          1241,
+          561,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c2.png",
+        "group": "icon",
+        "row": 2,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          593,
+          1220,
+          838,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c3.png",
+        "group": "icon",
+        "row": 2,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          847,
+          1229,
+          1080,
+          1478
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c4.png",
+        "group": "icon",
+        "row": 2,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1110,
+          1206,
+          1351,
+          1478
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c5.png",
+        "group": "icon",
+        "row": 2,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1447,
+          1227,
+          1633,
+          1478
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c6.png",
+        "group": "icon",
+        "row": 2,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1707,
+          1227,
+          1891,
+          1478
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c7.png",
+        "group": "icon",
+        "row": 2,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1970,
+          1210,
+          2172,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c8.png",
+        "group": "icon",
+        "row": 2,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2226,
+          1227,
+          2412,
+          1479
+        ]
+      },
+      {
+        "file": "assets/icons/bows/archer_icon_r2_c9.png",
+        "group": "icon",
+        "row": 2,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2451,
+          1193,
+          2711,
+          1479
+        ]
+      }
+    ]
+  },
+  "Gemini_Generated_Image_o70hkzo70hkzo70h.png": {
+    "action": "slice",
+    "watermark_pixels_removed": 4028,
+    "counts": {
+      "panel": 1,
+      "icon": 20
+    },
+    "count": 21,
+    "excluded": [],
+    "files": [
+      {
+        "file": "assets/ui/alchemy_panel_r0_c0.png",
+        "group": "panel",
+        "row": 0,
+        "col": 0,
+        "size": [
+          1246,
+          1363
+        ],
+        "source_box": [
+          83,
+          88,
+          1329,
+          1451
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r0_c0.png",
+        "group": "icon",
+        "row": 0,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1427,
+          183,
+          1658,
+          417
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r0_c1.png",
+        "group": "icon",
+        "row": 0,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1684,
+          182,
+          1914,
+          418
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r0_c2.png",
+        "group": "icon",
+        "row": 0,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1926,
+          159,
+          2192,
+          430
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r0_c3.png",
+        "group": "icon",
+        "row": 0,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2194,
+          164,
+          2436,
+          416
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r0_c4.png",
+        "group": "icon",
+        "row": 0,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2428,
+          151,
+          2714,
+          434
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r1_c0.png",
+        "group": "icon",
+        "row": 1,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1439,
+          582,
+          1644,
+          802
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r1_c1.png",
+        "group": "icon",
+        "row": 1,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1691,
+          581,
+          1907,
+          802
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r1_c2.png",
+        "group": "icon",
+        "row": 1,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1932,
+          558,
+          2177,
+          806
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r1_c3.png",
+        "group": "icon",
+        "row": 1,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2197,
+          541,
+          2423,
+          802
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r1_c4.png",
+        "group": "icon",
+        "row": 1,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2436,
+          542,
+          2699,
+          802
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r2_c0.png",
+        "group": "icon",
+        "row": 2,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1458,
+          952,
+          1626,
+          1135
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r2_c1.png",
+        "group": "icon",
+        "row": 2,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1720,
+          952,
+          1884,
+          1135
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r2_c2.png",
+        "group": "icon",
+        "row": 2,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1950,
+          920,
+          2164,
+          1140
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r2_c3.png",
+        "group": "icon",
+        "row": 2,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2212,
+          916,
+          2415,
+          1136
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r2_c4.png",
+        "group": "icon",
+        "row": 2,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2452,
+          916,
+          2684,
+          1138
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r3_c0.png",
+        "group": "icon",
+        "row": 3,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1458,
+          1273,
+          1625,
+          1469
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r3_c1.png",
+        "group": "icon",
+        "row": 3,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1720,
+          1273,
+          1883,
+          1469
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r3_c2.png",
+        "group": "icon",
+        "row": 3,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1972,
+          1256,
+          2139,
+          1469
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r3_c3.png",
+        "group": "icon",
+        "row": 3,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2209,
+          1253,
+          2418,
+          1469
+        ]
+      },
+      {
+        "file": "assets/icons/items/alchemy_icon_r3_c4.png",
+        "group": "icon",
+        "row": 3,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2455,
+          1241,
+          2680,
+          1474
+        ]
+      }
+    ]
+  },
+  "Gemini_Generated_Image_o70hkzo70hkzo70h (1).png": {
+    "action": "slice",
+    "watermark_pixels_removed": 3300,
+    "counts": {
+      "block": 7,
+      "prop": 18,
+      "monster": 20,
+      "boss": 10
+    },
+    "count": 55,
+    "excluded": [],
+    "files": [
+      {
+        "file": "assets/tiles/biome_block_r0_c0.png",
+        "group": "block",
+        "row": 0,
+        "col": 0,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          67,
+          68,
+          374,
+          378
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_block_r0_c1.png",
+        "group": "block",
+        "row": 0,
+        "col": 1,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          400,
+          68,
+          711,
+          378
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_block_r0_c2.png",
+        "group": "block",
+        "row": 0,
+        "col": 2,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          741,
+          68,
+          1037,
+          378
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_block_r0_c3.png",
+        "group": "block",
+        "row": 0,
+        "col": 3,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1123,
+          67,
+          1430,
+          378
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_block_r0_c4.png",
+        "group": "block",
+        "row": 0,
+        "col": 4,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1478,
+          67,
+          1858,
+          379
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_block_r0_c5.png",
+        "group": "block",
+        "row": 0,
+        "col": 5,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1966,
+          67,
+          2282,
+          378
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_block_r0_c6.png",
+        "group": "block",
+        "row": 0,
+        "col": 6,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          2328,
+          67,
+          2684,
+          378
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r0_c0.png",
+        "group": "prop",
+        "row": 0,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          69,
+          395,
+          223,
+          534
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r0_c1.png",
+        "group": "prop",
+        "row": 0,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          263,
+          400,
+          406,
+          533
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r0_c2.png",
+        "group": "prop",
+        "row": 0,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          447,
+          406,
+          556,
+          533
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r0_c3.png",
+        "group": "prop",
+        "row": 0,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          597,
+          396,
+          811,
+          530
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r0_c4.png",
+        "group": "prop",
+        "row": 0,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1121,
+          406,
+          1617,
+          524
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r0_c5.png",
+        "group": "prop",
+        "row": 0,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1736,
+          405,
+          1854,
+          521
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c0.png",
+        "group": "prop",
+        "row": 1,
+        "col": 0,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          69,
+          545,
+          223,
+          682
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c1.png",
+        "group": "prop",
+        "row": 1,
+        "col": 1,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          636,
+          558,
+          806,
+          671
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c2.png",
+        "group": "prop",
+        "row": 1,
+        "col": 2,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          848,
+          531,
+          1014,
+          672
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c3.png",
+        "group": "prop",
+        "row": 1,
+        "col": 3,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1122,
+          553,
+          1240,
+          673
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c4.png",
+        "group": "prop",
+        "row": 1,
+        "col": 4,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1278,
+          553,
+          1431,
+          673
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c5.png",
+        "group": "prop",
+        "row": 1,
+        "col": 5,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1480,
+          553,
+          1599,
+          673
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c6.png",
+        "group": "prop",
+        "row": 1,
+        "col": 6,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1646,
+          528,
+          1845,
+          666
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c7.png",
+        "group": "prop",
+        "row": 1,
+        "col": 7,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          1960,
+          524,
+          2040,
+          653
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c8.png",
+        "group": "prop",
+        "row": 1,
+        "col": 8,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2075,
+          496,
+          2162,
+          653
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c9.png",
+        "group": "prop",
+        "row": 1,
+        "col": 9,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2190,
+          453,
+          2292,
+          663
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c10.png",
+        "group": "prop",
+        "row": 1,
+        "col": 10,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2321,
+          405,
+          2437,
+          666
+        ]
+      },
+      {
+        "file": "assets/tiles/biome_prop_r1_c11.png",
+        "group": "prop",
+        "row": 1,
+        "col": 11,
+        "size": [
+          32,
+          32
+        ],
+        "source_box": [
+          2475,
+          450,
+          2679,
+          659
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c0.png",
+        "group": "monster",
+        "row": 0,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          126,
+          733,
+          320,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c1.png",
+        "group": "monster",
+        "row": 0,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          382,
+          733,
+          563,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c2.png",
+        "group": "monster",
+        "row": 0,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          641,
+          752,
+          801,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c3.png",
+        "group": "monster",
+        "row": 0,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          898,
+          752,
+          1028,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c4.png",
+        "group": "monster",
+        "row": 0,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1176,
+          732,
+          1337,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c5.png",
+        "group": "monster",
+        "row": 0,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1423,
+          725,
+          1592,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c6.png",
+        "group": "monster",
+        "row": 0,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1675,
+          719,
+          1831,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c7.png",
+        "group": "monster",
+        "row": 0,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1950,
+          712,
+          2174,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c8.png",
+        "group": "monster",
+        "row": 0,
+        "col": 8,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2216,
+          717,
+          2436,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r0_c9.png",
+        "group": "monster",
+        "row": 0,
+        "col": 9,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2484,
+          717,
+          2665,
+          946
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c0.png",
+        "group": "monster",
+        "row": 1,
+        "col": 0,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          126,
+          983,
+          261,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c1.png",
+        "group": "monster",
+        "row": 1,
+        "col": 1,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          381,
+          983,
+          513,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c2.png",
+        "group": "monster",
+        "row": 1,
+        "col": 2,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          641,
+          1001,
+          802,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c3.png",
+        "group": "monster",
+        "row": 1,
+        "col": 3,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          897,
+          1001,
+          1028,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c4.png",
+        "group": "monster",
+        "row": 1,
+        "col": 4,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1160,
+          966,
+          1347,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c5.png",
+        "group": "monster",
+        "row": 1,
+        "col": 5,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1422,
+          966,
+          1597,
+          1191
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c6.png",
+        "group": "monster",
+        "row": 1,
+        "col": 6,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1707,
+          967,
+          1837,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c7.png",
+        "group": "monster",
+        "row": 1,
+        "col": 7,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          1979,
+          961,
+          2179,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c8.png",
+        "group": "monster",
+        "row": 1,
+        "col": 8,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2249,
+          975,
+          2431,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/monsters/biome_monster_r1_c9.png",
+        "group": "monster",
+        "row": 1,
+        "col": 9,
+        "size": [
+          48,
+          48
+        ],
+        "source_box": [
+          2511,
+          979,
+          2689,
+          1192
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c0.png",
+        "group": "boss",
+        "row": 0,
+        "col": 0,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          41,
+          1207,
+          310,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c1.png",
+        "group": "boss",
+        "row": 0,
+        "col": 1,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          318,
+          1210,
+          536,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c2.png",
+        "group": "boss",
+        "row": 0,
+        "col": 2,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          553,
+          1213,
+          840,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c3.png",
+        "group": "boss",
+        "row": 0,
+        "col": 3,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          885,
+          1213,
+          1041,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c4.png",
+        "group": "boss",
+        "row": 0,
+        "col": 4,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1084,
+          1220,
+          1425,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c5.png",
+        "group": "boss",
+        "row": 0,
+        "col": 5,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1433,
+          1224,
+          1707,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c6.png",
+        "group": "boss",
+        "row": 0,
+        "col": 6,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1717,
+          1226,
+          1898,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c7.png",
+        "group": "boss",
+        "row": 0,
+        "col": 7,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          1944,
+          1191,
+          2232,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c8.png",
+        "group": "boss",
+        "row": 0,
+        "col": 8,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          2259,
+          1220,
+          2444,
+          1496
+        ]
+      },
+      {
+        "file": "assets/sprites/bosses/biome_boss_r0_c9.png",
+        "group": "boss",
+        "row": 0,
+        "col": 9,
+        "size": [
+          96,
+          96
+        ],
+        "source_box": [
+          2473,
+          1202,
+          2709,
+          1496
+        ]
+      }
+    ]
+  }
+}

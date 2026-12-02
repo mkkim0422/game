@@ -1,0 +1,79 @@
+{
+  "note": "Claude가 각 이미지를 직접 확인해 분류함. action: keep = 원본 그대로 복사 / reference = 참고용 보관 / slice = 워터마크 제거 + 배경 투명화 후 개별 PNG로 분리하고 size(px)로 규격화. groups의 box는 원본 픽셀 좌표 [x0, y0, x1, y1]이며 조각의 중심이 들어 있는 그룹에 배정됨. size가 null이면 원본 크기 유지.",
+  "images": [
+    { "file": "Gemini_Generated_Image_js6y6zjs6y6zjs6y.png", "role": "마을 광장 전체 맵 v1", "action": "keep", "out": "assets/maps/town_plaza_v1.png" },
+    { "file": "Gemini_Generated_Image_9vtx949vtx949vtx (1).png", "role": "마을 광장 전체 맵 v2 (와이드, 훈련장·온실 추가)", "action": "keep", "out": "assets/maps/town_plaza_v2.png" },
+    { "file": "Gemini_Generated_Image_js6y6zjs6y6zjs6y (1).png", "role": "월드맵 UI v1 (3대 지역)", "action": "keep", "out": "assets/ui/world_map_v1.png" },
+    { "file": "Gemini_Generated_Image_9vtx949vtx949vtx.png", "role": "월드맵 UI v2 (하위 던전 추가)", "action": "keep", "out": "assets/ui/world_map_v2.png" },
+    { "file": "Gemini_Generated_Image_wps02twps02twps0.png", "role": "타이틀 키아트", "action": "keep", "out": "assets/ui/title_keyart.png" },
+    { "file": "Gemini_Generated_Image_r11rlyr11rlyr11r.png", "role": "잿빛 용광로 전투 장면 시안", "action": "reference", "out": "assets/concept/battle_ashen_foundry.png" },
+    { "file": "Gemini_Generated_Image_r11rlyr11rlyr11r (1).png", "role": "심연의 첨탑 전투 장면 시안", "action": "reference", "out": "assets/concept/battle_abyssal_spire.png" },
+
+    {
+      "file": "Gemini_Generated_Image_o70hkzo70hkzo70h (2).png",
+      "role": "주인공 포즈 시트 — 남(위)/여(아래): 정면·뒷면·측면 대기, 달리기, 베기, 시전, 찌르기",
+      "action": "slice",
+      "prefix": "hero",
+      "join": [[1100, 1220, 1360, 1500]],
+      "exclude": ["hero_female_r1_c7"],
+      "groups": [
+        { "name": "male", "box": [0, 0, 2752, 730], "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/hero" },
+        { "name": "female", "box": [0, 730, 2752, 1536], "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/hero" }
+      ]
+    },
+    {
+      "file": "Gemini_Generated_Image_e63taue63taue63t.png",
+      "role": "직업별 캐릭터 시트 — 남(위 2줄)/여(아래 2줄) × 기본·기사·궁수·암살자·마법사, 정면/측면",
+      "action": "slice",
+      "prefix": "char",
+      "exclude": ["char_r3_c7"],
+      "groups": [
+        { "name": "", "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/characters" }
+      ]
+    },
+    {
+      "file": "Gemini_Generated_Image_dqb4exdqb4exdqb4.png",
+      "role": "캐릭터 4종(위 2줄) + 무기 시트(검·쌍검·지팡이·망치 × 5등급, 아래 3줄)",
+      "action": "slice",
+      "prefix": "weaponsheet",
+      "groups": [
+        { "name": "char", "box": [0, 0, 2752, 694], "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/characters" },
+        { "name": "icon", "box": [0, 694, 2752, 1536], "size": 32, "anchor": "center", "out_dir": "assets/icons/weapons" }
+      ]
+    },
+    {
+      "file": "Gemini_Generated_Image_h6fenmh6fenmh6fe.png",
+      "role": "궁수 시트 — 대기/조준 포즈(위 2줄) + 활·화살·화살통 × 5등급(아래 3줄)",
+      "action": "slice",
+      "prefix": "archer",
+      "join": [[2176, 966, 2410, 1200]],
+      "groups": [
+        { "name": "char", "box": [0, 0, 2752, 694], "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/archer" },
+        { "name": "icon", "box": [0, 694, 2752, 1536], "size": 32, "anchor": "center", "out_dir": "assets/icons/bows" }
+      ]
+    },
+    {
+      "file": "Gemini_Generated_Image_o70hkzo70hkzo70h.png",
+      "role": "연금술 UI 패널(왼쪽) + 아이템 아이콘 20종(검·갑옷·반지·재료/룬 × 5등급, 오른쪽)",
+      "action": "slice",
+      "prefix": "alchemy",
+      "groups": [
+        { "name": "panel", "box": [0, 0, 1380, 1536], "size": null, "out_dir": "assets/ui" },
+        { "name": "icon", "box": [1380, 0, 2752, 1536], "size": 32, "anchor": "center", "out_dir": "assets/icons/items" }
+      ]
+    },
+    {
+      "file": "Gemini_Generated_Image_o70hkzo70hkzo70h (1).png",
+      "role": "3대 바이옴 타일 블록·소품(위) + 일반 몬스터(가운데 2줄) + 보스(아래 1줄)",
+      "action": "slice",
+      "prefix": "biome",
+      "join": [[740, 70, 1040, 380]],
+      "groups": [
+        { "name": "block", "box": [0, 0, 2752, 390], "size": 96, "anchor": "center", "out_dir": "assets/tiles" },
+        { "name": "prop", "box": [0, 390, 2752, 700], "size": 32, "anchor": "center", "out_dir": "assets/tiles" },
+        { "name": "monster", "box": [0, 700, 2752, 1195], "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/monsters" },
+        { "name": "boss", "box": [0, 1195, 2752, 1536], "size": 96, "anchor": "bottom", "out_dir": "assets/sprites/bosses" }
+      ]
+    }
+  ]
+}
