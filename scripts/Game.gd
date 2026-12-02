@@ -3,6 +3,8 @@ extends Node
 
 const TITLE := "res://scenes/Title.tscn"
 const TOWN := "res://scenes/TownPlaza.tscn"
+const DUNGEON := "res://scenes/DungeonRun.tscn"
+const OPEN_FROM_START := ["a1_s01", "a1_s02", "a1_s03", "a1_s04", "a1_s05"]   # 초기 테스트용 기본 개방
 const GOLD := Color(0.93, 0.76, 0.36)
 const INK := Color(0.06, 0.06, 0.1, 0.93)
 const BOLD := preload("res://assets/fonts/Galmuri11-Bold.ttf")
@@ -23,11 +25,20 @@ var rune_modifier := ""
 var rune_catalyst := ""
 var shake := 0.0                # 카메라 흔들림 세기(px). ShakeCamera가 읽고 줄인다
 var unlocked: Dictionary = {}   # 마일스톤 해금 id -> true
+# 진행 상황(아직 저장 파일 없음 — 게임을 끄면 초기화)
+var xp := 0
+var gold := 0
+var materials: Dictionary = {}  # 재료·열쇠 id -> 개수
+var runes_owned: Dictionary = {}
+var cleared: Dictionary = {}    # 스테이지 id -> 클리어 횟수
+var rescued: Dictionary = {}    # 구출한 NPC id -> true
+var run: Dictionary = {}        # 진행 중인 던전 한 판. 마을에서는 비어 있다
 
 var combat: Dictionary = {}
 var stages: Dictionary = {}
 var dev: Dictionary = {}        # `-- --key=value` 로 넘긴 개발용 인자
 
+var base_time_scale := 1.0      # 개발용 배속(--speed=3). 히트스톱이 끝나면 이 값으로 돌아온다
 var _fade: ColorRect
 var _busy := false
 
@@ -108,13 +119,22 @@ func attack() -> float:
 
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
-	return float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance)
+	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) + bless("max_hp"))
 
 
 func armor_value() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return float(p["armor"]["base_armor_value"]) * grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance)
+
+
+## 받는 피해 감소율: min(0.6, 방어도 / (방어도 + 60 × 스테이지 적 피해 배율))
+func damage_reduction() -> float:
+	var scale := 1.0
+	var st: Dictionary = run.get("stage", {})
+	if st.get("enemy_scale") != null:
+		scale = float(st["enemy_scale"]["damage"])
+	return minf(0.6, armor_value() / (armor_value() + 60.0 * scale))
 
 
 func effective_dps() -> float:
@@ -184,7 +204,7 @@ func skill_def() -> Dictionary:
 
 
 func skill_cooldown() -> float:
-	return float(skill_def().get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown"))
+	return float(skill_def().get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown")) * maxf(0.3, 1.0 + bless("skill_cooldown"))
 
 
 func skill_max_charges() -> int:
@@ -192,7 +212,7 @@ func skill_max_charges() -> int:
 
 
 func crit_chance() -> float:
-	return float(combat["player_progression"]["crit"]["base_chance"])
+	return float(combat["player_progression"]["crit"]["base_chance"]) + bless("crit_chance")
 
 
 func crit_mult() -> float:
@@ -209,13 +229,133 @@ func weapon_icon() -> Texture2D:
 	return load(weapon()["icons"][weapon_grade])
 
 
+# ---------------------------------------------------------------- 스테이지·던전 한 판(run)
+func stage(id: String) -> Dictionary:
+	var d := _find(stages["stages"], id)
+	return d if not d.is_empty() else _find(stages["hidden_dungeons"], id)
+
+
+## 잠겨 있으면 이유를, 열려 있으면 빈 문자열을 돌려준다
+func stage_lock_reason(st: Dictionary) -> String:
+	if dev.has("unlockall"):
+		return ""
+	if st.has("mode"):      # 열쇠 던전
+		var need: Dictionary = stage(st["requires_stage"])
+		if not cleared.has(st["requires_stage"]):
+			return "%d-%d '%s' 클리어 필요" % [need["act"], need["stage"], need["name"]]
+		for key in st["entry_cost"]:
+			if int(materials.get(key, 0)) < int(st["entry_cost"][key]):
+				return "%s %d개 필요 (보유 %d)" % [stages["keys"][key]["name"], st["entry_cost"][key], materials.get(key, 0)]
+		return ""
+	if OPEN_FROM_START.has(st["id"]) or st["requires"] == null or cleared.has(st["requires"]):
+		return ""
+	var prev: Dictionary = stage(st["requires"])
+	return "%d-%d '%s' 클리어 필요" % [prev["act"], prev["stage"], prev["name"]]
+
+
+func start_run(id: String, contracts: Array) -> void:
+	var st := stage(id)
+	if st.has("entry_cost") and not dev.has("unlockall"):
+		for key in st["entry_cost"]:
+			materials[key] = int(materials.get(key, 0)) - int(st["entry_cost"][key])
+	run = {"stage": st, "contracts": contracts.duplicate(), "blessings": {}, "stat": {}, "kills": 0,
+		"picks_left": int(st.get("blessing_picks", 0)), "revive_used": false, "seed": randi()}
+	goto(DUNGEON)
+
+
+func end_run() -> void:
+	run = {}
+	test("returned_to_town")
+	goto(TOWN)
+	if dev.has("untiltown"):
+		dev["delay"] = "2.5"
+		_dev_shot()
+
+
+## 자동 테스트용 기록: --testlog 를 주면 표준 출력에 한 줄씩 남긴다
+var test_count: Dictionary = {}
+func test(event: String, detail := "") -> void:
+	test_count[event] = int(test_count.get(event, 0)) + 1
+	if dev.has("testlog") and int(test_count[event]) <= int(dev.get("testmax", "6")):
+		print("TEST %s %s" % [event, detail])
+
+
+## 자동 테스트용 화면 저장: --snaps=접두사 를 주면 .shots/접두사_tag.png 로 태그당 한 번 저장
+var _snapped: Dictionary = {}
+func snap(tag: String, delay := 0.0) -> void:
+	if not dev.has("snaps") or _snapped.has(tag):
+		return
+	_snapped[tag] = true
+	if delay > 0.0:
+		await get_tree().create_timer(delay).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("C:/game/.shots/%s_%s.png" % [dev["snaps"], tag])
+
+
+## 이번 판에서 고른 축복의 수치 합. 마을에서는 0
+func bless(key: String) -> float:
+	return float(run.get("stat", {}).get(key, 0.0))
+
+
+func add_blessing(id: String) -> void:
+	var b := _find(combat["blessings"]["pool"], id)
+	run["blessings"][id] = int(run["blessings"].get(id, 0)) + 1
+	for key in b["stat"]:
+		run["stat"][key] = float(run["stat"].get(key, 0.0)) + float(b["stat"][key])
+
+
+func contracts() -> Array:
+	return combat["risk_contracts"]["pool"]
+
+
+## 고른 위험도 계약의 수치 합
+func contract(key: String, chosen: Array = run.get("contracts", [])) -> float:
+	var total := 0.0
+	for c in contracts():
+		if chosen.has(c["id"]):
+			total += float(c["stat"].get(key, 0.0))
+	return total
+
+
+func contract_reward(chosen: Array = run.get("contracts", [])) -> float:
+	var total := 0.0
+	for c in contracts():
+		if chosen.has(c["id"]):
+			total += float(c["reward"])
+	return total
+
+
+func xp_to_next(lv: int = level) -> int:
+	return int(round(80.0 * pow(lv, 1.6) / 10.0) * 10.0)
+
+
+## 경험치를 더하고 오른 레벨 수를 돌려준다
+func add_xp(amount: int) -> int:
+	var ups := 0
+	var top := int(combat["player_progression"]["aether_level"]["max"])
+	xp += amount
+	while level < top and xp >= xp_to_next():
+		xp -= xp_to_next()
+		level += 1
+		ups += 1
+	return ups
+
+
+func type_name(st: Dictionary) -> String:
+	if st.has("mode"):
+		return "열쇠 던전"
+	if st.has("boss") and st["boss"]["kind"] == "final_boss":
+		return "최종 보스"
+	return {"normal": "일반", "elite": "정예", "mid_boss": "중간 보스", "act_boss": "액트 보스"}[st["type"]]
+
+
 # ---------------------------------------------------------------- 타격감
 func hitstop(seconds := 0.04) -> void:
-	if Engine.time_scale < 1.0:
+	if Engine.time_scale < base_time_scale:
 		return
-	Engine.time_scale = 0.05
-	await get_tree().create_timer(seconds, true, false, true).timeout
-	Engine.time_scale = 1.0
+	Engine.time_scale = 0.05 * base_time_scale
+	await get_tree().create_timer(seconds / base_time_scale, true, false, true).timeout
+	Engine.time_scale = base_time_scale
 
 
 func add_shake(amount: float) -> void:
@@ -273,12 +413,30 @@ func _read_dev_args() -> void:
 	rune_form = dev.get("form", rune_form)
 	rune_modifier = dev.get("mod", rune_modifier)
 	rune_catalyst = dev.get("cat", rune_catalyst)
+	if dev.has("level"):
+		level = int(dev["level"])
+	if dev.has("agrade"):
+		armor_grade = dev["agrade"]
+	if dev.has("enh"):
+		weapon_enhance = int(dev["enh"])
+		armor_enhance = int(dev["enh"])
 	if dev.get("scene", "") == "town":
 		get_tree().change_scene_to_file.call_deferred(TOWN)
+	if dev.has("run"):      # --run=a1_s05 --contracts=rc_swift,rc_brutal : 던전으로 바로 들어간다
+		var chosen: Array = Array(dev["contracts"].split(",")) if dev.has("contracts") else []
+		start_run.call_deferred(dev["run"], chosen)
 	if dev.has("press"):
 		for action in dev["press"].split(","):
 			Input.action_press(action)
-	if dev.has("shot"):
+	if dev.has("speed"):
+		base_time_scale = float(dev["speed"])
+		Engine.time_scale = base_time_scale
+	if dev.has("untiltown"):
+		# 던전을 끝내고 마을로 돌아오면 캡처하고 끝낸다. 너무 오래 걸리면 포기
+		get_tree().create_timer(float(dev.get("maxtime", "400"))).timeout.connect(func() -> void:
+			print("TEST TIMEOUT ", test_count)
+			get_tree().quit())
+	elif dev.has("shot"):
 		_dev_shot()
 
 
@@ -294,4 +452,9 @@ func _dev_shot() -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 	print("SFX ", Sfx.play_count)
+	var pl := get_tree().current_scene.get_node_or_null("Player")
+	if pl != null and dev.has("where"):      # --where : 끝날 때 플레이어 위치(ref 좌표)를 찍는다
+		print("TEST where %d,%d" % [int(pl.global_position.x / 0.615), int(pl.global_position.y / 0.615)])
+	if dev.has("testlog"):
+		print("TEST SUMMARY ", test_count)
 	get_tree().quit()

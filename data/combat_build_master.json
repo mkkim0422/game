@@ -1938,6 +1938,102 @@
           "pity_gauge_on_clear": 2
         },
         "max_stacks": 1
+      },
+      {
+        "id": "b_split",
+        "name": "갈라지는 탄",
+        "rarity": "rare",
+        "tags": [
+          "attack",
+          "synergy"
+        ],
+        "effect": "투사체가 적에게 맞으면 2갈래로 분열 (분열탄 피해 50%)",
+        "stat": {
+          "split": 2
+        },
+        "requires_weapon": [
+          "bow",
+          "staff"
+        ],
+        "max_stacks": 2
+      },
+      {
+        "id": "b_dash_flame",
+        "name": "불타는 발자국",
+        "rarity": "rare",
+        "tags": [
+          "mobility",
+          "synergy"
+        ],
+        "effect": "대시한 길에 2.5초 동안 화염 장판 (0.4초마다 공격력 35%, 화상 부여)",
+        "stat": {
+          "dash_flame": 0.35
+        },
+        "max_stacks": 2
+      },
+      {
+        "id": "b_chain_lightning",
+        "name": "연쇄 번개",
+        "rarity": "rare",
+        "tags": [
+          "attack",
+          "synergy"
+        ],
+        "effect": "기본 공격 4타마다 주변 적 3명에게 번개가 튐 (공격력 45%)",
+        "stat": {
+          "chain_lightning": 0.45
+        },
+        "max_stacks": 2
+      }
+    ]
+  },
+  "risk_contracts": {
+    "note": "출정 전 월드맵에서 고르는 위험도 계약. 고른 만큼 적이 강해지고 reward(재료·골드·경험치·열쇠 확률 보너스)가 더해진다.",
+    "pool": [
+      {
+        "id": "rc_swift",
+        "name": "질주하는 무리",
+        "effect": "적 이동 속도 +25%",
+        "stat": {
+          "enemy_speed": 0.25
+        },
+        "reward": 0.15
+      },
+      {
+        "id": "rc_frail",
+        "name": "말라붙은 샘",
+        "effect": "내 회복량 -50%",
+        "stat": {
+          "healing": -0.5
+        },
+        "reward": 0.15
+      },
+      {
+        "id": "rc_brutal",
+        "name": "피의 맹세",
+        "effect": "적 피해 +30%",
+        "stat": {
+          "enemy_damage": 0.3
+        },
+        "reward": 0.2
+      },
+      {
+        "id": "rc_ironhide",
+        "name": "강철 가죽",
+        "effect": "적 체력 +40%",
+        "stat": {
+          "enemy_hp": 0.4
+        },
+        "reward": 0.2
+      },
+      {
+        "id": "rc_horde",
+        "name": "끝없는 무리",
+        "effect": "적 수 +30%",
+        "stat": {
+          "enemy_count": 0.3
+        },
+        "reward": 0.25
       }
     ]
   }

@@ -40,12 +40,18 @@ var _slot_l: Array = []
 var _lo_row := 0
 var _lo_lines: Array = []
 var _lo_desc: Label
+var _map: Node = null         # 열려 있는 월드맵 UI
 
 func _ready() -> void:
 	cfg = Game._load_json("res://data/town_plaza.json")
 	k = MAP_W / float(cfg["ref_width"])
+	# 발밑(노드 원점) 기준 Y-정렬: 허수아비·거울·가림막보다 위쪽(뒤)에 서면 그 뒤로 가려진다
+	y_sort_enabled = true
+	$Props.y_sort_enabled = true
+	$Enemies.y_sort_enabled = true
 	_build_grid()
 	_build_walls()
+	_build_occluders()
 	_build_lights()
 	_build_props()
 	_build_hud()
@@ -60,6 +66,15 @@ func w(a: Array) -> Vector2:
 # ---------------------------------------------------------------- 격자·충돌
 func _in_any(list: Array, p: Vector2) -> bool:
 	for item in list:
+		if item.has("poly"):      # 대각선 계단·옹벽은 다각형(ref 좌표)으로 적는다
+			if not item.has("_poly"):
+				var pts := PackedVector2Array()
+				for q in item["poly"]:
+					pts.append(Vector2(q[0], q[1]))
+				item["_poly"] = pts
+			if Geometry2D.is_point_in_polygon(p, item["_poly"]):
+				return true
+			continue
 		var r: Array = item["rect"]
 		if p.x >= r[0] and p.x < r[2] and p.y >= r[1] and p.y < r[3]:
 			return true
@@ -180,6 +195,24 @@ func _px(parent: Node, pos: Vector2, size: Vector2, color: Color) -> void:
 	r.color = color
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(r)
+
+
+## 배경 그림에서 키 큰 물체만 다시 잘라 Y-정렬 층에 올린다. base(ref y)보다 위에 서 있으면 물체가 플레이어를 가린다
+func _build_occluders() -> void:
+	var tex: Texture2D = $Map.texture
+	var px := tex.get_width() / float(cfg["ref_width"])     # ref → 원본 그림 픽셀
+	for o in cfg.get("occluders", []):
+		var r: Array = o["rect"]
+		var s := Sprite2D.new()
+		s.texture = tex
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		s.centered = false
+		s.region_enabled = true
+		s.region_rect = Rect2(r[0] * px, r[1] * px, (r[2] - r[0]) * px, (r[3] - r[1]) * px)
+		s.scale = $Map.scale
+		s.position = Vector2(r[0], o["base"]) * k
+		s.offset = Vector2(0, (r[1] - float(o["base"])) * px)
+		$Props.add_child(s)
 
 
 func _build_props() -> void:
@@ -594,7 +627,7 @@ func _process(delta: float) -> void:
 		if dist <= float(s["radius"]) * k and dist < best:
 			best = dist
 			near = s
-	if open_spot == null and near != null:
+	if open_spot == null and _map == null and near != null:
 		var lock := "  (잠김)" if _is_locked(near) else ""
 		var text := "[E] %s — %s%s" % [near["name"], near["role"], lock]
 		if _prompt_l.text != text or not _prompt.visible:
@@ -607,7 +640,21 @@ func _process(delta: float) -> void:
 	_update_combat_hud()
 
 
+func _open_map(act: int) -> void:
+	_map = preload("res://scenes/WorldMapUI.tscn").instantiate()
+	_map.start_act = act
+	player.can_move = false
+	_prompt.visible = false
+	add_child(_map)
+	_map.closed.connect(func() -> void:
+		_map.queue_free()
+		_map = null
+		player.can_move = true)
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if _map != null:
+		return
 	if open_spot != null:
 		if open_spot["kind"] == "mirror" and _mirror_input(e):
 			return
@@ -618,7 +665,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("interact") and near != null:
 		Sfx.play("ui")
-		_open(near)
+		if near["kind"] == "worldmap" or (near["kind"] == "pillar" and not _is_locked(near)):
+			_open_map(int(near.get("act", 1)))
+		else:
+			_open(near)
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_5:
 		# 숫자 1~5: 무기 클래스 바로 바꾸기
 		Game.set_weapon(Game.combat["weapon_classes"].keys()[e.physical_keycode - KEY_1])
@@ -629,6 +679,8 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- 개발용
 func _apply_dev_args() -> void:
 	var dev := Game.dev
+	if dev.has("map"):
+		_open_map.call_deferred(int(dev["map"]))
 	if dev.has("at"):
 		var xy: PackedStringArray = dev["at"].split(",")
 		player.position = Vector2(float(xy[0]), float(xy[1])) * (k if dev.has("ref") else 1.0)
@@ -644,6 +696,8 @@ func _apply_dev_args() -> void:
 			var cxy: PackedStringArray = dev["cam"].split(",")
 			cam.position = Vector2(float(cxy[0]), float(cxy[1]))
 	cam.reset_smoothing()
+	if dev.has("nohud"):
+		hud.visible = false
 	if dev.has("grid"):
 		var ov := Node2D.new()
 		ov.z_index = 50
@@ -664,11 +718,21 @@ func _draw_overlay(ov: Node2D) -> void:
 		for c in _ccols:
 			var rect := Rect2(g["offset_x"] + c * cell, r * cell, cell, cell)
 			if not grid[r][c]:
-				ov.draw_rect(rect, Color(1, 0.15, 0.15, 0.38))
+				ov.draw_rect(rect, Color(1, 0.15, 0.15, 0.3))
 	for c in range(0, int(g["cols"]) + 1, 5):
 		var x: float = g["offset_x"] + c * float(g["cell"])
 		ov.draw_line(Vector2(x, 0), Vector2(x, 672), Color(1, 1, 1, 0.25), 1.0)
 	for r in range(0, int(g["rows"]) + 1, 5):
 		ov.draw_line(Vector2(72, r * float(g["cell"])), Vector2(1512, r * float(g["cell"])), Color(1, 1, 1, 0.25), 1.0)
+	if Game.dev.has("ticks"):     # ref 좌표 눈금(50 간격, 100마다 숫자) — 충돌 맞출 때 쓴다
+		var font := ThemeDB.fallback_font
+		for x in range(0, 2600, 50):
+			ov.draw_line(Vector2(x * k, 0), Vector2(x * k, 672), Color(1, 1, 0.3, 0.5 if x % 100 == 0 else 0.2), 0.5)
+		for y in range(0, 1100, 50):
+			ov.draw_line(Vector2(0, y * k), Vector2(1600, y * k), Color(0.3, 1, 1, 0.5 if y % 100 == 0 else 0.2), 0.5)
+		for x in range(0, 2600, 100):
+			for y in range(0, 1100, 100):
+				ov.draw_string(font, Vector2(x * k + 1, y * k + 6), "%d,%d" % [x, y], HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(1, 1, 1, 0.9))
+		return
 	for s in cfg["spots"]:
 		ov.draw_arc(w(s["pos"]), float(s["radius"]) * k, 0, TAU, 32, Color(1, 0.9, 0.2, 0.9), 1.5)

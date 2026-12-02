@@ -104,6 +104,11 @@ func _build() -> void:
 	sounds["zap"] = _mix([_tone(0.09, 9000, 3000, "noise", 0.3, 3.0), _tone(0.09, 1400, 300, "saw", 0.3, 4.0)])
 	sounds["boom"] = _mix([_tone(0.24, 900, 120, "noise", 0.6, 3.5), _tone(0.22, 160, 45, "tri", 0.6, 3.0)])
 	sounds["ui"] = _mix([_tone(0.05, 760, 760, "square", 0.22, 3.0, 0.25)])
+	sounds["hurt"] = _mix([_tone(0.16, 300, 90, "saw", 0.5, 3.0), _tone(0.08, 2400, 500, "noise", 0.4, 5.0)])
+	sounds["bless"] = _mix([_seq([_tone(0.07, 660, 660, "tri", 0.34, 1.0), _tone(0.07, 880, 880, "tri", 0.34, 1.0),
+		_tone(0.07, 1100, 1100, "tri", 0.34, 1.0), _tone(0.2, 1320, 1320, "tri", 0.36, 3.0)])])
+	sounds["coin"] = _mix([_seq([_tone(0.04, 1320, 1320, "square", 0.24, 1.0, 0.25), _tone(0.12, 1980, 1980, "square", 0.24, 4.0, 0.25)])])
+	sounds["door"] = _mix([_tone(0.2, 110, 60, "square", 0.45, 3.0), _tone(0.12, 900, 200, "noise", 0.35, 4.0)])
 	sounds["deny"] = _mix([_tone(0.08, 200, 150, "square", 0.22, 2.5, 0.3)])
 
 

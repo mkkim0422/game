@@ -4,6 +4,8 @@ extends CharacterBody2D
 ## 공격 수치는 전부 data/combat_build_master.json에서 읽는다(무기, 3슬롯 룬, 원소).
 
 signal loadout_changed
+signal died
+signal hurt(amount: float)
 
 const HERO := "res://assets/sprites/hero/hero_%s_r%d_c%d.png"
 const ICON_ANGLE := PI / 4.0          # 무기 아이콘 원본은 오른쪽 위(-45도)를 본다
@@ -25,6 +27,18 @@ var dash_cd := 0.0
 var skill_cd := 0.0
 var skill_charges := 1
 var guarding := false
+var dead := false
+var hazard_slow := 0.0        # 독 웅덩이 등이 매 프레임 채운다
+var auto_move := Vector2.ZERO # 자동 테스트(--autoplay)에서 던전이 정해 주는 이동 방향
+var _guard_dr := 0.0
+var _guard_counter: Dictionary = {}
+var _guard_hit := false
+var _post_dash := 0.0
+var _hurt_t := 0.0
+var _hurt_inv := 0.0          # 피격 무적 남은 시간(대시 무적과 구분해 기록하려고 따로 둔다)
+var _skill_mult := 1.0
+var _chain_n := 0
+var _flames: Array = []       # 불타는 발자국 축복: {"pos", "t", "tick"}
 
 var _frames: Dictionary = {}
 var _single := false          # 특수 갑옷 4종은 정면 그림 한 장뿐
@@ -40,6 +54,12 @@ var _combo_reset := 0.0
 var _swing := 0.0             # 무기 휘두르기 각도(조준 기준)
 var _swing_dir := 1.0
 var _spin := false
+var _rest_side := -1.0        # 무기를 쥔 쪽: -1이면 조준각 -115도(어깨 뒤), +1이면 +115도
+var _swing_tw: Tween
+var _weapon_grow := 1.0       # 3타 회전 베기 때 무기가 커진다
+var _push := Vector2.ZERO     # 휘두를 때 몸을 싣는 짧은 전진(속도)
+var _push_t := 0.0
+var _step_i := 0              # 발 디딤 번호(먼지 내는 박자)
 var _kick := 0.0              # 활·지팡이 반동
 var _basic_hits := 0
 var _next_crit := false
@@ -66,6 +86,7 @@ var _auto_t := 0.0
 func _ready() -> void:
 	refresh_look()
 	refresh_loadout()
+	hp = Game.max_hp()
 
 
 func fx_root() -> Node:
@@ -86,7 +107,8 @@ func refresh_look() -> void:
 		_frames = {"down": [tex, tex], "up": [tex, tex], "side": [tex, tex], "attack": [tex, tex], "dash": [tex, tex]}
 	else:
 		_frames = {
-			"down": [load(HERO % [g, 0, 0]), load(HERO % [g, 0, 1])],
+			# 정면 그림은 r0_c0 한 장뿐이다(r0_c1은 3/4 옆모습이라 섞으면 정면↔옆모습이 깜빡인다). 걷는 느낌은 기울기·바운스·먼지로 낸다
+			"down": [load(HERO % [g, 0, 0]), load(HERO % [g, 0, 0])],
 			"up": [load(HERO % [g, 0, 2]), load(HERO % [g, 0, 3])],
 			"side": [load(HERO % [g, 0, 4]), load(HERO % [g, 0, 5])],
 			"dash": [load(HERO % [g, 1, 0]), load(HERO % [g, 1, 1])],
@@ -120,6 +142,9 @@ func refresh_loadout() -> void:
 	weapon_spr.modulate = Color.WHITE.lerp(glow, 0.35)
 	offhand.modulate = weapon_spr.modulate
 	_combo = 0
+	_rest_side = -1.0
+	_weapon_grow = 1.0
+	_swing = _rest()
 	skill_charges = Game.skill_max_charges()
 	skill_cd = 0.0
 	_clear_orbs()
@@ -132,8 +157,10 @@ func _physics_process(delta: float) -> void:
 	_tick(delta)
 	_update_aim()
 	var input := Vector2.ZERO
-	if can_move:
+	if can_move and not dead:
 		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		if Game.dev.has("autoplay") and input == Vector2.ZERO:
+			input = auto_move
 
 	if _dash_t > 0.0:
 		_dash_t -= delta
@@ -143,16 +170,20 @@ func _physics_process(delta: float) -> void:
 			_ghost_t = 0.03
 			_ghost()
 	else:
-		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult
+		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed")) * (1.0 - hazard_slow)
+		if _push_t > 0.0:
+			_push_t -= delta
+			velocity += _push
+	hazard_slow = 0.0
 	move_and_slide()
 
-	if can_move:
+	if can_move and not dead:
 		var auto := Game.dev.has("autoplay")
 		if auto:
 			_auto_t += delta
 		if Input.is_action_just_pressed("dash") or (auto and Game.dev.has("dash") and fmod(_auto_t, 1.5) < delta):
 			_dash(input)
-		if (Input.is_action_pressed("attack") or (auto and not Game.dev.has("noattack"))) and _atk_cd <= 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0:
+		if (Input.is_action_pressed("attack") or (auto and not Game.dev.has("noattack") and _nearest_enemy(center(), 230.0) != null)) and _atk_cd <= 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0:
 			_basic()
 		if Input.is_action_just_pressed("skill") or (auto and Game.dev.has("skill") and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0):
 			_skill()
@@ -173,10 +204,18 @@ func _tick(delta: float) -> void:
 	_skill_lock = maxf(0.0, _skill_lock - delta)
 	_pose_t = maxf(0.0, _pose_t - delta)
 	_kick = move_toward(_kick, 0.0, 40.0 * delta)
+	_post_dash = maxf(0.0, _post_dash - delta)
+	_hurt_t = maxf(0.0, _hurt_t - delta)
+	_hurt_inv = maxf(0.0, _hurt_inv - delta)
+	_tick_flames(delta)
 	_since_attack += delta
 	_combo_reset -= delta
 	if _combo_reset <= 0.0:
-		_combo = 0
+		if _combo != 0 or (_rest_side > 0.0 and _atk_cd <= 0.0 and not _spin and _skill_lock <= 0.0):
+			_combo = 0
+			if _rest_side > 0.0 and _melee_class():
+				_rest_side = -1.0
+				_new_swing().tween_property(self, "_swing", _rest(), 0.18).set_trans(Tween.TRANS_SINE)
 	if skill_charges < Game.skill_max_charges():
 		skill_cd -= delta
 		if skill_cd <= 0.0:
@@ -190,9 +229,12 @@ func _tick(delta: float) -> void:
 
 
 func _attack_speed() -> float:
+	var s := 1.0 + Game.bless("attack_speed")
+	if hp <= Game.max_hp() * 0.3:
+		s += Game.bless("low_hp_attack_speed")
 	if not _zone.is_empty() and _zone.has("attack_speed") and global_position.distance_to(_zone["pos"]) <= float(_zone["radius"]):
-		return 1.0 + float(_zone["attack_speed"])
-	return 1.0
+		s += float(_zone["attack_speed"])
+	return s
 
 
 func _update_aim() -> void:
@@ -208,21 +250,30 @@ func _update_aim() -> void:
 
 func _update_visual(delta: float, input: Vector2) -> void:
 	# 방금 공격했으면 조준 방향을, 아니면 걷는 방향을 본다
-	var look := aim if _since_attack < 0.8 else input
+	# 걷는 중에는 항상 걷는 방향을 본다(위·아래로 걸을 때 옆모습이 섞이지 않게). 서 있을 때만 방금 공격한 조준 방향을 본다
+	var look := input if input != Vector2.ZERO else (aim if _since_attack < 0.8 else Vector2.ZERO)
 	if look != Vector2.ZERO:
-		if absf(look.x) >= absf(look.y) * 0.8:
+		# 히스테리시스 15%: 지금 보는 축을 바꾸려면 반대 축이 15% 넘게 커야 한다 → 대각선 근처에서 떨리지 않는다
+		var ax := absf(look.x)
+		var ay := absf(look.y)
+		if facing == "side":
+			if ay > ax * 1.15:
+				facing = "down" if look.y > 0.0 else "up"
+		elif ax > ay * 1.15:
 			facing = "side"
-			facing_left = look.x < 0.0
-		else:
+		elif ay > 0.05:
 			facing = "down" if look.y > 0.0 else "up"
+		if ax > 0.05:
+			facing_left = look.x < 0.0
 
 	var moving := input != Vector2.ZERO and _dash_t <= 0.0
 	_walk_t = _walk_t + delta if moving else 0.0
-	var step := int(_walk_t / 0.16) % 2
+	var pace := 0.27 / clampf(velocity.length() / float(Game.combat["player_base"]["move_speed"]), 0.6, 1.6) if moving else 0.27
+	var step := int(_walk_t / pace) % 2
 	if _dash_t > 0.0:
 		spr.texture = _frames["dash"][0]
 		spr.flip_h = _dash_dir.x < 0.0
-	elif _pose_t > 0.0 and not _single:
+	elif _pose_t > 0.0 and not _single and facing == "side" and not moving:
 		spr.texture = _frames["attack"][1]
 		spr.flip_h = aim.x < 0.0
 	else:
@@ -236,23 +287,83 @@ func _update_visual(delta: float, input: Vector2) -> void:
 		elif not moving and _moving:
 			_stop_squash()
 		spr.position.y = 0.0
+	elif not dead:
+		# 발 디딤 박자에 맞춘 위아래 바운스. 정면·뒷면은 다리 그림이 없으니 좌우로 ±7도 갸우뚱거린다
+		var ph := _walk_t / pace * PI
+		spr.position.y = -1.2 * absf(sin(ph)) if moving else 0.0
+		var tilt := deg_to_rad(WALK_TILT) * sin(ph) if (moving and facing != "side" and _dash_t <= 0.0) else 0.0
+		spr.rotation = lerp_angle(spr.rotation, tilt, minf(1.0, delta * 14.0))
+	if moving and not dead:
+		var idx := int(_walk_t / pace)
+		if idx != _step_i:
+			_step_i = idx
+			_dust(idx % 2 == 0)
 	else:
-		spr.position.y = -1.0 if (moving and step == 1) else 0.0
+		_step_i = -1
 	_moving = moving
 
 	# 무기: 조준 방향 + 휘두르기 각도. 왼쪽을 볼 때는 뒤집어 날이 위로 오게 한다
 	if _spin:
 		_swing += 26.0 * delta
-	pivot.rotation = aim.angle() + _swing * (-1.0 if aim.x < 0.0 else 1.0)
-	pivot.scale = Vector2(1, -1) if aim.x < 0.0 else Vector2(1, 1)
-	# 위쪽을 겨눌 때는 무기를 몸 뒤에 그린다
-	var want := 0 if aim.y < -0.35 else 1
+	weapon_spr.scale = Vector2(0.72, 0.72) * _weapon_grow
+	# 전투 중(방금 공격·스킬 시전·활/지팡이)에는 조준 방향으로 든다. 평소 근접 무기는 보는 방향 기준으로 손에 쥐고 어깨에 걸친다
+	var fighting := _since_attack < 0.8 or _spin or _skill_lock > 0.0 or not _melee_class()
+	var hold := aim
+	var ang := _swing
+	var hand := Vector2(0, -12) + Vector2(aim.x * 6.0, aim.y * 4.0)      # 손: 몸 중심에서 조준 쪽으로 뻗은 자리
+	if not fighting:
+		if facing == "side":
+			hold = Vector2(-1.0 if facing_left else 1.0, 0.0)
+			ang = deg_to_rad(32.0)
+			hand = Vector2(3.0 * hold.x, -8.0)
+		else:
+			# 정면·뒷면: 화면 오른쪽 손에 쥐고 칼끝이 어깨 위 바깥을 향한다
+			hold = Vector2.RIGHT
+			ang = deg_to_rad(-68.0)
+			hand = Vector2(8.0, -9.0)
+	var flip := -1.0 if hold.x < 0.0 else 1.0
+	var rot := hold.angle() + ang * flip
+	if fighting:
+		pivot.rotation = rot
+		pivot.position = hand
+	else:
+		pivot.rotation = lerp_angle(pivot.rotation, rot, minf(1.0, delta * 14.0))
+		pivot.position = pivot.position.lerp(hand, minf(1.0, delta * 14.0))
+	pivot.position.y += spr.position.y          # 걸을 때 몸과 같이 오르내린다
+	pivot.scale = Vector2(1, flip)
+	# 위쪽을 겨누거나 등을 보이고 걸을 때는 무기를 몸 뒤에 그린다
+	var want := 0 if ((fighting and aim.y < -0.35) or (not fighting and facing == "up")) else 1
 	if pivot.get_index() != want:
 		move_child(pivot, want)
 	var reach := 9.0 if Game.weapon_class == "bow" else 5.0
 	weapon_spr.position.x = reach - _kick
-	pivot.visible = _dash_t <= 0.0
-	spr.modulate = Color(1, 1, 1, 0.75) if _invuln > 0.0 else Color.WHITE
+	pivot.visible = _dash_t <= 0.0 and not dead
+	if dead:
+		return
+	if _hurt_t > 0.0:
+		spr.modulate = Color(1.0, 0.35, 0.3)
+	elif _hurt_inv > 0.0:
+		spr.modulate = Color(1, 1, 1, 0.35 if fmod(_hurt_inv, 0.12) < 0.06 else 0.9)     # 피격 무적: 깜빡임
+	else:
+		spr.modulate = Color(1, 1, 1, 0.75) if _invuln > 0.0 else Color.WHITE
+
+
+## 발밑 먼지 한 줌. 디딘 발 쪽으로 살짝 치우쳐 나온다
+func _dust(left_foot: bool) -> void:
+	var side := Vector2(-4.0 if left_foot else 4.0, 0.0) if facing != "side" else Vector2.ZERO
+	for i in 3:
+		var d := Polygon2D.new()
+		var r := randf_range(1.5, 2.6)
+		d.polygon = PackedVector2Array([Vector2(-r, 0), Vector2(0, -r), Vector2(r, 0), Vector2(0, r)])
+		d.color = Color(0.86, 0.8, 0.68, 0.75)
+		d.position = global_position + side + Vector2(randf_range(-3, 3), randf_range(-1, 2))
+		fx_root().add_child(d)
+		var drift := -velocity.normalized() * randf_range(4, 9) + Vector2(randf_range(-4, 4), randf_range(-8, -3))
+		var tw := d.create_tween().set_parallel()
+		tw.tween_property(d, "position", d.position + drift, 0.32).set_ease(Tween.EASE_OUT)
+		tw.tween_property(d, "scale", Vector2(2.0, 2.0), 0.32)
+		tw.tween_property(d, "modulate:a", 0.0, 0.32)
+		tw.chain().tween_callback(d.queue_free)
 
 
 func _start_squash() -> void:
@@ -278,7 +389,8 @@ func _dash(input: Vector2) -> void:
 	_dash_t = float(d["duration"])
 	_dash_speed = float(d["distance"]) / float(d["duration"])
 	_invuln = float(d["invulnerable"])
-	dash_cd = float(d["cooldown"])
+	dash_cd = float(d["cooldown"]) * maxf(0.3, 1.0 + Game.bless("dash_cooldown"))
+	_post_dash = 1.5
 	_ghost_t = 0.0
 	Sfx.play("dash")
 	# 기세의 촉매: 대시할 때마다 스킬 재사용 대기시간 단축
@@ -297,6 +409,9 @@ func _lunge(dir: Vector2, distance: float, time: float, invuln := 0.0) -> void:
 func _ghost() -> void:
 	CombatFx.spawn(fx_root(), "ghost", {"pos": global_position + Vector2(0, -19), "texture": spr.texture, "flip": spr.flip_h,
 		"color": Color(0.45, 0.85, 1.0), "dur": 0.26, "z": 0})
+	if Game.bless("dash_flame") > 0.0:
+		_flames.append({"pos": global_position, "t": 2.5, "tick": 0.0})
+		CombatFx.spawn(fx_root(), "zone", {"pos": global_position, "radius": 16.0, "color": Color(1.0, 0.45, 0.15), "dur": 2.5, "z": -1})
 
 
 # ---------------------------------------------------------------- 공통: 대상 찾기·피해
@@ -362,7 +477,23 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	if crit:
 		dmg *= Game.crit_mult()
 	if kind == "skill":
-		dmg *= 1.0 + Game.cat("skill_damage")
+		dmg *= (1.0 + Game.cat("skill_damage")) * _skill_mult
+	# 이번 판의 축복
+	var bonus := 1.0 + Game.bless("damage_mult")
+	if not e.is_dummy and e.hp_ratio() >= 0.999:
+		bonus += Game.bless("full_hp_damage")
+	if _post_dash > 0.0 and Game.bless("post_dash_damage") > 0.0:
+		bonus += Game.bless("post_dash_damage")
+		_post_dash = 0.0
+	if e.has_status("frozen"):
+		bonus += Game.bless("frozen_damage")
+	if e.is_elite or e.is_boss:
+		bonus += Game.bless("elite_boss_damage")
+	if hp <= Game.max_hp() * 0.3:
+		bonus += Game.bless("low_hp_damage")
+	if opts.get("finisher", false):
+		bonus += Game.bless("combo_finisher_damage")
+	dmg *= bonus
 	var mod := Game.modifier()
 	if kind == "basic" and e.has_status("curse") and mod.get("on_basic", {}).has("damage_vs_cursed"):
 		dmg *= 1.0 + float(mod["on_basic"]["damage_vs_cursed"])
@@ -375,16 +506,37 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	_impact_crit = _impact_crit or crit
 	if opts.has("stun"):
 		e.say("기절", Color(1, 0.95, 0.5))
+		e.stun(float(opts["stun"]))
 
 	# 무기 원소: 맞을 때마다 상태이상 축적 (지팡이는 2배)
 	if Game.weapon_element != "":
 		var stacks := int(Game.combat["element_rules"]["buildup_per_hit"])
 		stacks = int(stacks * float(Game.weapon().get("passive", {}).get("element_buildup_mult", 1.0)))
-		var o: Dictionary = {}
+		var o: Dictionary = {"duration_mult": 1.0 + Game.bless("status_duration"), "extra_stacks": int(Game.bless("poison_max_stacks")),
+			"echo_mult": 1.0 + Game.bless("echo_ratio") / 0.3}
+		stacks = int(ceil(stacks * (1.0 + Game.bless("buildup"))))
 		if mod.get("element", "") == Game.weapon_element:
 			stacks = int(ceil(stacks * 1.5))     # 부여 룬과 같은 원소면 축적 +50%
 		e.apply_status(Game.combat["elements"][Game.weapon_element]["status"], stacks, attack, o)
 	_apply_modifier(e, kind, dmg, attack)
+	# 연쇄 번개 축복: 기본 공격 4타마다 주변 적 3명에게 튄다
+	if kind == "basic" and Game.bless("chain_lightning") > 0.0:
+		_chain_n += 1
+		if _chain_n % 4 == 0:
+			var from := e
+			var hit: Array = [e]
+			for i in 3:
+				var next := _nearest_enemy(from.center(), 110.0, hit)
+				if next == null:
+					break
+				CombatFx.spawn(fx_root(), "bolt", {"pos": from.center(), "to": next.center(), "color": Color(1.0, 0.95, 0.4), "dur": 0.2})
+				next.take_hit(attack * Game.bless("chain_lightning"), {"color": Color(1.0, 0.95, 0.4), "text": "번개"})
+				hit.append(next)
+				from = next
+			if hit.size() == 1:
+				CombatFx.spawn(fx_root(), "bolt", {"pos": e.center() + Vector2(0, -36), "to": e.center(), "color": Color(1.0, 0.95, 0.4), "dur": 0.2})
+				e.take_hit(attack * Game.bless("chain_lightning"), {"color": Color(1.0, 0.95, 0.4), "text": "번개"})
+			Sfx.play("zap", 1.1, 0.08)
 
 
 ## 슬롯 2 부여 룬: 기본 공격(on_basic)과 스킬(on_skill)에 공통으로 얹힌다
@@ -399,7 +551,7 @@ func _apply_modifier(e: EnemyBase, kind: String, dmg: float, attack: float) -> v
 		_basic_hits += 1
 		if on.has("every_n_hits") and _basic_hits % int(on["every_n_hits"]) != 0:
 			return
-		if on.has("chance") and randf() > float(on["chance"]):
+		if on.has("chance") and randf() > float(on["chance"]) + Game.bless("proc_chance"):
 			return
 	else:
 		# 여러 번 때리는 스킬도 적 하나당 시전 1번만
@@ -423,7 +575,7 @@ func _apply_modifier(e: EnemyBase, kind: String, dmg: float, attack: float) -> v
 	if on.has("chain_targets"):
 		var from := e
 		var hit: Array = [e]
-		for i in int(on["chain_targets"]):
+		for i in int(on["chain_targets"]) + int(Game.bless("chain_targets")):
 			var next := _nearest_enemy(from.center(), float(on.get("chain_range", 90.0)), hit)
 			if next == null:
 				break
@@ -438,11 +590,12 @@ func _apply_modifier(e: EnemyBase, kind: String, dmg: float, attack: float) -> v
 		var cap := Game.max_hp() * float(mod.get("on_skill", {}).get("max_shield_ratio", 0.2))
 		var gain := Game.max_hp() * float(on["shield_max_hp_ratio"])
 		shield = minf(cap, shield + gain)
+		Game.test("shield_gain", "보호막 %.1f (상한 %.1f)" % [shield, cap])
 		_say("+보호막 %d" % int(gain), Color(0.5, 0.9, 1.0))
 	if on.has("leech_ratio"):
-		var heal := dmg * float(on["leech_ratio"])
-		hp = minf(Game.max_hp(), hp + heal)
-		_say("+%d" % maxi(1, int(heal)), Color(0.5, 1.0, 0.5))
+		var before := hp
+		heal(dmg * float(on["leech_ratio"]))
+		Game.test("leech_heal", "피해 %.1f → 회복 %.1f (체력 %.1f → %.1f)" % [dmg, hp - before, before, hp])
 
 
 func _say(text: String, color: Color) -> void:
@@ -466,13 +619,103 @@ func _weapon_color() -> Color:
 	return Game.element_color(Game.weapon_element) if Game.weapon_element != "" else Color(0.9, 0.95, 1.0)
 
 
+const WALK_TILT := 3.0        # 정면·뒷면 걷기 갸우뚱 각도(도). 7도는 촐싹대 보여서 낮췄다
+const REST := 115.0           # 대기 자세: 조준각에서 이만큼 뒤로 젖혀 어깨 뒤에 쥔다
+
+
+func _melee_class() -> bool:
+	return Game.weapon()["basic_attack"]["type"] == "melee_arc"
+
+
+## 지금 무기가 쉬는 각도(조준 기준). 활·지팡이는 앞으로 겨눈다
+func _rest() -> float:
+	return deg_to_rad(REST) * _rest_side if _melee_class() else 0.0
+
+
+func _new_swing() -> Tween:
+	if _swing_tw != null and _swing_tw.is_valid():
+		_swing_tw.kill()
+	_swing_tw = create_tween()
+	return _swing_tw
+
+
+## 스킬용 휘두르기: 부채꼴을 가르고 대기 자세로 돌아간다
 func _swing_anim(arc_deg: float, time: float) -> void:
 	_swing_dir = -_swing_dir
 	var half := deg_to_rad(minf(arc_deg, 200.0)) * 0.5
 	_swing = -half * _swing_dir
-	var tw := create_tween()
+	var tw := _new_swing()
 	tw.tween_property(self, "_swing", half * _swing_dir, maxf(time, 0.05)).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
-	tw.tween_property(self, "_swing", 0.0, 0.14)
+	tw.tween_property(self, "_swing", _rest(), 0.14)
+
+
+## 기본 공격 콤보 휘두르기. 1타 -115°→+115°, 2타 +115°→-115°(역방향), 막타는 한 바퀴 돌며 무기가 커진다
+func _combo_swing(finisher: bool, radius: float) -> void:
+	var from := deg_to_rad(REST) * _rest_side
+	var tw := _new_swing()
+	_swing = from
+	if finisher:
+		var to := from + TAU * -_rest_side
+		_weapon_grow = 1.25
+		tw.tween_property(self, "_swing", to, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.12)                       # 끝 자세에서 멈춤(팔로스루)
+		tw.tween_callback(func() -> void:
+			_swing = from
+			_weapon_grow = 1.0)
+		_slash(from, to, radius * 1.1, 0.16)
+	else:
+		var to2 := -from
+		tw.tween_property(self, "_swing", to2, 0.07).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.12)
+		_rest_side = -_rest_side                      # 다음 타는 반대편에서 시작한다
+		_slash(from, to2, radius, 0.07)
+	_swing_dir = -_rest_side
+
+
+## 초승달 베기 궤적: 무기 끝을 따라 휩쓸고 0.15초 잔상으로 남는다. a0·a1은 조준 기준 각도(_swing과 같은 좌표)
+func _slash(a0: float, a1: float, radius: float, sweep_time: float) -> void:
+	var flip := -1.0 if aim.x < 0.0 else 1.0
+	var base := aim.angle()
+	var color := _weapon_color()
+	var n := 20
+	var poly := Polygon2D.new()
+	poly.z_index = 10
+	poly.position = center()
+	var quads: Array = []
+	for i in n:
+		quads.append(PackedInt32Array([i, i + 1, 2 * n + 1 - i - 1, 2 * n + 1 - i]))
+	fx_root().add_child(poly)
+	var shape := func(k: float) -> void:
+		# k: 0→1 로 궤적이 자라난다. 꼬리는 옅고 머리(칼끝 쪽)는 밝다. 가운데가 두껍고 양 끝이 가는 초승달
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var inner := PackedVector2Array()
+		var inner_c := PackedColorArray()
+		for i in n + 1:
+			var t := float(i) / n
+			var ang := base + lerpf(a0, lerpf(a0, a1, k), t) * flip
+			pts.append(Vector2.from_angle(ang) * radius)
+			cols.append(Color(1, 1, 1, minf(1.0, 0.25 + 1.2 * t)))
+			inner.append(Vector2.from_angle(ang) * radius * (1.0 - 0.5 * sin(PI * t)))
+			inner_c.append(Color(color, 0.55 * t))
+		inner.reverse()
+		inner_c.reverse()
+		pts.append_array(inner)
+		cols.append_array(inner_c)
+		poly.polygon = pts
+		poly.vertex_colors = cols
+		poly.polygons = quads
+	shape.call(0.05)
+	var tw := poly.create_tween()
+	tw.tween_method(shape, 0.05, 1.0, sweep_time).set_ease(Tween.EASE_OUT)
+	tw.tween_property(poly, "modulate:a", 0.0, 0.15)
+	tw.tween_callback(poly.queue_free)
+
+
+## 몸을 실어 dir 쪽으로 distance만큼 짧게 전진(대시와 달리 무적·잔상 없음, 벽·절벽 콜라이더에 그대로 막힌다)
+func _step_in(dir: Vector2, distance: float, time: float) -> void:
+	_push = dir * distance / time
+	_push_t = time
 
 
 # ---------------------------------------------------------------- 기본 공격 (좌클릭 꾹)
@@ -482,16 +725,19 @@ func _basic() -> void:
 	_since_attack = 0.0
 	if b["type"] == "melee_arc":
 		var combo: Array = b["combo"]
-		var hit: Dictionary = combo[_combo % combo.size()]
+		var hit: Dictionary = combo[_combo % combo.size()].duplicate()
+		hit["finisher"] = _combo % combo.size() == combo.size() - 1
 		_combo += 1
 		_combo_reset = 0.9
-		var windup := float(hit["windup"]) / speed
 		_atk_cd = (float(hit["windup"]) + float(hit["recover"])) / speed
 		_pose_t = _atk_cd
-		_swing_anim(float(hit["arc"]), windup)
+		_combo_reset = maxf(0.9, _atk_cd + 0.45)
+		_combo_swing(hit["finisher"], float(hit["range"]) * _area())
+		# 휘두를 때마다 조준 방향으로 몸을 싣는다. 막타는 35px 돌진
+		_step_in(aim, maxf(35.0, float(hit.get("lunge", 0.0))) if hit["finisher"] else 10.0, 0.12 if hit["finisher"] else 0.07)
 		if Game.weapon_class == "daggers":
 			offhand.position.x = 5.0 + (6.0 if _combo % 2 == 0 else 0.0)
-		await _wait(windup)
+		await _wait(0.08 if hit["finisher"] else 0.04)     # 칼이 호의 한가운데를 지날 때 판정
 		if not is_inside_tree():
 			return
 		_melee(hit)
@@ -509,7 +755,7 @@ func _melee(hit: Dictionary) -> void:
 	var arc := float(hit["arc"])
 	var radius := float(hit["range"]) * _area()
 	var origin := center()
-	var targets := _in_arc(origin, aim, radius, arc)
+	var targets := _in_circle(origin, radius) if hit.get("finisher", false) else _in_arc(origin, aim, radius, arc)
 	var color := _weapon_color()
 	if arc >= 360.0:
 		# 전투 해머 2타: 사방으로 퍼지는 충격파
@@ -518,16 +764,13 @@ func _melee(hit: Dictionary) -> void:
 		Sfx.play("hammer")
 		Game.add_shake(4.5)
 	else:
-		CombatFx.spawn(fx_root(), "arc", {"pos": origin, "radius": radius, "angle": aim.angle(), "arc": arc, "dir": _swing_dir,
-			"color": color, "dur": 0.16})
 		Sfx.play("hammer" if Game.weapon_class == "hammer" else "swing", 1.5 if Game.weapon_class == "daggers" else 1.0)
 	var o := {"shake": 4.0 if Game.weapon_class == "hammer" else (1.4 if Game.weapon_class == "daggers" else 2.6)}
 	if hit.has("stun"):
 		o["stun"] = hit["stun"]
+	o["finisher"] = hit.get("finisher", false)
 	for e in targets:
 		_deal(e, float(hit["damage"]), "basic", o)
-	if hit.has("lunge"):
-		_lunge(aim, float(hit["lunge"]), 0.08)
 
 
 ## 투사체 한 발. opts: splash(착탄 폭발 반경), homing, pierce, texture, size
@@ -535,7 +778,7 @@ func _shoot(mult: float, speed: float, max_range: float, dir: Vector2, kind: Str
 	var pr := Projectile.new()
 	pr.velocity = dir * speed
 	pr.max_range = max_range
-	pr.pierce = int(opts.get("pierce", 0))
+	pr.pierce = int(opts.get("pierce", 0)) + int(Game.bless("pierce"))
 	pr.color = _weapon_color()
 	pr.radius = float(opts.get("size", 5.0)) * (1.0 + Game.cat("projectile_size"))
 	if opts.has("texture"):
@@ -552,8 +795,15 @@ func _shoot(mult: float, speed: float, max_range: float, dir: Vector2, kind: Str
 			for other in _in_circle(e.center(), splash):
 				if other != e:
 					_deal(other, mult * 0.5, kind, {"shake": 1.0})
+		# 갈라지는 탄 축복: 맞은 자리에서 두 갈래로 분열(분열탄은 다시 갈라지지 않는다)
+		if Game.bless("split") > 0.0 and not opts.get("no_split", false):
+			for i in int(Game.bless("split")):
+				var a := (0.6 if i % 2 == 0 else -0.6) * (1 + i / 2)
+				_shoot(mult * 0.5, speed, 150.0, dir.rotated(a), kind, {"no_split": true, "from": e.center(), "skip": e, "homing": opts.get("homing", false)})
 	fx_root().add_child(pr)
-	pr.global_position = center() + dir * 12.0
+	pr.global_position = opts.get("from", center() + dir * 12.0)
+	if opts.has("skip"):
+		pr._seen[opts["skip"].get_instance_id()] = true
 	Sfx.play("magic" if Game.weapon_class == "staff" else "arrow", 1.0, 0.04)
 
 
@@ -571,7 +821,15 @@ func _skill() -> void:
 	_skill_seen.clear()
 	_since_attack = 0.0
 	Sfx.play("skill")
-	_cast(s)
+	await _cast(s)
+	# 메아리 축복: 시전이 끝나고 0.5초 뒤 약한 위력으로 한 번 더
+	if Game.bless("skill_echo") > 0.0 and is_inside_tree() and not dead:
+		await _wait(0.5)
+		if is_inside_tree() and not dead:
+			_skill_mult = Game.bless("skill_echo")
+			_skill_seen.clear()
+			await _cast(s)
+			_skill_mult = 1.0
 
 
 func _mouse_point(max_range: float) -> Vector2:
@@ -608,7 +866,7 @@ func _cast(s: Dictionary) -> void:
 				if not is_inside_tree():
 					return
 			_spin = false
-			_swing = 0.0
+			_swing = _rest()
 			_speed_mult = 1.0
 			if s.has("finisher_damage"):
 				_aoe(global_position, float(s["radius"]) * area * 1.25, float(s["finisher_damage"]), Color.WHITE, {"shake": 5.0})
@@ -758,6 +1016,8 @@ func _cast(s: Dictionary) -> void:
 			var dur6 := float(s["duration"]) * dur_mult
 			var pos2 := global_position
 			guarding = true
+			_guard_dr = float(s["damage_reduction"])
+			_guard_counter = {}
 			CombatFx.spawn(fx_root(), "zone", {"pos": pos2, "radius": r5, "color": Color(1.0, 0.85, 0.4), "dur": dur6})
 			_say("성역 — 받는 피해 -%d%%" % int(float(s["damage_reduction"]) * 100.0), Color(1.0, 0.9, 0.5))
 			await _wait(dur6)
@@ -771,6 +1031,9 @@ func _cast(s: Dictionary) -> void:
 			_skill_lock = g + 0.15
 			_speed_mult = 0.3
 			guarding = true
+			_guard_dr = float(s.get("damage_reduction", 0.8))
+			_guard_counter = s["counter"]
+			_guard_hit = false
 			CombatFx.spawn(fx_root(), "zone", {"pos": global_position, "radius": 20.0, "color": Color(0.6, 0.85, 1.0), "dur": g, "follow": self})
 			_say("방어", Color(0.6, 0.85, 1.0))
 			await _wait(g)
@@ -778,11 +1041,10 @@ func _cast(s: Dictionary) -> void:
 				return
 			guarding = false
 			_speed_mult = 1.0
-			# 방어 중 맞지 않았으면 약한 강타(피해 1.0)로 마무리
-			_swing_anim(200.0, 0.05)
-			var c: Dictionary = s["counter"]
-			_aoe(global_position, float(c["radius"]) * area, 1.0, color, {"shake": 5.0, "stun": c["stun"]})
-			Sfx.play("hammer")
+			_guard_counter = {}
+			# 방어 중 맞지 않았으면 약한 강타(피해 1.0)로 마무리. 맞았다면 그 순간 이미 반격했다
+			if not _guard_hit:
+				_counter(s["counter"], 1.0)
 		"orbitals":
 			_clear_orbs()
 			_orb_def = s
@@ -862,3 +1124,113 @@ func _tick_orbs(delta: float) -> void:
 		if hit_now:
 			for e in _in_circle(o.global_position, 9.0):
 				_deal(e, float(_orb_def["damage"]), "skill", {"shake": 1.2})
+
+
+func _counter(c: Dictionary, mult: float) -> void:
+	_swing_anim(200.0, 0.05)
+	_aoe(global_position, float(c["radius"]) * _area(), mult, _weapon_color().lerp(SKILL_COLOR, 0.4), {"shake": 5.0, "stun": c["stun"]})
+	Sfx.play("hammer")
+
+
+func _tick_flames(delta: float) -> void:
+	for f in _flames:
+		f["t"] = float(f["t"]) - delta
+		f["tick"] = float(f["tick"]) - delta
+		if float(f["tick"]) <= 0.0:
+			f["tick"] = 0.4
+			for e in _in_circle(f["pos"] + Vector2(0, -13), 18.0):
+				e.take_hit(Game.attack() * Game.bless("dash_flame"), {"color": Color(1.0, 0.5, 0.2), "quiet": true})
+				e.apply_status("burn", 1, Game.attack())
+	_flames = _flames.filter(func(f) -> bool: return float(f["t"]) > 0.0)
+
+
+# ---------------------------------------------------------------- 회복·피격·사망
+func heal(amount: float, show := true) -> void:
+	if dead:
+		return
+	amount *= maxf(0.0, 1.0 + Game.contract("healing"))     # 위험도 계약 '말라붙은 샘'
+	var before := hp
+	hp = minf(Game.max_hp(), hp + amount)
+	if show and hp - before >= 0.5:
+		_say("+%d" % int(round(hp - before)), Color(0.5, 1.0, 0.5))
+
+
+## 적·함정이 부른다. 실제로 맞았으면 true (무적 중이면 false)
+## info: from(공격한 적), true_damage(방어력 무시), iframe(맞은 뒤 무적 시간, 기본 0.5초), text, color, quiet
+func take_damage(amount: float, info: Dictionary = {}) -> bool:
+	if dead or not is_inside_tree():
+		return false
+	if _invuln > 0.0:
+		Game.test("blocked_by_hit_iframe" if _hurt_inv > 0.0 else "blocked_by_dash_iframe", "피해 %.1f 무시" % amount)
+		return false
+	var raw := amount
+	if guarding:
+		amount *= 1.0 - _guard_dr
+		if not _guard_counter.is_empty() and not _guard_hit:
+			_guard_hit = true
+			_say("막았다!", Color(0.6, 0.85, 1.0))
+			_counter(_guard_counter, float(_guard_counter["damage"]))
+	if not info.get("true_damage", false):
+		amount *= 1.0 - Game.damage_reduction()
+	amount *= 1.0 + Game.bless("damage_taken")
+	var absorbed := minf(shield, amount)
+	shield -= absorbed
+	var before := hp
+	hp -= amount - absorbed
+	var iframe := float(info.get("iframe", 0.5))
+	if iframe > 0.0:
+		_invuln = maxf(_invuln, iframe)
+		_hurt_inv = iframe
+	_hurt_t = 0.18
+	Game.test("hazard_hit" if info.get("true_damage", false) else "player_hit",
+		"원피해 %.1f → 방어 후 %.1f (감소율 %d%%) · 보호막 흡수 %.1f · 체력 %.1f → %.1f" % [raw, amount, int(Game.damage_reduction() * 100.0), absorbed, before, hp])
+	Game.snap("hurt", 0.05)
+
+	var l := Game.label(("%s -%d" % [info["text"], int(ceil(amount))]) if info.has("text") else ("-%d" % int(ceil(amount))), 12, info.get("color", Color(1.0, 0.3, 0.25)))
+	l.add_theme_font_override("font", Game.BOLD)
+	l.size = Vector2(120, 16)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = global_position + Vector2(-60 + randf_range(-8, 8), -52)
+	l.z_index = 45
+	fx_root().add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 18, 0.6)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.25).set_delay(0.35)
+	tw.tween_callback(l.queue_free)
+	if absorbed > 0.5:
+		_say("보호막 -%d" % int(absorbed), Color(0.5, 0.9, 1.0))
+	if not info.get("quiet", false):
+		Game.add_shake(4.0)
+		Sfx.play("hurt", 1.0, 0.1)
+
+	var from = info.get("from")
+	if from != null and is_instance_valid(from) and Game.bless("thorns") > 0.0:
+		from.take_hit(Game.attack() * Game.bless("thorns"), {"color": Color(0.8, 1.0, 0.6), "text": "반사"})
+	hurt.emit(amount)
+	if hp <= 0.0:
+		if Game.bless("revive_ratio") > 0.0 and not Game.run.get("revive_used", false):
+			Game.run["revive_used"] = true
+			hp = Game.max_hp() * Game.bless("revive_ratio")
+			_invuln = 1.5
+			_hurt_inv = 1.5
+			_say("두 번째 숨!", Color(1.0, 0.9, 0.5))
+			Sfx.play("bless")
+		else:
+			_die()
+	return true
+
+
+func _die() -> void:
+	dead = true
+	hp = 0.0
+	velocity = Vector2.ZERO
+	guarding = false
+	_spin = false
+	pivot.visible = false
+	Sfx.play("boom", 0.6)
+	Game.add_shake(7.0)
+	var tw := create_tween()
+	tw.tween_property(spr, "rotation", PI * 0.5, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(spr, "modulate", Color(0.5, 0.5, 0.6, 0.8), 0.5)
+	Game.test("player_died", "")
+	died.emit()

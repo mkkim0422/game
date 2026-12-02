@@ -18,6 +18,10 @@ var max_hp := 100.0
 var hp := 100.0
 var hit_radius := 13.0
 var hit_offset := Vector2(0, -22)
+var is_elite := false
+var is_boss := false
+var cc_immune := false           # 보스: 기절·빙결이 짧게만 걸린다
+var stun_t := 0.0
 
 var sprite: Sprite2D
 var statuses: Dictionary = {}     # id -> {"t": 남은 시간, "stacks": n, "tick": 다음 틱까지, "attack": 건 사람 공격력, "echo": 저주 누적}
@@ -85,6 +89,15 @@ func hp_ratio() -> float:
 
 func has_status(id: String) -> bool:
 	return statuses.has(id)
+
+
+func stun(seconds: float) -> void:
+	stun_t = maxf(stun_t, seconds * (0.3 if cc_immune else 1.0))
+
+
+## 기절·빙결 중에는 움직이지도 공격하지도 못한다
+func is_disabled() -> bool:
+	return stun_t > 0.0 or statuses.has("frozen")
 
 
 # ---------------------------------------------------------------- 피해
@@ -202,7 +215,7 @@ func apply_status(id: String, stacks: int = 1, attack: float = 0.0, opts: Dictio
 			s["stacks"] = int(s["stacks"]) + stacks
 			if int(s["stacks"]) >= int(d["freeze_at_stacks"]):
 				statuses.erase("chill")
-				statuses["frozen"] = {"t": float(d["freeze_duration"]), "stacks": 1}
+				statuses["frozen"] = {"t": float(d["boss_freeze_duration" if cc_immune else "freeze_duration"]), "stacks": 1}
 				say("빙결!", Color(d["color"]))
 				Sfx.play("freeze")
 				return
@@ -234,6 +247,7 @@ func _tick_statuses(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	stun_t = maxf(0.0, stun_t - delta)
 	_tick_statuses(delta)
 	_flash = maxf(0.0, _flash - delta / 0.12)
 	if _mat != null:
@@ -254,6 +268,8 @@ func _process(delta: float) -> void:
 	for id in statuses:
 		var n := int(statuses[id]["stacks"])
 		parts.append(STATUS_NAME[id] + ("x%d" % n if n > 1 else ""))
+	if stun_t > 0.0:
+		parts.append("기절")
 	_status_l.text = " ".join(parts)
 
 	if is_dummy:
