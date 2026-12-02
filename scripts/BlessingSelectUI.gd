@@ -50,12 +50,13 @@ func _ready() -> void:
 
 	var lay: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	var n := offer.size()
-	var w := minf(CARD_W, (616.0 - (n - 1) * GAP) / n)
+	var gap := GAP if n <= 3 else 6.0      # 도박사의 가호로 4장이 되면 간격을 줄여 카드를 덜 좁힌다
+	var w := minf(CARD_W, (628.0 - (n - 1) * gap) / n)
 	var k: float = w / float(lay["size"][0])
 	var h: float = float(lay["size"][1]) * k
-	var x0 := (640.0 - (n * w + (n - 1) * GAP)) * 0.5
+	var x0 := (640.0 - (n * w + (n - 1) * gap)) * 0.5
 	for i in n:
-		_build_card(i, Rect2(x0 + i * (w + GAP), TOP, w, h), k, lay)
+		_build_card(i, Rect2(x0 + i * (w + gap), TOP, w, h), k, lay)
 
 	var strip := ColorRect.new()      # 아래 설명 두 줄이 전투 HUD 글자와 겹쳐 보이지 않게 가린다
 	strip.color = Color(0.03, 0.03, 0.06, 0.94)
@@ -153,12 +154,11 @@ func _build_card(i: int, rect: Rect2, k: float, lay: Dictionary) -> void:
 	var pr := Rect2(float(pl[0]) * k, float(pl[1]) * k, float(pl[2] - pl[0]) * k, float(pl[3] - pl[1]) * k)
 	var eff := Game.label(b.get("short", b["effect"]), 12, INK)
 	eff.add_theme_constant_override("line_spacing", 0)
-	eff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	eff.position = pr.position + Vector2(2, 0)
-	eff.size = pr.size - Vector2(4, 0)
+	eff.clip_text = true      # 크기를 고정해 가운데 정렬을 지킨다. 좁은 4장 배치에서도 글자가 잘리지 않게 좌우로 6px 여유를 준다
+	eff.position = pr.position - Vector2(6, 0)
+	eff.size = pr.size + Vector2(12, 0)
 	eff.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	eff.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	eff.clip_text = true
 	card.add_child(eff)
 
 	for child in card.get_children():

@@ -758,7 +758,11 @@ func _roll_blessings(after_elite: bool) -> Array:
 		for id in Game.dev["offer"].split(","):
 			out.append(Game._find(Game.combat["blessings"]["pool"], id))
 		return out
-	while out.size() < want and not pool.is_empty():
+	var spare: Array = []      # 같은 일러스트라 뒤로 미뤄 둔 후보
+	while out.size() < want and not (pool.is_empty() and spare.is_empty()):
+		if pool.is_empty():      # 서로 다른 그림으로는 다 못 채울 때만 같은 그림을 허용한다
+			pool = spare
+			spare = []
 		var total := 0.0
 		for b in pool:
 			total += float(weights[b["rarity"]])
@@ -768,6 +772,11 @@ func _roll_blessings(after_elite: bool) -> Array:
 			if roll <= 0.0:
 				out.append(b)
 				pool.erase(b)
+				# 한 화면에 같은 아르카나 일러스트가 두 번 나오지 않게, 같은 그림의 나머지 후보는 미뤄 둔다
+				for other in pool.duplicate():
+					if other.get("art", "") == b.get("art", "") and b.has("art"):
+						pool.erase(other)
+						spare.append(other)
 				break
 	return out
 
@@ -782,6 +791,11 @@ func _open_blessing(room: Dictionary) -> void:
 	_bless_ui.picked.connect(_pick)
 	Game.snap("bless", 0.6)
 	Game.test("bless_offer", ", ".join(_offer.map(func(b) -> String: return b["name"])))
+	var arts: Dictionary = {}
+	for b in _offer:
+		arts[b.get("art", b["id"])] = true
+	if arts.size() < _offer.size():
+		Game.test("bless_same_art", ", ".join(_offer.map(func(b) -> String: return b.get("art", ""))))
 
 
 func _pick(i: int) -> void:
