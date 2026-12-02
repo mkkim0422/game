@@ -1,0 +1,3409 @@
+{
+  "version": 1,
+  "note": "tools/build_stages.py가 생성. 수치는 플레이테스트 전 초안이므로 직접 고치지 말고 생성기를 수정할 것.",
+  "materials": {
+    "scrap": {
+      "name": "고철 조각",
+      "score": 10
+    },
+    "mana": {
+      "name": "마력석",
+      "score": 30
+    },
+    "ember": {
+      "name": "불꽃 광석",
+      "score": 55
+    },
+    "heart": {
+      "name": "심연의 심장",
+      "score": 100
+    }
+  },
+  "keys": {
+    "catacomb_key": {
+      "name": "묘지 열쇠",
+      "act": 1
+    },
+    "foundry_key": {
+      "name": "용광로 열쇠",
+      "act": 2
+    },
+    "spire_key": {
+      "name": "첨탑 열쇠",
+      "act": 3
+    }
+  },
+  "npcs": {
+    "blacksmith": {
+      "name": "대장장이",
+      "rescued_at": "a1_s05",
+      "service": "무기 분해, 재료 환원, 개조 룬 슬롯 확장"
+    },
+    "herbalist": {
+      "name": "약초상",
+      "rescued_at": "a1_s15",
+      "service": "던전 물약, 무기 원소 재부여"
+    },
+    "rune_engraver": {
+      "name": "룬 각인사",
+      "rescued_at": "a2_s05",
+      "service": "개조 스킬 룬 장착·교체"
+    },
+    "ancient_scholar": {
+      "name": "고대 학자",
+      "rescued_at": "a3_s05",
+      "service": "도감, 특수 옵션 고정, 마법진 레벨 상한"
+    }
+  },
+  "weapon_awakening": {
+    "weapon_awakening_1": {
+      "unlocked_at": "a1_s20",
+      "effect": "희귀 이상 무기 각성 가능 — 기본 공격 콤보 마지막 타에 원소 효과 확정 발동"
+    },
+    "weapon_awakening_2": {
+      "unlocked_at": "a2_s20",
+      "effect": "전설 이상 무기 각성 가능 — 우클릭 스킬 재사용 대기시간 -20%, 특수 옵션 수치 +25%"
+    },
+    "weapon_awakening_3": {
+      "unlocked_at": "a3_s20",
+      "effect": "신화 무기 각성 가능 — 무기별 신화 고유기 해방"
+    }
+  },
+  "monsters": {
+    "skeleton_sword": {
+      "name": "해골 검병",
+      "act": 1,
+      "hp": 40,
+      "damage": 8,
+      "speed": 55,
+      "ai": "melee_chase",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r0_c0.png",
+        "res://assets/sprites/monsters/biome_monster_r0_c1.png"
+      ]
+    },
+    "skeleton_bare": {
+      "name": "해골 떼",
+      "act": 1,
+      "hp": 22,
+      "damage": 5,
+      "speed": 70,
+      "ai": "swarm",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r1_c0.png",
+        "res://assets/sprites/monsters/biome_monster_r1_c1.png"
+      ]
+    },
+    "goblin_knife": {
+      "name": "도굴 고블린",
+      "act": 1,
+      "hp": 30,
+      "damage": 10,
+      "speed": 85,
+      "ai": "hit_and_run",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r0_c2.png",
+        "res://assets/sprites/monsters/biome_monster_r0_c3.png"
+      ]
+    },
+    "goblin_thrower": {
+      "name": "투석 고블린",
+      "act": 1,
+      "hp": 26,
+      "damage": 9,
+      "speed": 60,
+      "ai": "ranged_kite",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r1_c2.png",
+        "res://assets/sprites/monsters/biome_monster_r1_c3.png"
+      ]
+    },
+    "ember_imp": {
+      "name": "잿불 임프",
+      "act": 2,
+      "hp": 34,
+      "damage": 12,
+      "speed": 90,
+      "ai": "ranged_kite",
+      "element": "fire",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r0_c4.png",
+        "res://assets/sprites/monsters/biome_monster_r0_c5.png",
+        "res://assets/sprites/monsters/biome_monster_r0_c6.png"
+      ]
+    },
+    "furnace_golem": {
+      "name": "화로 골렘",
+      "act": 2,
+      "hp": 110,
+      "damage": 18,
+      "speed": 35,
+      "ai": "slow_slam",
+      "element": "fire",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r1_c4.png",
+        "res://assets/sprites/monsters/biome_monster_r1_c5.png",
+        "res://assets/sprites/monsters/biome_monster_r1_c6.png"
+      ]
+    },
+    "abyss_stalker": {
+      "name": "심연 추적자",
+      "act": 3,
+      "hp": 70,
+      "damage": 20,
+      "speed": 95,
+      "ai": "leap_ambush",
+      "element": "dark",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r0_c7.png",
+        "res://assets/sprites/monsters/biome_monster_r0_c8.png",
+        "res://assets/sprites/monsters/biome_monster_r0_c9.png"
+      ]
+    },
+    "void_cultist": {
+      "name": "공허 사제",
+      "act": 3,
+      "hp": 55,
+      "damage": 22,
+      "speed": 50,
+      "ai": "caster_summon",
+      "element": "dark",
+      "sprites": [
+        "res://assets/sprites/monsters/biome_monster_r1_c7.png",
+        "res://assets/sprites/monsters/biome_monster_r1_c8.png",
+        "res://assets/sprites/monsters/biome_monster_r1_c9.png"
+      ]
+    }
+  },
+  "acts": [
+    {
+      "id": "act1",
+      "index": 1,
+      "name": "가라앉은 지하묘지",
+      "name_en": "Sunken Catacombs",
+      "tiles": {
+        "floor": "res://assets/tiles/biome_block_r0_c0.png",
+        "wall": "res://assets/tiles/biome_block_r0_c1.png",
+        "wall_broken": "res://assets/tiles/biome_block_r0_c2.png"
+      },
+      "concept": null,
+      "primary_material": "scrap",
+      "secondary_material": "mana",
+      "key_item": "catacomb_key",
+      "final_boss": "drowned_king",
+      "stages": [
+        "a1_s01",
+        "a1_s02",
+        "a1_s03",
+        "a1_s04",
+        "a1_s05",
+        "a1_s06",
+        "a1_s07",
+        "a1_s08",
+        "a1_s09",
+        "a1_s10",
+        "a1_s11",
+        "a1_s12",
+        "a1_s13",
+        "a1_s14",
+        "a1_s15",
+        "a1_s16",
+        "a1_s17",
+        "a1_s18",
+        "a1_s19",
+        "a1_s20"
+      ],
+      "hidden_dungeons": [
+        "a1_h1",
+        "a1_h2",
+        "a1_h3",
+        "a1_h4",
+        "a1_h5"
+      ]
+    },
+    {
+      "id": "act2",
+      "index": 2,
+      "name": "잿빛 용광로",
+      "name_en": "Ashen Foundry",
+      "tiles": {
+        "floor": "res://assets/tiles/biome_block_r0_c3.png",
+        "wall": "res://assets/tiles/biome_block_r0_c4.png"
+      },
+      "concept": "assets/concept/battle_ashen_foundry.png",
+      "primary_material": "ember",
+      "secondary_material": "mana",
+      "key_item": "foundry_key",
+      "final_boss": "forge_warden",
+      "stages": [
+        "a2_s01",
+        "a2_s02",
+        "a2_s03",
+        "a2_s04",
+        "a2_s05",
+        "a2_s06",
+        "a2_s07",
+        "a2_s08",
+        "a2_s09",
+        "a2_s10",
+        "a2_s11",
+        "a2_s12",
+        "a2_s13",
+        "a2_s14",
+        "a2_s15",
+        "a2_s16",
+        "a2_s17",
+        "a2_s18",
+        "a2_s19",
+        "a2_s20"
+      ],
+      "hidden_dungeons": [
+        "a2_h1",
+        "a2_h2",
+        "a2_h3",
+        "a2_h4",
+        "a2_h5"
+      ]
+    },
+    {
+      "id": "act3",
+      "index": 3,
+      "name": "심연의 첨탑",
+      "name_en": "Abyssal Spire",
+      "tiles": {
+        "floor": "res://assets/tiles/biome_block_r0_c5.png",
+        "wall": "res://assets/tiles/biome_block_r0_c6.png"
+      },
+      "concept": "assets/concept/battle_abyssal_spire.png",
+      "primary_material": "heart",
+      "secondary_material": "ember",
+      "key_item": "spire_key",
+      "final_boss": "spire_eye",
+      "stages": [
+        "a3_s01",
+        "a3_s02",
+        "a3_s03",
+        "a3_s04",
+        "a3_s05",
+        "a3_s06",
+        "a3_s07",
+        "a3_s08",
+        "a3_s09",
+        "a3_s10",
+        "a3_s11",
+        "a3_s12",
+        "a3_s13",
+        "a3_s14",
+        "a3_s15",
+        "a3_s16",
+        "a3_s17",
+        "a3_s18",
+        "a3_s19",
+        "a3_s20"
+      ],
+      "hidden_dungeons": [
+        "a3_h1",
+        "a3_h2",
+        "a3_h3",
+        "a3_h4",
+        "a3_h5"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "a1_s01",
+      "act": 1,
+      "stage": 1,
+      "order": 1,
+      "name": "젖은 입구",
+      "type": "normal",
+      "requires": null,
+      "recommended_power": 100,
+      "enemy_scale": {
+        "hp": 1.0,
+        "damage": 1.0
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare"
+      ],
+      "enemies_per_room": [
+        4,
+        7
+      ],
+      "drops": {
+        "scrap": [
+          3,
+          6
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 12
+      }
+    },
+    {
+      "id": "a1_s02",
+      "act": 1,
+      "stage": 2,
+      "order": 2,
+      "name": "이끼 낀 회랑",
+      "type": "normal",
+      "requires": "a1_s01",
+      "recommended_power": 110,
+      "enemy_scale": {
+        "hp": 1.085,
+        "damage": 1.06
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare"
+      ],
+      "enemies_per_room": [
+        4,
+        7
+      ],
+      "drops": {
+        "scrap": [
+          3,
+          6
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 14
+      }
+    },
+    {
+      "id": "a1_s03",
+      "act": 1,
+      "stage": 3,
+      "order": 3,
+      "name": "무너진 납골당",
+      "type": "normal",
+      "requires": "a1_s02",
+      "recommended_power": 120,
+      "enemy_scale": {
+        "hp": 1.177,
+        "damage": 1.124
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare"
+      ],
+      "enemies_per_room": [
+        4,
+        8
+      ],
+      "drops": {
+        "scrap": [
+          3,
+          7
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 16
+      }
+    },
+    {
+      "id": "a1_s04",
+      "act": 1,
+      "stage": 4,
+      "order": 4,
+      "name": "도굴꾼의 야영지",
+      "type": "normal",
+      "requires": "a1_s03",
+      "recommended_power": 130,
+      "enemy_scale": {
+        "hp": 1.277,
+        "damage": 1.191
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        5,
+        8
+      ],
+      "drops": {
+        "scrap": [
+          4,
+          7
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 18
+      }
+    },
+    {
+      "id": "a1_s05",
+      "act": 1,
+      "stage": 5,
+      "order": 5,
+      "name": "묘지기의 문",
+      "type": "mid_boss",
+      "requires": "a1_s04",
+      "recommended_power": 140,
+      "enemy_scale": {
+        "hp": 1.386,
+        "damage": 1.262
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        5,
+        8
+      ],
+      "drops": {
+        "scrap": [
+          4,
+          7
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "scrap": 20
+      },
+      "boss": {
+        "id": "elite_grave_captain",
+        "name": "묘지기 대장",
+        "base": "skeleton_sword",
+        "scale": 1.8,
+        "tint": "#9fd0ff",
+        "hp_mult": 14,
+        "damage_mult": 1.8,
+        "patterns": [
+          "3연속 베기",
+          "방패 돌진"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": "blacksmith",
+        "town": null,
+        "unlock": [
+          "dismantle",
+          "salvage_bonus_1"
+        ],
+        "summary": "대장장이 구출 — 무기 분해와 재료 환원 해금"
+      }
+    },
+    {
+      "id": "a1_s06",
+      "act": 1,
+      "stage": 6,
+      "order": 6,
+      "name": "잠긴 예배당",
+      "type": "normal",
+      "requires": "a1_s05",
+      "recommended_power": 150,
+      "enemy_scale": {
+        "hp": 1.504,
+        "damage": 1.338
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        5,
+        9
+      ],
+      "drops": {
+        "scrap": [
+          4,
+          8
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 22
+      }
+    },
+    {
+      "id": "a1_s07",
+      "act": 1,
+      "stage": 7,
+      "order": 7,
+      "name": "뼈의 수로",
+      "type": "normal",
+      "requires": "a1_s06",
+      "recommended_power": 160,
+      "enemy_scale": {
+        "hp": 1.631,
+        "damage": 1.419
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        5,
+        9
+      ],
+      "drops": {
+        "scrap": [
+          4,
+          8
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 24
+      }
+    },
+    {
+      "id": "a1_s08",
+      "act": 1,
+      "stage": 8,
+      "order": 8,
+      "name": "썩은 나무다리",
+      "type": "normal",
+      "requires": "a1_s07",
+      "recommended_power": 180,
+      "enemy_scale": {
+        "hp": 1.77,
+        "damage": 1.504
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        6,
+        9
+      ],
+      "drops": {
+        "scrap": [
+          5,
+          8
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 26
+      }
+    },
+    {
+      "id": "a1_s09",
+      "act": 1,
+      "stage": 9,
+      "order": 9,
+      "name": "고블린 굴",
+      "type": "elite",
+      "requires": "a1_s08",
+      "recommended_power": 190,
+      "enemy_scale": {
+        "hp": 1.921,
+        "damage": 1.594
+      },
+      "rooms": 6,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "scrap": [
+          5,
+          9
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "scrap": 28
+      }
+    },
+    {
+      "id": "a1_s10",
+      "act": 1,
+      "stage": 10,
+      "order": 10,
+      "name": "도굴단 본거지",
+      "type": "mid_boss",
+      "requires": "a1_s09",
+      "recommended_power": 210,
+      "enemy_scale": {
+        "hp": 2.084,
+        "damage": 1.689
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "scrap": [
+          5,
+          9
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "scrap": 30
+      },
+      "boss": {
+        "id": "elite_goblin_chief",
+        "name": "도굴단 두목",
+        "base": "goblin_knife",
+        "scale": 2.0,
+        "tint": "#ffd27a",
+        "hp_mult": 22,
+        "damage_mult": 2.0,
+        "patterns": [
+          "연막 후 기습",
+          "단검 부채 투척",
+          "부하 호출"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "rebuild_smithy",
+        "unlock": [
+          "circle_slot_3",
+          "rune_smith"
+        ],
+        "summary": "대장간 재건 — 마법진 재료 슬롯 3칸, '대장장이의 룬' 사용 가능"
+      }
+    },
+    {
+      "id": "a1_s11",
+      "act": 1,
+      "stage": 11,
+      "order": 11,
+      "name": "가라앉은 서고",
+      "type": "normal",
+      "requires": "a1_s10",
+      "recommended_power": 230,
+      "enemy_scale": {
+        "hp": 2.261,
+        "damage": 1.791
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "scrap": [
+          5,
+          9
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 32
+      }
+    },
+    {
+      "id": "a1_s12",
+      "act": 1,
+      "stage": 12,
+      "order": 12,
+      "name": "물안개 묘역",
+      "type": "normal",
+      "requires": "a1_s11",
+      "recommended_power": 250,
+      "enemy_scale": {
+        "hp": 2.453,
+        "damage": 1.898
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "scrap": [
+          6,
+          10
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 34
+      }
+    },
+    {
+      "id": "a1_s13",
+      "act": 1,
+      "stage": 13,
+      "order": 13,
+      "name": "기사들의 안치소",
+      "type": "normal",
+      "requires": "a1_s12",
+      "recommended_power": 270,
+      "enemy_scale": {
+        "hp": 2.662,
+        "damage": 2.012
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "scrap": [
+          6,
+          10
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 36
+      }
+    },
+    {
+      "id": "a1_s14",
+      "act": 1,
+      "stage": 14,
+      "order": 14,
+      "name": "촛불 없는 지하도",
+      "type": "elite",
+      "requires": "a1_s13",
+      "recommended_power": 290,
+      "enemy_scale": {
+        "hp": 2.888,
+        "damage": 2.133
+      },
+      "rooms": 7,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "scrap": [
+          6,
+          10
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "scrap": 38
+      }
+    },
+    {
+      "id": "a1_s15",
+      "act": 1,
+      "stage": 15,
+      "order": 15,
+      "name": "뼈무덤",
+      "type": "mid_boss",
+      "requires": "a1_s14",
+      "recommended_power": 310,
+      "enemy_scale": {
+        "hp": 3.133,
+        "damage": 2.261
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        7,
+        12
+      ],
+      "drops": {
+        "scrap": [
+          6,
+          11
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "scrap": 40
+      },
+      "boss": {
+        "id": "elite_bone_colossus",
+        "name": "뼈무덤 거상",
+        "base": "skeleton_bare",
+        "scale": 2.4,
+        "tint": "#c9b8ff",
+        "hp_mult": 40,
+        "damage_mult": 2.6,
+        "patterns": [
+          "뼈 파편 방사",
+          "지면 강타"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": "herbalist",
+        "town": null,
+        "unlock": [
+          "potion_slot_1",
+          "greenhouse_seed"
+        ],
+        "summary": "약초상 구출 — 던전 물약 1칸, 온실 터 확보"
+      }
+    },
+    {
+      "id": "a1_s16",
+      "act": 1,
+      "stage": 16,
+      "order": 16,
+      "name": "왕가의 계단",
+      "type": "normal",
+      "requires": "a1_s15",
+      "recommended_power": 340,
+      "enemy_scale": {
+        "hp": 3.4,
+        "damage": 2.397
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        8,
+        12
+      ],
+      "drops": {
+        "scrap": [
+          7,
+          11
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 42
+      }
+    },
+    {
+      "id": "a1_s17",
+      "act": 1,
+      "stage": 17,
+      "order": 17,
+      "name": "침수된 보물고",
+      "type": "normal",
+      "requires": "a1_s16",
+      "recommended_power": 370,
+      "enemy_scale": {
+        "hp": 3.689,
+        "damage": 2.54
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        8,
+        12
+      ],
+      "drops": {
+        "scrap": [
+          7,
+          11
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 44
+      }
+    },
+    {
+      "id": "a1_s18",
+      "act": 1,
+      "stage": 18,
+      "order": 18,
+      "name": "왕의 근위 묘실",
+      "type": "normal",
+      "requires": "a1_s17",
+      "recommended_power": 400,
+      "enemy_scale": {
+        "hp": 4.002,
+        "damage": 2.693
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        8,
+        13
+      ],
+      "drops": {
+        "scrap": [
+          7,
+          12
+        ],
+        "mana": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "scrap": 46
+      }
+    },
+    {
+      "id": "a1_s19",
+      "act": 1,
+      "stage": 19,
+      "order": 19,
+      "name": "옥좌로 가는 수문",
+      "type": "elite",
+      "requires": "a1_s18",
+      "recommended_power": 430,
+      "enemy_scale": {
+        "hp": 4.342,
+        "damage": 2.854
+      },
+      "rooms": 8,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        8,
+        13
+      ],
+      "drops": {
+        "scrap": [
+          7,
+          12
+        ],
+        "mana": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "scrap": 48
+      }
+    },
+    {
+      "id": "a1_s20",
+      "act": 1,
+      "stage": 20,
+      "order": 20,
+      "name": "가라앉은 옥좌",
+      "type": "act_boss",
+      "requires": "a1_s19",
+      "recommended_power": 470,
+      "enemy_scale": {
+        "hp": 4.712,
+        "damage": 3.026
+      },
+      "rooms": 2,
+      "blessing_picks": 1,
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "enemies_per_room": [
+        9,
+        13
+      ],
+      "drops": {
+        "scrap": [
+          8,
+          12
+        ],
+        "mana": [
+          1,
+          4
+        ],
+        "heart": [
+          1,
+          1
+        ]
+      },
+      "key_drop_chance": 1.0,
+      "first_clear_bonus": {
+        "scrap": 50
+      },
+      "boss": {
+        "id": "drowned_king",
+        "name": "가라앉은 왕",
+        "act": 1,
+        "hp": 2200,
+        "damage": 26,
+        "phases": 2,
+        "patterns": [
+          "대검 내려찍기(부채꼴 예고)",
+          "돌진 베기",
+          "해골 떼 소환",
+          "2페이즈: 물결 충격파 3연속"
+        ],
+        "sprites": [
+          "res://assets/sprites/bosses/biome_boss_r0_c0.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c1.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c2.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c3.png"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "rebuild_plaza_fountain",
+        "unlock": [
+          "weapon_awakening_1",
+          "act2",
+          "hidden_tier_2"
+        ],
+        "summary": "가라앉은 왕 처치 — 무기 각성 1단계, Act 2 개방"
+      }
+    },
+    {
+      "id": "a2_s01",
+      "act": 2,
+      "stage": 1,
+      "order": 21,
+      "name": "재의 하역장",
+      "type": "normal",
+      "requires": "a1_s20",
+      "recommended_power": 510,
+      "enemy_scale": {
+        "hp": 5.112,
+        "damage": 3.207
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp"
+      ],
+      "enemies_per_room": [
+        4,
+        7
+      ],
+      "drops": {
+        "ember": [
+          3,
+          6
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 12
+      }
+    },
+    {
+      "id": "a2_s02",
+      "act": 2,
+      "stage": 2,
+      "order": 22,
+      "name": "식은 컨베이어",
+      "type": "normal",
+      "requires": "a2_s01",
+      "recommended_power": 550,
+      "enemy_scale": {
+        "hp": 5.547,
+        "damage": 3.4
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp"
+      ],
+      "enemies_per_room": [
+        4,
+        7
+      ],
+      "drops": {
+        "ember": [
+          3,
+          6
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 14
+      }
+    },
+    {
+      "id": "a2_s03",
+      "act": 2,
+      "stage": 3,
+      "order": 23,
+      "name": "풀무실",
+      "type": "normal",
+      "requires": "a2_s02",
+      "recommended_power": 600,
+      "enemy_scale": {
+        "hp": 6.018,
+        "damage": 3.604
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp"
+      ],
+      "enemies_per_room": [
+        4,
+        8
+      ],
+      "drops": {
+        "ember": [
+          3,
+          7
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 16
+      }
+    },
+    {
+      "id": "a2_s04",
+      "act": 2,
+      "stage": 4,
+      "order": 24,
+      "name": "슬래그 수로",
+      "type": "normal",
+      "requires": "a2_s03",
+      "recommended_power": 650,
+      "enemy_scale": {
+        "hp": 6.53,
+        "damage": 3.82
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        5,
+        8
+      ],
+      "drops": {
+        "ember": [
+          4,
+          7
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 18
+      }
+    },
+    {
+      "id": "a2_s05",
+      "act": 2,
+      "stage": 5,
+      "order": 25,
+      "name": "임프의 화덕",
+      "type": "mid_boss",
+      "requires": "a2_s04",
+      "recommended_power": 710,
+      "enemy_scale": {
+        "hp": 7.085,
+        "damage": 4.049
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        5,
+        8
+      ],
+      "drops": {
+        "ember": [
+          4,
+          7
+        ],
+        "mana": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "ember": 20
+      },
+      "boss": {
+        "id": "elite_bellows_imp",
+        "name": "풀무 임프장",
+        "base": "ember_imp",
+        "scale": 1.8,
+        "tint": "#ffe08a",
+        "hp_mult": 16,
+        "damage_mult": 1.8,
+        "patterns": [
+          "화염구 3갈래",
+          "순간이동 폭발"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": "rune_engraver",
+        "town": null,
+        "unlock": [
+          "skill_rune_socket_1",
+          "rune_fire"
+        ],
+        "summary": "룬 각인사 구출 — 무기에 개조 스킬 룬 1개 장착, '화염의 룬' 사용 가능"
+      }
+    },
+    {
+      "id": "a2_s06",
+      "act": 2,
+      "stage": 6,
+      "order": 26,
+      "name": "톱니 통로",
+      "type": "normal",
+      "requires": "a2_s05",
+      "recommended_power": 770,
+      "enemy_scale": {
+        "hp": 7.687,
+        "damage": 4.292
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        5,
+        9
+      ],
+      "drops": {
+        "ember": [
+          4,
+          8
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 22
+      }
+    },
+    {
+      "id": "a2_s07",
+      "act": 2,
+      "stage": 7,
+      "order": 27,
+      "name": "증기 배관실",
+      "type": "normal",
+      "requires": "a2_s06",
+      "recommended_power": 830,
+      "enemy_scale": {
+        "hp": 8.34,
+        "damage": 4.549
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        5,
+        9
+      ],
+      "drops": {
+        "ember": [
+          4,
+          8
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 24
+      }
+    },
+    {
+      "id": "a2_s08",
+      "act": 2,
+      "stage": 8,
+      "order": 28,
+      "name": "녹슨 주형 창고",
+      "type": "normal",
+      "requires": "a2_s07",
+      "recommended_power": 900,
+      "enemy_scale": {
+        "hp": 9.049,
+        "damage": 4.822
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        6,
+        9
+      ],
+      "drops": {
+        "ember": [
+          5,
+          8
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 26
+      }
+    },
+    {
+      "id": "a2_s09",
+      "act": 2,
+      "stage": 9,
+      "order": 29,
+      "name": "용암 다리",
+      "type": "elite",
+      "requires": "a2_s08",
+      "recommended_power": 980,
+      "enemy_scale": {
+        "hp": 9.818,
+        "damage": 5.112
+      },
+      "rooms": 6,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "ember": [
+          5,
+          9
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "ember": 28
+      }
+    },
+    {
+      "id": "a2_s10",
+      "act": 2,
+      "stage": 10,
+      "order": 30,
+      "name": "슬래그 처리장",
+      "type": "mid_boss",
+      "requires": "a2_s09",
+      "recommended_power": 1070,
+      "enemy_scale": {
+        "hp": 10.653,
+        "damage": 5.418
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "ember": [
+          5,
+          9
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "ember": 30
+      },
+      "boss": {
+        "id": "elite_slag_golem",
+        "name": "슬래그 골렘",
+        "base": "furnace_golem",
+        "scale": 1.7,
+        "tint": "#ff9a6b",
+        "hp_mult": 9,
+        "damage_mult": 2.0,
+        "patterns": [
+          "용암 웅덩이 생성",
+          "돌진 박치기",
+          "과열 폭발"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "rebuild_greenhouse",
+        "unlock": [
+          "potion_slot_2",
+          "element_reroll"
+        ],
+        "summary": "온실 재건 — 물약 2칸, 약초상이 무기 원소 재부여 제공"
+      }
+    },
+    {
+      "id": "a2_s11",
+      "act": 2,
+      "stage": 11,
+      "order": 31,
+      "name": "제련 구역",
+      "type": "normal",
+      "requires": "a2_s10",
+      "recommended_power": 1160,
+      "enemy_scale": {
+        "hp": 11.558,
+        "damage": 5.743
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "ember": [
+          5,
+          9
+        ],
+        "mana": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 32
+      }
+    },
+    {
+      "id": "a2_s12",
+      "act": 2,
+      "stage": 12,
+      "order": 32,
+      "name": "과열된 보일러",
+      "type": "normal",
+      "requires": "a2_s11",
+      "recommended_power": 1250,
+      "enemy_scale": {
+        "hp": 12.541,
+        "damage": 6.088
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "ember": [
+          6,
+          10
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 34
+      }
+    },
+    {
+      "id": "a2_s13",
+      "act": 2,
+      "stage": 13,
+      "order": 33,
+      "name": "쇳물 운하",
+      "type": "normal",
+      "requires": "a2_s12",
+      "recommended_power": 1360,
+      "enemy_scale": {
+        "hp": 13.607,
+        "damage": 6.453
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "ember": [
+          6,
+          10
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 36
+      }
+    },
+    {
+      "id": "a2_s14",
+      "act": 2,
+      "stage": 14,
+      "order": 34,
+      "name": "화부들의 숙소",
+      "type": "elite",
+      "requires": "a2_s13",
+      "recommended_power": 1480,
+      "enemy_scale": {
+        "hp": 14.763,
+        "damage": 6.841
+      },
+      "rooms": 7,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "ember": [
+          6,
+          10
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "ember": 38
+      }
+    },
+    {
+      "id": "a2_s15",
+      "act": 2,
+      "stage": 15,
+      "order": 35,
+      "name": "쌍둥이 화로",
+      "type": "mid_boss",
+      "requires": "a2_s14",
+      "recommended_power": 1600,
+      "enemy_scale": {
+        "hp": 16.018,
+        "damage": 7.251
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        7,
+        12
+      ],
+      "drops": {
+        "ember": [
+          6,
+          11
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "ember": 40
+      },
+      "boss": {
+        "id": "elite_twin_stokers",
+        "name": "쌍둥이 화부",
+        "base": "furnace_golem",
+        "scale": 1.5,
+        "tint": "#8fd3ff",
+        "hp_mult": 7,
+        "damage_mult": 2.2,
+        "count": 2,
+        "patterns": [
+          "교대 강타",
+          "한쪽이 쓰러지면 남은 쪽 광폭화"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "upgrade_smithy_2",
+        "unlock": [
+          "skill_rune_socket_2",
+          "salvage_bonus_2"
+        ],
+        "summary": "대장간 2단계 — 개조 스킬 룬 2개 장착, 분해 환원량 증가"
+      }
+    },
+    {
+      "id": "a2_s16",
+      "act": 2,
+      "stage": 16,
+      "order": 36,
+      "name": "중앙 승강기",
+      "type": "normal",
+      "requires": "a2_s15",
+      "recommended_power": 1740,
+      "enemy_scale": {
+        "hp": 17.38,
+        "damage": 7.686
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        8,
+        12
+      ],
+      "drops": {
+        "ember": [
+          7,
+          11
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 42
+      }
+    },
+    {
+      "id": "a2_s17",
+      "act": 2,
+      "stage": 17,
+      "order": 37,
+      "name": "주조 대공방",
+      "type": "normal",
+      "requires": "a2_s16",
+      "recommended_power": 1890,
+      "enemy_scale": {
+        "hp": 18.857,
+        "damage": 8.147
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        8,
+        12
+      ],
+      "drops": {
+        "ember": [
+          7,
+          11
+        ],
+        "mana": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 44
+      }
+    },
+    {
+      "id": "a2_s18",
+      "act": 2,
+      "stage": 18,
+      "order": 38,
+      "name": "냉각 실패 구역",
+      "type": "normal",
+      "requires": "a2_s17",
+      "recommended_power": 2050,
+      "enemy_scale": {
+        "hp": 20.46,
+        "damage": 8.636
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        8,
+        13
+      ],
+      "drops": {
+        "ember": [
+          7,
+          12
+        ],
+        "mana": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "ember": 46
+      }
+    },
+    {
+      "id": "a2_s19",
+      "act": 2,
+      "stage": 19,
+      "order": 39,
+      "name": "감시자의 대문",
+      "type": "elite",
+      "requires": "a2_s18",
+      "recommended_power": 2220,
+      "enemy_scale": {
+        "hp": 22.199,
+        "damage": 9.154
+      },
+      "rooms": 8,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        8,
+        13
+      ],
+      "drops": {
+        "ember": [
+          7,
+          12
+        ],
+        "mana": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "ember": 48
+      }
+    },
+    {
+      "id": "a2_s20",
+      "act": 2,
+      "stage": 20,
+      "order": 40,
+      "name": "대용광로",
+      "type": "act_boss",
+      "requires": "a2_s19",
+      "recommended_power": 2410,
+      "enemy_scale": {
+        "hp": 24.086,
+        "damage": 9.704
+      },
+      "rooms": 2,
+      "blessing_picks": 1,
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "enemies_per_room": [
+        9,
+        13
+      ],
+      "drops": {
+        "ember": [
+          8,
+          12
+        ],
+        "mana": [
+          1,
+          4
+        ],
+        "heart": [
+          1,
+          1
+        ]
+      },
+      "key_drop_chance": 1.0,
+      "first_clear_bonus": {
+        "ember": 50
+      },
+      "boss": {
+        "id": "forge_warden",
+        "name": "용광로의 감시자",
+        "act": 2,
+        "hp": 4800,
+        "damage": 40,
+        "phases": 2,
+        "element": "fire",
+        "patterns": [
+          "망치 지면 강타(원형 예고)",
+          "용암 균열 직선",
+          "잿불 임프 소환",
+          "2페이즈: 과열 — 바닥 용암 지대 확장"
+        ],
+        "sprites": [
+          "res://assets/sprites/bosses/biome_boss_r0_c4.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c5.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c6.png"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "rebuild_training_ground",
+        "unlock": [
+          "weapon_awakening_2",
+          "act3",
+          "hidden_tier_3",
+          "rune_gamble"
+        ],
+        "summary": "용광로의 감시자 처치 — 무기 각성 2단계, Act 3 개방, '도박사의 룬' 사용 가능"
+      }
+    },
+    {
+      "id": "a3_s01",
+      "act": 3,
+      "stage": 1,
+      "order": 41,
+      "name": "첨탑 기단",
+      "type": "normal",
+      "requires": "a2_s20",
+      "recommended_power": 2610,
+      "enemy_scale": {
+        "hp": 26.133,
+        "damage": 10.286
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker"
+      ],
+      "enemies_per_room": [
+        4,
+        7
+      ],
+      "drops": {
+        "heart": [
+          3,
+          6
+        ],
+        "ember": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 12
+      }
+    },
+    {
+      "id": "a3_s02",
+      "act": 3,
+      "stage": 2,
+      "order": 42,
+      "name": "거꾸로 선 계단",
+      "type": "normal",
+      "requires": "a3_s01",
+      "recommended_power": 2840,
+      "enemy_scale": {
+        "hp": 28.354,
+        "damage": 10.903
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker"
+      ],
+      "enemies_per_room": [
+        4,
+        7
+      ],
+      "drops": {
+        "heart": [
+          3,
+          6
+        ],
+        "ember": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 14
+      }
+    },
+    {
+      "id": "a3_s03",
+      "act": 3,
+      "stage": 3,
+      "order": 43,
+      "name": "속삭임의 회랑",
+      "type": "normal",
+      "requires": "a3_s02",
+      "recommended_power": 3080,
+      "enemy_scale": {
+        "hp": 30.764,
+        "damage": 11.557
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker"
+      ],
+      "enemies_per_room": [
+        4,
+        8
+      ],
+      "drops": {
+        "heart": [
+          3,
+          7
+        ],
+        "ember": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 16
+      }
+    },
+    {
+      "id": "a3_s04",
+      "act": 3,
+      "stage": 4,
+      "order": 44,
+      "name": "수정 정원",
+      "type": "normal",
+      "requires": "a3_s03",
+      "recommended_power": 3340,
+      "enemy_scale": {
+        "hp": 33.379,
+        "damage": 12.25
+      },
+      "rooms": 4,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        5,
+        8
+      ],
+      "drops": {
+        "heart": [
+          4,
+          7
+        ],
+        "ember": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 18
+      }
+    },
+    {
+      "id": "a3_s05",
+      "act": 3,
+      "stage": 5,
+      "order": 45,
+      "name": "수도원장의 방",
+      "type": "mid_boss",
+      "requires": "a3_s04",
+      "recommended_power": 3620,
+      "enemy_scale": {
+        "hp": 36.217,
+        "damage": 12.985
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        5,
+        8
+      ],
+      "drops": {
+        "heart": [
+          4,
+          7
+        ],
+        "ember": [
+          0,
+          1
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "heart": 20
+      },
+      "boss": {
+        "id": "elite_void_prior",
+        "name": "공허 수도원장",
+        "base": "void_cultist",
+        "scale": 1.8,
+        "tint": "#ff8ad8",
+        "hp_mult": 16,
+        "damage_mult": 1.9,
+        "patterns": [
+          "암흑 탄막 나선",
+          "추적자 소환"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": "ancient_scholar",
+        "town": null,
+        "unlock": [
+          "codex",
+          "option_lock_1"
+        ],
+        "summary": "고대 학자 구출 — 도감, 연성 시 특수 옵션 1개 고정"
+      }
+    },
+    {
+      "id": "a3_s06",
+      "act": 3,
+      "stage": 6,
+      "order": 46,
+      "name": "룬 벽 미로",
+      "type": "normal",
+      "requires": "a3_s05",
+      "recommended_power": 3930,
+      "enemy_scale": {
+        "hp": 39.295,
+        "damage": 13.765
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        5,
+        9
+      ],
+      "drops": {
+        "heart": [
+          4,
+          8
+        ],
+        "ember": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 22
+      }
+    },
+    {
+      "id": "a3_s07",
+      "act": 3,
+      "stage": 7,
+      "order": 47,
+      "name": "공허 균열",
+      "type": "normal",
+      "requires": "a3_s06",
+      "recommended_power": 4260,
+      "enemy_scale": {
+        "hp": 42.635,
+        "damage": 14.59
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        5,
+        9
+      ],
+      "drops": {
+        "heart": [
+          4,
+          8
+        ],
+        "ember": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 24
+      }
+    },
+    {
+      "id": "a3_s08",
+      "act": 3,
+      "stage": 8,
+      "order": 48,
+      "name": "별 없는 관측소",
+      "type": "normal",
+      "requires": "a3_s07",
+      "recommended_power": 4630,
+      "enemy_scale": {
+        "hp": 46.259,
+        "damage": 15.466
+      },
+      "rooms": 5,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        6,
+        9
+      ],
+      "drops": {
+        "heart": [
+          5,
+          8
+        ],
+        "ember": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 26
+      }
+    },
+    {
+      "id": "a3_s09",
+      "act": 3,
+      "stage": 9,
+      "order": 49,
+      "name": "추적자의 둥지",
+      "type": "elite",
+      "requires": "a3_s08",
+      "recommended_power": 5020,
+      "enemy_scale": {
+        "hp": 50.191,
+        "damage": 16.394
+      },
+      "rooms": 6,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "heart": [
+          5,
+          9
+        ],
+        "ember": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "heart": 28
+      }
+    },
+    {
+      "id": "a3_s10",
+      "act": 3,
+      "stage": 10,
+      "order": 50,
+      "name": "사냥터",
+      "type": "mid_boss",
+      "requires": "a3_s09",
+      "recommended_power": 5450,
+      "enemy_scale": {
+        "hp": 54.457,
+        "damage": 17.378
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "heart": [
+          5,
+          9
+        ],
+        "ember": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "heart": 30
+      },
+      "boss": {
+        "id": "elite_alpha_stalker",
+        "name": "우두머리 추적자",
+        "base": "abyss_stalker",
+        "scale": 1.9,
+        "tint": "#9affc7",
+        "hp_mult": 18,
+        "damage_mult": 2.1,
+        "patterns": [
+          "그림자 잠행 후 도약",
+          "3연속 할퀴기",
+          "분신"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "rebuild_grand_library",
+        "unlock": [
+          "circle_level_cap_up",
+          "blessing_reroll_1"
+        ],
+        "summary": "대도서관 재건 — 마법진 레벨 상한 증가, 던전 축복 다시 뽑기 1회"
+      }
+    },
+    {
+      "id": "a3_s11",
+      "act": 3,
+      "stage": 11,
+      "order": 51,
+      "name": "부유하는 서가",
+      "type": "normal",
+      "requires": "a3_s10",
+      "recommended_power": 5910,
+      "enemy_scale": {
+        "hp": 59.086,
+        "damage": 18.42
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        6,
+        10
+      ],
+      "drops": {
+        "heart": [
+          5,
+          9
+        ],
+        "ember": [
+          1,
+          2
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 32
+      }
+    },
+    {
+      "id": "a3_s12",
+      "act": 3,
+      "stage": 12,
+      "order": 52,
+      "name": "거울의 방",
+      "type": "normal",
+      "requires": "a3_s11",
+      "recommended_power": 6410,
+      "enemy_scale": {
+        "hp": 64.109,
+        "damage": 19.525
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "heart": [
+          6,
+          10
+        ],
+        "ember": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 34
+      }
+    },
+    {
+      "id": "a3_s13",
+      "act": 3,
+      "stage": 13,
+      "order": 53,
+      "name": "기억 보관소",
+      "type": "normal",
+      "requires": "a3_s12",
+      "recommended_power": 6960,
+      "enemy_scale": {
+        "hp": 69.558,
+        "damage": 20.697
+      },
+      "rooms": 6,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "heart": [
+          6,
+          10
+        ],
+        "ember": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 36
+      }
+    },
+    {
+      "id": "a3_s14",
+      "act": 3,
+      "stage": 14,
+      "order": 54,
+      "name": "침묵의 예배당",
+      "type": "elite",
+      "requires": "a3_s13",
+      "recommended_power": 7550,
+      "enemy_scale": {
+        "hp": 75.47,
+        "damage": 21.939
+      },
+      "rooms": 7,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        7,
+        11
+      ],
+      "drops": {
+        "heart": [
+          6,
+          10
+        ],
+        "ember": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "heart": 38
+      }
+    },
+    {
+      "id": "a3_s15",
+      "act": 3,
+      "stage": 15,
+      "order": 55,
+      "name": "성가대석",
+      "type": "mid_boss",
+      "requires": "a3_s14",
+      "recommended_power": 8190,
+      "enemy_scale": {
+        "hp": 81.885,
+        "damage": 23.255
+      },
+      "rooms": 3,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        7,
+        12
+      ],
+      "drops": {
+        "heart": [
+          6,
+          11
+        ],
+        "ember": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.5,
+      "first_clear_bonus": {
+        "heart": 40
+      },
+      "boss": {
+        "id": "elite_choir",
+        "name": "심연의 성가대",
+        "base": "void_cultist",
+        "scale": 1.5,
+        "tint": "#b0a0ff",
+        "hp_mult": 8,
+        "damage_mult": 2.0,
+        "count": 3,
+        "patterns": [
+          "합창 광선(셋을 잇는 삼각형)",
+          "한 명씩 부활 — 동시에 처치해야 함"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "upgrade_rune_workshop_2",
+        "unlock": [
+          "skill_rune_socket_3",
+          "mythic_pity_boost"
+        ],
+        "summary": "룬 공방 2단계 — 개조 스킬 룬 3개 장착, 신화 천장 단축"
+      }
+    },
+    {
+      "id": "a3_s16",
+      "act": 3,
+      "stage": 16,
+      "order": 56,
+      "name": "무너지는 나선",
+      "type": "normal",
+      "requires": "a3_s15",
+      "recommended_power": 8880,
+      "enemy_scale": {
+        "hp": 88.846,
+        "damage": 24.65
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        8,
+        12
+      ],
+      "drops": {
+        "heart": [
+          7,
+          11
+        ],
+        "ember": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 42
+      }
+    },
+    {
+      "id": "a3_s17",
+      "act": 3,
+      "stage": 17,
+      "order": 57,
+      "name": "시간이 멈춘 층",
+      "type": "normal",
+      "requires": "a3_s16",
+      "recommended_power": 9640,
+      "enemy_scale": {
+        "hp": 96.397,
+        "damage": 26.129
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        8,
+        12
+      ],
+      "drops": {
+        "heart": [
+          7,
+          11
+        ],
+        "ember": [
+          1,
+          3
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 44
+      }
+    },
+    {
+      "id": "a3_s18",
+      "act": 3,
+      "stage": 18,
+      "order": 58,
+      "name": "눈꺼풀의 문",
+      "type": "normal",
+      "requires": "a3_s17",
+      "recommended_power": 10460,
+      "enemy_scale": {
+        "hp": 104.591,
+        "damage": 27.697
+      },
+      "rooms": 7,
+      "blessing_picks": 2,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        8,
+        13
+      ],
+      "drops": {
+        "heart": [
+          7,
+          12
+        ],
+        "ember": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 0.06,
+      "first_clear_bonus": {
+        "heart": 46
+      }
+    },
+    {
+      "id": "a3_s19",
+      "act": 3,
+      "stage": 19,
+      "order": 59,
+      "name": "응시의 복도",
+      "type": "elite",
+      "requires": "a3_s18",
+      "recommended_power": 11350,
+      "enemy_scale": {
+        "hp": 113.481,
+        "damage": 29.359
+      },
+      "rooms": 8,
+      "blessing_picks": 3,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        8,
+        13
+      ],
+      "drops": {
+        "heart": [
+          7,
+          12
+        ],
+        "ember": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 0.25,
+      "first_clear_bonus": {
+        "heart": 48
+      }
+    },
+    {
+      "id": "a3_s20",
+      "act": 3,
+      "stage": 20,
+      "order": 60,
+      "name": "첨탑의 정점",
+      "type": "act_boss",
+      "requires": "a3_s19",
+      "recommended_power": 12310,
+      "enemy_scale": {
+        "hp": 123.127,
+        "damage": 31.12
+      },
+      "rooms": 2,
+      "blessing_picks": 1,
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "enemies_per_room": [
+        9,
+        13
+      ],
+      "drops": {
+        "heart": [
+          6,
+          10
+        ],
+        "ember": [
+          1,
+          4
+        ]
+      },
+      "key_drop_chance": 1.0,
+      "first_clear_bonus": {
+        "heart": 50
+      },
+      "boss": {
+        "id": "spire_eye",
+        "name": "첨탑의 눈",
+        "act": 3,
+        "hp": 9000,
+        "damage": 58,
+        "phases": 3,
+        "element": "dark",
+        "patterns": [
+          "응시 광선(회전)",
+          "촉수 내려치기",
+          "공허 구체 탄막",
+          "2페이즈: 암흑 장막(시야 축소)",
+          "3페이즈: 광선 2줄 + 추적자 소환"
+        ],
+        "sprites": [
+          "res://assets/sprites/bosses/biome_boss_r0_c7.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c8.png",
+          "res://assets/sprites/bosses/biome_boss_r0_c9.png"
+        ]
+      },
+      "milestone": {
+        "npc_rescue": null,
+        "town": "restore_aether_plaza",
+        "unlock": [
+          "weapon_awakening_3",
+          "endless_spire",
+          "hard_mode"
+        ],
+        "summary": "첨탑의 눈 처치 — 무기 각성 3단계(신화 고유기 해방), 무한 첨탑과 고난 모드 개방"
+      }
+    }
+  ],
+  "hidden_dungeons": [
+    {
+      "id": "a1_h1",
+      "act": 1,
+      "index": 1,
+      "name": "잊힌 납골 금고",
+      "type": "key_dungeon",
+      "mode": "treasure",
+      "rule": "적 없음. 함정 방 3개를 통과하면 상자",
+      "requires_stage": "a1_s03",
+      "entry_cost": {
+        "catacomb_key": 1
+      },
+      "recommended_power": 150,
+      "enemy_scale": {
+        "hp": 1.504,
+        "damage": 1.338
+      },
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "mana": 8
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a1_h2",
+      "act": 1,
+      "index": 2,
+      "name": "고블린 암시장",
+      "type": "key_dungeon",
+      "mode": "gauntlet",
+      "rule": "제한 시간 90초 안에 5웨이브",
+      "requires_stage": "a1_s06",
+      "entry_cost": {
+        "catacomb_key": 1
+      },
+      "recommended_power": 190,
+      "enemy_scale": {
+        "hp": 1.921,
+        "damage": 1.594
+      },
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "scrap": 30,
+        "mana": 6
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a1_h3",
+      "act": 1,
+      "index": 3,
+      "name": "왕비의 묘실",
+      "type": "key_dungeon",
+      "mode": "elite_rush",
+      "rule": "정예 3마리 연속전, 회복 없음",
+      "requires_stage": "a1_s10",
+      "entry_cost": {
+        "catacomb_key": 1
+      },
+      "recommended_power": 270,
+      "enemy_scale": {
+        "hp": 2.662,
+        "damage": 2.012
+      },
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "mana": 14
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a1_h4",
+      "act": 1,
+      "index": 4,
+      "name": "침수 통로",
+      "type": "key_dungeon",
+      "mode": "hazard",
+      "rule": "수위가 차오름 — 높은 곳으로 이동하며 전투",
+      "requires_stage": "a1_s14",
+      "entry_cost": {
+        "catacomb_key": 1
+      },
+      "recommended_power": 370,
+      "enemy_scale": {
+        "hp": 3.689,
+        "damage": 2.54
+      },
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "scrap": 40,
+        "mana": 10
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "legendary",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a1_h5",
+      "act": 1,
+      "index": 5,
+      "name": "왕의 무기고",
+      "type": "key_dungeon",
+      "mode": "weapon_trial",
+      "rule": "주어진 일반 등급 무기로만 클리어",
+      "requires_stage": "a1_s18",
+      "entry_cost": {
+        "catacomb_key": 1
+      },
+      "recommended_power": 510,
+      "enemy_scale": {
+        "hp": 5.112,
+        "damage": 3.207
+      },
+      "enemy_pool": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "goblin_knife",
+        "goblin_thrower"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "mana": 20,
+        "ember": 2
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "legendary",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a2_h1",
+      "act": 2,
+      "index": 1,
+      "name": "봉인된 주형실",
+      "type": "key_dungeon",
+      "mode": "treasure",
+      "rule": "용암이 차오르기 전에 상자 회수",
+      "requires_stage": "a2_s03",
+      "entry_cost": {
+        "foundry_key": 1
+      },
+      "recommended_power": 770,
+      "enemy_scale": {
+        "hp": 7.687,
+        "damage": 4.292
+      },
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "ember": 8
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a2_h2",
+      "act": 2,
+      "index": 2,
+      "name": "임프 도박장",
+      "type": "key_dungeon",
+      "mode": "gamble",
+      "rule": "방마다 보상 2배 또는 0 선택",
+      "requires_stage": "a2_s06",
+      "entry_cost": {
+        "foundry_key": 1
+      },
+      "recommended_power": 980,
+      "enemy_scale": {
+        "hp": 9.818,
+        "damage": 5.112
+      },
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "ember": 10,
+        "mana": 10
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a2_h3",
+      "act": 2,
+      "index": 3,
+      "name": "과열 시험로",
+      "type": "key_dungeon",
+      "mode": "hazard",
+      "rule": "바닥이 주기적으로 달아오름",
+      "requires_stage": "a2_s10",
+      "entry_cost": {
+        "foundry_key": 1
+      },
+      "recommended_power": 1360,
+      "enemy_scale": {
+        "hp": 13.607,
+        "damage": 6.453
+      },
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "ember": 16
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a2_h4",
+      "act": 2,
+      "index": 4,
+      "name": "쇳물 저장고",
+      "type": "key_dungeon",
+      "mode": "gauntlet",
+      "rule": "골렘 6마리 동시 등장",
+      "requires_stage": "a2_s14",
+      "entry_cost": {
+        "foundry_key": 1
+      },
+      "recommended_power": 1890,
+      "enemy_scale": {
+        "hp": 18.857,
+        "damage": 8.147
+      },
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "ember": 22
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "legendary",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a2_h5",
+      "act": 2,
+      "index": 5,
+      "name": "감시자의 설계실",
+      "type": "key_dungeon",
+      "mode": "elite_rush",
+      "rule": "정예 4마리 연속전",
+      "requires_stage": "a2_s18",
+      "entry_cost": {
+        "foundry_key": 1
+      },
+      "recommended_power": 2610,
+      "enemy_scale": {
+        "hp": 26.133,
+        "damage": 10.286
+      },
+      "enemy_pool": [
+        "ember_imp",
+        "furnace_golem"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "ember": 28,
+        "heart": 1
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "legendary",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a3_h1",
+      "act": 3,
+      "index": 1,
+      "name": "거울 뒤의 방",
+      "type": "key_dungeon",
+      "mode": "mirror",
+      "rule": "자기 무기를 든 분신과 1:1",
+      "requires_stage": "a3_s03",
+      "entry_cost": {
+        "spire_key": 1
+      },
+      "recommended_power": 3930,
+      "enemy_scale": {
+        "hp": 39.295,
+        "damage": 13.765
+      },
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "heart": 2,
+        "ember": 10
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a3_h2",
+      "act": 3,
+      "index": 2,
+      "name": "금서 보관실",
+      "type": "key_dungeon",
+      "mode": "curse",
+      "rule": "저주 1개를 받고 시작, 보상 증가",
+      "requires_stage": "a3_s06",
+      "entry_cost": {
+        "spire_key": 1
+      },
+      "recommended_power": 5020,
+      "enemy_scale": {
+        "hp": 50.191,
+        "damage": 16.394
+      },
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "heart": 3
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a3_h3",
+      "act": 3,
+      "index": 3,
+      "name": "별이 지는 방",
+      "type": "key_dungeon",
+      "mode": "gauntlet",
+      "rule": "어둠 속 7웨이브, 시야 축소",
+      "requires_stage": "a3_s10",
+      "entry_cost": {
+        "spire_key": 1
+      },
+      "recommended_power": 6960,
+      "enemy_scale": {
+        "hp": 69.558,
+        "damage": 20.697
+      },
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "heart": 4
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "rare",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a3_h4",
+      "act": 3,
+      "index": 4,
+      "name": "시간의 틈",
+      "type": "key_dungeon",
+      "mode": "time_attack",
+      "rule": "60초. 처치할 때마다 +3초",
+      "requires_stage": "a3_s14",
+      "entry_cost": {
+        "spire_key": 1
+      },
+      "recommended_power": 9640,
+      "enemy_scale": {
+        "hp": 96.397,
+        "damage": 26.129
+      },
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "heart": 5
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "legendary",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    },
+    {
+      "id": "a3_h5",
+      "act": 3,
+      "index": 5,
+      "name": "눈의 요람",
+      "type": "key_dungeon",
+      "mode": "boss_rematch",
+      "rule": "강화된 중간 보스 3종 연속전",
+      "requires_stage": "a3_s18",
+      "entry_cost": {
+        "spire_key": 1
+      },
+      "recommended_power": 13360,
+      "enemy_scale": {
+        "hp": 133.593,
+        "damage": 32.988
+      },
+      "enemy_pool": [
+        "abyss_stalker",
+        "void_cultist"
+      ],
+      "rooms": 3,
+      "blessing_picks": 1,
+      "reward": {
+        "heart": 8
+      },
+      "first_clear_reward": {
+        "guaranteed_grade_floor": "legendary",
+        "note": "첫 클리어 시 다음 연성 1회의 최저 등급 보장"
+      }
+    }
+  ]
+}

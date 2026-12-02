@@ -1,0 +1,1187 @@
+{
+  "version": 1,
+  "note": "수치는 플레이테스트 전 초안. damage는 무기 공격력 대비 배율, 시간은 초, 거리는 px(640x360 기준, 캐릭터 48px).",
+  "grades": {
+    "common": {
+      "name": "일반",
+      "order": 0,
+      "power_mult": 1.0,
+      "element": false,
+      "option_slots": 0
+    },
+    "uncommon": {
+      "name": "고급",
+      "order": 1,
+      "power_mult": 1.3,
+      "element": false,
+      "option_slots": 0
+    },
+    "rare": {
+      "name": "희귀",
+      "order": 2,
+      "power_mult": 1.8,
+      "element": true,
+      "option_slots": 0
+    },
+    "legendary": {
+      "name": "전설",
+      "order": 3,
+      "power_mult": 2.6,
+      "element": true,
+      "option_slots": 1
+    },
+    "mythic": {
+      "name": "신화",
+      "order": 4,
+      "power_mult": 3.8,
+      "element": true,
+      "option_slots": 2
+    }
+  },
+  "player_base": {
+    "hp": 100,
+    "move_speed": 110,
+    "dash": {
+      "distance": 70,
+      "duration": 0.18,
+      "cooldown": 1.2,
+      "invulnerable": 0.15
+    }
+  },
+  "weapon_classes": {
+    "greatsword": {
+      "name": "대검",
+      "class": "warrior",
+      "class_name": "전사",
+      "role": "근접 광역 / 느리고 묵직함",
+      "base_attack": 24,
+      "icons": {
+        "common": "res://assets/icons/weapons/weaponsheet_icon_r0_c0.png",
+        "uncommon": "res://assets/icons/weapons/weaponsheet_icon_r0_c1.png",
+        "rare": "res://assets/icons/weapons/weaponsheet_icon_r0_c2.png",
+        "legendary": "res://assets/icons/weapons/weaponsheet_icon_r0_c3.png",
+        "mythic": "res://assets/icons/weapons/weaponsheet_icon_r0_c4.png"
+      },
+      "pivot": {
+        "offset": [
+          0,
+          -14
+        ],
+        "rest_angle": -35,
+        "swing_arc": 150
+      },
+      "basic_attack": {
+        "id": "gs_cleave",
+        "name": "가르기",
+        "input": "left_click",
+        "type": "melee_arc",
+        "combo": [
+          {
+            "damage": 1.0,
+            "arc": 120,
+            "range": 46,
+            "windup": 0.14,
+            "recover": 0.26
+          },
+          {
+            "damage": 1.1,
+            "arc": 120,
+            "range": 46,
+            "windup": 0.14,
+            "recover": 0.28
+          },
+          {
+            "damage": 1.7,
+            "arc": 160,
+            "range": 52,
+            "windup": 0.24,
+            "recover": 0.4,
+            "knockback": 60
+          }
+        ]
+      },
+      "skill": {
+        "id": "gs_whirlwind",
+        "name": "회전 베기",
+        "input": "right_click",
+        "type": "channel_spin",
+        "cooldown": 7.0,
+        "damage": 0.7,
+        "ticks": 5,
+        "duration": 1.2,
+        "radius": 56,
+        "move_speed_mult": 0.6,
+        "note": "시전 중 경직 면역"
+      },
+      "mod_runes": [
+        {
+          "id": "gs_rune_quake",
+          "name": "지진의 룬",
+          "effect": "회전 베기가 끝날 때 지면 강타 추가",
+          "change": {
+            "finisher": {
+              "damage": 2.2,
+              "radius": 72,
+              "stun": 0.8
+            }
+          }
+        },
+        {
+          "id": "gs_rune_vortex",
+          "name": "소용돌이의 룬",
+          "effect": "회전 중 주변 적을 끌어당김, 지속시간 +0.6초",
+          "change": {
+            "pull_radius": 110,
+            "duration": 1.8,
+            "ticks": 7
+          }
+        },
+        {
+          "id": "gs_rune_execution",
+          "name": "처형의 룬",
+          "effect": "회전 대신 한 번의 일격으로 변경, 체력 30% 이하 적에게 2배 피해",
+          "change": {
+            "type": "melee_arc",
+            "damage": 4.0,
+            "arc": 180,
+            "range": 60,
+            "execute_threshold": 0.3,
+            "execute_mult": 2.0,
+            "cooldown": 9.0
+          }
+        }
+      ],
+      "mythic_skill": {
+        "id": "gs_mythic",
+        "name": "하늘 가르기",
+        "effect": "콤보 3타가 화면 끝까지 닿는 검기를 발사 (피해 1.2)"
+      }
+    },
+    "bow": {
+      "name": "활",
+      "class": "archer",
+      "class_name": "궁수",
+      "role": "원거리 단일 / 거리 유지",
+      "base_attack": 14,
+      "icons": {
+        "common": "res://assets/icons/bows/archer_icon_r0_c0.png",
+        "uncommon": "res://assets/icons/bows/archer_icon_r0_c1.png",
+        "rare": "res://assets/icons/bows/archer_icon_r0_c2.png",
+        "legendary": "res://assets/icons/bows/archer_icon_r0_c3.png",
+        "mythic": "res://assets/icons/bows/archer_icon_r0_c4.png"
+      },
+      "projectile_icons": {
+        "common": "res://assets/icons/bows/archer_icon_r1_c0.png",
+        "uncommon": "res://assets/icons/bows/archer_icon_r1_c1.png",
+        "rare": "res://assets/icons/bows/archer_icon_r1_c2.png",
+        "legendary": "res://assets/icons/bows/archer_icon_r1_c3.png",
+        "mythic": "res://assets/icons/bows/archer_icon_r1_c4.png"
+      },
+      "pivot": {
+        "offset": [
+          0,
+          -12
+        ],
+        "rest_angle": 0,
+        "aim": "mouse"
+      },
+      "basic_attack": {
+        "id": "bow_shot",
+        "name": "속사",
+        "input": "left_click",
+        "type": "projectile",
+        "hold_to_charge": true,
+        "tap": {
+          "damage": 0.8,
+          "speed": 420,
+          "range": 300,
+          "interval": 0.38
+        },
+        "full_charge": {
+          "charge_time": 0.8,
+          "damage": 2.4,
+          "speed": 600,
+          "range": 420,
+          "pierce": 2
+        }
+      },
+      "skill": {
+        "id": "bow_volley",
+        "name": "화살비",
+        "input": "right_click",
+        "type": "ground_target_aoe",
+        "cooldown": 9.0,
+        "damage": 0.5,
+        "ticks": 6,
+        "duration": 1.5,
+        "radius": 60,
+        "cast_range": 260
+      },
+      "mod_runes": [
+        {
+          "id": "bow_rune_split",
+          "name": "갈래의 룬",
+          "effect": "화살비 대신 전방 부채꼴로 화살 7발 발사",
+          "change": {
+            "type": "projectile_fan",
+            "count": 7,
+            "spread": 60,
+            "damage": 1.1,
+            "cooldown": 7.0
+          }
+        },
+        {
+          "id": "bow_rune_snare",
+          "name": "올가미의 룬",
+          "effect": "화살비 범위 안의 적 이동속도 -60%, 범위 +25%",
+          "change": {
+            "slow": 0.6,
+            "radius": 75
+          }
+        },
+        {
+          "id": "bow_rune_backstep",
+          "name": "후퇴 사격의 룬",
+          "effect": "뒤로 뛰어오르며 발밑에 화살비 — 시전 중 무적",
+          "change": {
+            "leap_back": 90,
+            "invulnerable": 0.3,
+            "cast_range": 0
+          }
+        }
+      ],
+      "mythic_skill": {
+        "id": "bow_mythic",
+        "name": "별을 쏘는 자",
+        "effect": "완충 사격이 무한 관통하고 적중한 적마다 피해 +15%"
+      }
+    },
+    "daggers": {
+      "name": "쌍단검",
+      "class": "assassin",
+      "class_name": "암살자",
+      "role": "근접 단일 / 빠르고 약함, 후방 공격 보너스",
+      "base_attack": 9,
+      "icons": {
+        "common": "res://assets/icons/weapons/weaponsheet_icon_r0_c5.png",
+        "uncommon": "res://assets/icons/weapons/weaponsheet_icon_r0_c6.png",
+        "rare": "res://assets/icons/weapons/weaponsheet_icon_r0_c7.png",
+        "legendary": "res://assets/icons/weapons/weaponsheet_icon_r0_c8.png",
+        "mythic": "res://assets/icons/weapons/weaponsheet_icon_r0_c9.png"
+      },
+      "pivot": {
+        "offset": [
+          0,
+          -12
+        ],
+        "rest_angle": -20,
+        "swing_arc": 70,
+        "dual": true
+      },
+      "passive": {
+        "backstab_mult": 1.5,
+        "note": "적의 등 뒤 120도 안에서 공격 시"
+      },
+      "basic_attack": {
+        "id": "dg_flurry",
+        "name": "난도질",
+        "input": "left_click",
+        "type": "melee_arc",
+        "combo": [
+          {
+            "damage": 0.6,
+            "arc": 70,
+            "range": 30,
+            "windup": 0.05,
+            "recover": 0.1
+          },
+          {
+            "damage": 0.6,
+            "arc": 70,
+            "range": 30,
+            "windup": 0.05,
+            "recover": 0.1
+          },
+          {
+            "damage": 0.6,
+            "arc": 70,
+            "range": 30,
+            "windup": 0.05,
+            "recover": 0.1
+          },
+          {
+            "damage": 1.2,
+            "arc": 90,
+            "range": 34,
+            "windup": 0.08,
+            "recover": 0.22,
+            "lunge": 20
+          }
+        ]
+      },
+      "skill": {
+        "id": "dg_shadowstep",
+        "name": "그림자 걸음",
+        "input": "right_click",
+        "type": "blink_strike",
+        "cooldown": 5.0,
+        "blink_range": 130,
+        "damage": 1.8,
+        "note": "가장 가까운 적의 등 뒤로 순간이동, 다음 공격 1회 확정 치명타"
+      },
+      "mod_runes": [
+        {
+          "id": "dg_rune_chain",
+          "name": "연쇄 암살의 룬",
+          "effect": "그림자 걸음으로 적을 처치하면 재사용 대기시간 초기화",
+          "change": {
+            "reset_on_kill": true
+          }
+        },
+        {
+          "id": "dg_rune_smoke",
+          "name": "연막의 룬",
+          "effect": "출발 지점에 연막을 남김 — 2초간 적이 대상을 잃음",
+          "change": {
+            "smoke": {
+              "radius": 50,
+              "duration": 2.0
+            }
+          }
+        },
+        {
+          "id": "dg_rune_fan",
+          "name": "칼날 부채의 룬",
+          "effect": "순간이동 대신 주변 360도로 단검 12개 투척",
+          "change": {
+            "type": "projectile_ring",
+            "count": 12,
+            "damage": 0.9,
+            "speed": 360,
+            "range": 160,
+            "cooldown": 6.0
+          }
+        }
+      ],
+      "mythic_skill": {
+        "id": "dg_mythic",
+        "name": "천 개의 그림자",
+        "effect": "난도질 4타째에 분신이 같은 공격을 한 번 더 따라 함"
+      }
+    },
+    "staff": {
+      "name": "원소 지팡이",
+      "class": "mage",
+      "class_name": "마법사",
+      "role": "원거리 광역 / 무기 원소 효과 2배 축적",
+      "base_attack": 12,
+      "icons": {
+        "common": "res://assets/icons/weapons/weaponsheet_icon_r1_c0.png",
+        "uncommon": "res://assets/icons/weapons/weaponsheet_icon_r1_c1.png",
+        "rare": "res://assets/icons/weapons/weaponsheet_icon_r1_c2.png",
+        "legendary": "res://assets/icons/weapons/weaponsheet_icon_r1_c3.png",
+        "mythic": "res://assets/icons/weapons/weaponsheet_icon_r1_c4.png"
+      },
+      "pivot": {
+        "offset": [
+          0,
+          -16
+        ],
+        "rest_angle": -10,
+        "aim": "mouse"
+      },
+      "passive": {
+        "element_buildup_mult": 2.0,
+        "no_element_fallback": "arcane",
+        "note": "원소가 없는 일반/고급 지팡이는 비전(무속성) 탄환"
+      },
+      "basic_attack": {
+        "id": "st_bolt",
+        "name": "원소 탄환",
+        "input": "left_click",
+        "type": "projectile",
+        "damage": 1.0,
+        "speed": 300,
+        "range": 280,
+        "interval": 0.5,
+        "splash_radius": 18
+      },
+      "skill": {
+        "id": "st_nova",
+        "name": "원소 폭발",
+        "input": "right_click",
+        "type": "self_aoe",
+        "cooldown": 8.0,
+        "damage": 2.6,
+        "radius": 80,
+        "windup": 0.35,
+        "knockback": 90
+      },
+      "mod_runes": [
+        {
+          "id": "st_rune_meteor",
+          "name": "유성의 룬",
+          "effect": "자기 주변 대신 마우스 위치에 1초 뒤 낙하, 피해 +50%",
+          "change": {
+            "type": "ground_target_aoe",
+            "delay": 1.0,
+            "damage": 3.9,
+            "radius": 70,
+            "cast_range": 240
+          }
+        },
+        {
+          "id": "st_rune_orbit",
+          "name": "공전의 룬",
+          "effect": "폭발 대신 6초간 주위를 도는 원소 구체 3개 소환",
+          "change": {
+            "type": "orbitals",
+            "count": 3,
+            "damage": 0.6,
+            "duration": 6.0,
+            "orbit_radius": 44,
+            "cooldown": 10.0
+          }
+        },
+        {
+          "id": "st_rune_channel",
+          "name": "집속의 룬",
+          "effect": "폭발 대신 마우스 방향으로 2초간 광선 유지",
+          "change": {
+            "type": "channel_beam",
+            "damage": 0.45,
+            "ticks": 10,
+            "duration": 2.0,
+            "range": 260,
+            "move_speed_mult": 0.4
+          }
+        }
+      ],
+      "mythic_skill": {
+        "id": "st_mythic",
+        "name": "원소의 화신",
+        "effect": "원소 탄환이 적중할 때마다 15% 확률로 원소 폭발이 무료로 발동"
+      }
+    },
+    "hammer": {
+      "name": "전투 해머",
+      "class": "guardian",
+      "class_name": "수호자",
+      "role": "근접 제어 / 가장 느림, 기절과 방어",
+      "base_attack": 30,
+      "icons": {
+        "common": "res://assets/icons/weapons/weaponsheet_icon_r2_c0.png",
+        "uncommon": "res://assets/icons/weapons/weaponsheet_icon_r2_c1.png",
+        "rare": "res://assets/icons/weapons/weaponsheet_icon_r2_c2.png",
+        "legendary": "res://assets/icons/weapons/weaponsheet_icon_r2_c3.png",
+        "mythic": "res://assets/icons/weapons/weaponsheet_icon_r2_c4.png"
+      },
+      "pivot": {
+        "offset": [
+          0,
+          -14
+        ],
+        "rest_angle": -60,
+        "swing_arc": 110,
+        "overhead": true
+      },
+      "passive": {
+        "damage_taken_mult": 0.85,
+        "note": "받는 피해 -15% 상시 적용"
+      },
+      "basic_attack": {
+        "id": "hm_smash",
+        "name": "내려찍기",
+        "input": "left_click",
+        "type": "melee_arc",
+        "combo": [
+          {
+            "damage": 1.2,
+            "arc": 90,
+            "range": 44,
+            "windup": 0.22,
+            "recover": 0.34,
+            "stagger": 0.2
+          },
+          {
+            "damage": 2.0,
+            "arc": 360,
+            "range": 48,
+            "windup": 0.36,
+            "recover": 0.5,
+            "stun": 0.6
+          }
+        ]
+      },
+      "skill": {
+        "id": "hm_bulwark",
+        "name": "수호의 일격",
+        "input": "right_click",
+        "type": "guard_counter",
+        "cooldown": 8.0,
+        "guard_duration": 1.0,
+        "damage_reduction": 0.8,
+        "counter": {
+          "damage": 2.4,
+          "radius": 60,
+          "stun": 1.0
+        },
+        "note": "방어 중 피격되면 즉시 반격, 피격되지 않으면 약한 강타(피해 1.0)"
+      },
+      "mod_runes": [
+        {
+          "id": "hm_rune_shockwave",
+          "name": "충격파의 룬",
+          "effect": "반격이 전방 직선으로 뻗는 균열로 변경",
+          "change": {
+            "counter": {
+              "type": "line",
+              "damage": 2.0,
+              "length": 200,
+              "width": 36,
+              "stun": 0.8
+            }
+          }
+        },
+        {
+          "id": "hm_rune_aegis",
+          "name": "방벽의 룬",
+          "effect": "방어 성공 시 최대 체력 20%의 보호막 4초",
+          "change": {
+            "shield_on_guard": {
+              "amount": 0.2,
+              "duration": 4.0
+            }
+          }
+        },
+        {
+          "id": "hm_rune_leap",
+          "name": "도약의 룬",
+          "effect": "방어 대신 마우스 위치로 뛰어올라 착지 강타",
+          "change": {
+            "type": "leap_slam",
+            "leap_range": 150,
+            "damage": 2.8,
+            "radius": 64,
+            "stun": 0.8,
+            "cooldown": 9.0
+          }
+        }
+      ],
+      "mythic_skill": {
+        "id": "hm_mythic",
+        "name": "대지의 심판",
+        "effect": "기절한 적에게 주는 피해 +60%, 기절한 적 처치 시 주변에 기절 0.5초 전파"
+      }
+    }
+  },
+  "skill_rune_rules": {
+    "note": "개조 스킬 룬은 연성 마법진의 재료 룬(대장장이/화염/도박사)과 다른 것. 무기 클래스별 3종 중 장착 슬롯 수만큼 선택.",
+    "socket_unlocks": {
+      "skill_rune_socket_1": "a2_s05",
+      "skill_rune_socket_2": "a2_s15",
+      "skill_rune_socket_3": "a3_s15"
+    },
+    "exclusive": "스킬의 type을 바꾸는 룬(change.type이 있는 룬)은 한 번에 하나만 장착 가능",
+    "acquire": "룬 각인사에게 재료로 구매하거나 중간 보스 첫 클리어 보상"
+  },
+  "elements": {
+    "fire": {
+      "name": "화염",
+      "color": "#f97316",
+      "status": "burn",
+      "status_name": "화상",
+      "effect": "3초간 초당 무기 공격력의 20% 피해, 3중첩",
+      "tick": 1.0,
+      "duration": 3.0,
+      "damage_per_tick": 0.2,
+      "max_stacks": 3,
+      "strong_vs": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "abyss_stalker"
+      ],
+      "weak_vs": [
+        "ember_imp",
+        "furnace_golem"
+      ]
+    },
+    "frost": {
+      "name": "빙결",
+      "color": "#38bdf8",
+      "status": "chill",
+      "status_name": "한기",
+      "effect": "이동·공격 속도 -30% 3초, 4번 누적되면 1.2초 빙결(보스는 0.4초)",
+      "slow": 0.3,
+      "duration": 3.0,
+      "freeze_at_stacks": 4,
+      "freeze_duration": 1.2,
+      "boss_freeze_duration": 0.4,
+      "strong_vs": [
+        "ember_imp",
+        "goblin_knife"
+      ],
+      "weak_vs": []
+    },
+    "lightning": {
+      "name": "번개",
+      "color": "#facc15",
+      "status": "shock",
+      "status_name": "감전",
+      "effect": "25% 확률로 주변 적 2명에게 50% 피해 전이, 감전된 적은 받는 피해 +10%",
+      "proc_chance": 0.25,
+      "chain_targets": 2,
+      "chain_damage": 0.5,
+      "chain_range": 90,
+      "vulnerability": 0.1,
+      "duration": 2.5,
+      "strong_vs": [
+        "furnace_golem"
+      ],
+      "weak_vs": []
+    },
+    "poison": {
+      "name": "독",
+      "color": "#84cc16",
+      "status": "poison",
+      "status_name": "중독",
+      "effect": "6초간 초당 12% 피해, 8중첩, 중독된 적은 회복 불가",
+      "tick": 1.0,
+      "duration": 6.0,
+      "damage_per_tick": 0.12,
+      "max_stacks": 8,
+      "strong_vs": [
+        "goblin_knife",
+        "goblin_thrower",
+        "void_cultist"
+      ],
+      "weak_vs": [
+        "skeleton_sword",
+        "skeleton_bare",
+        "furnace_golem"
+      ]
+    },
+    "dark": {
+      "name": "암흑",
+      "color": "#a855f7",
+      "status": "curse",
+      "status_name": "저주",
+      "effect": "5초간 저주. 저주 중 받은 피해의 30%를 종료 시 한 번 더 받음",
+      "duration": 5.0,
+      "echo_ratio": 0.3,
+      "strong_vs": [],
+      "weak_vs": [
+        "abyss_stalker",
+        "void_cultist"
+      ]
+    }
+  },
+  "element_rules": {
+    "strong_mult": 1.25,
+    "weak_mult": 0.75,
+    "boss_status_duration_mult": 0.5,
+    "buildup_per_hit": 1,
+    "note": "희귀 이상 무기에만 원소가 붙는다. 원소 상성은 monsters id 기준."
+  },
+  "special_options": {
+    "note": "전설은 1개, 신화는 2개(서로 다른 것). legendary/mythic 값은 등급별 수치.",
+    "list": [
+      {
+        "id": "chain",
+        "name": "연쇄",
+        "effect": "적중 시 확률로 가까운 적에게 번개가 튀어 피해",
+        "legendary": {
+          "chance": 0.2,
+          "targets": 2,
+          "damage": 0.4
+        },
+        "mythic": {
+          "chance": 0.3,
+          "targets": 4,
+          "damage": 0.5
+        }
+      },
+      {
+        "id": "leech",
+        "name": "흡혈",
+        "effect": "준 피해의 일부만큼 체력 회복 (초당 회복 상한 있음)",
+        "legendary": {
+          "ratio": 0.03,
+          "cap_per_sec": 4
+        },
+        "mythic": {
+          "ratio": 0.05,
+          "cap_per_sec": 7
+        }
+      },
+      {
+        "id": "burst",
+        "name": "폭발",
+        "effect": "처치한 적이 폭발해 주변에 최대 체력 비례 피해",
+        "legendary": {
+          "radius": 50,
+          "enemy_max_hp_ratio": 0.2
+        },
+        "mythic": {
+          "radius": 70,
+          "enemy_max_hp_ratio": 0.35
+        }
+      },
+      {
+        "id": "dash",
+        "name": "대시 강화",
+        "effect": "대시 횟수 추가, 대시 경로의 적에게 피해",
+        "legendary": {
+          "extra_charges": 1,
+          "damage": 0.8
+        },
+        "mythic": {
+          "extra_charges": 2,
+          "damage": 1.4
+        }
+      },
+      {
+        "id": "frenzy",
+        "name": "광폭",
+        "effect": "적중할 때마다 공격 속도 증가(3초 유지), 피격 시 초기화",
+        "legendary": {
+          "per_stack": 0.04,
+          "max_stacks": 6
+        },
+        "mythic": {
+          "per_stack": 0.05,
+          "max_stacks": 10
+        }
+      },
+      {
+        "id": "ward",
+        "name": "보호막",
+        "effect": "일정 시간 피격되지 않으면 보호막 재생성",
+        "legendary": {
+          "max_hp_ratio": 0.15,
+          "recharge": 8.0
+        },
+        "mythic": {
+          "max_hp_ratio": 0.25,
+          "recharge": 6.0
+        }
+      }
+    ]
+  },
+  "blessings": {
+    "rules": {
+      "choices": 3,
+      "trigger": "방의 적을 모두 처치하면 3개 중 1개 선택. 한 스테이지에서 받는 횟수는 stages_master의 blessing_picks.",
+      "scope": "던전 한 번 도는 동안만 유지, 마을로 돌아오면 사라짐",
+      "rarity_weights": {
+        "common": 60,
+        "rare": 30,
+        "epic": 10
+      },
+      "rarity_weights_after_elite": {
+        "common": 35,
+        "rare": 45,
+        "epic": 20
+      },
+      "no_duplicates_in_offer": true,
+      "max_stacks_default": 3,
+      "filter": "requires_weapon / requires_element / requires_option 조건이 맞지 않는 축복은 후보에서 제외",
+      "guarantee": "3개 중 최소 1개는 현재 무기 클래스나 원소에 맞는 축복(있을 경우)",
+      "reroll_unlock": "blessing_reroll_1"
+    },
+    "pool": [
+      {
+        "id": "b_power",
+        "name": "날 선 의지",
+        "rarity": "common",
+        "tags": [
+          "attack"
+        ],
+        "effect": "피해 +12%",
+        "stat": {
+          "damage_mult": 0.12
+        }
+      },
+      {
+        "id": "b_haste",
+        "name": "가벼운 손목",
+        "rarity": "common",
+        "tags": [
+          "attack"
+        ],
+        "effect": "공격 속도 +10%",
+        "stat": {
+          "attack_speed": 0.1
+        }
+      },
+      {
+        "id": "b_vigor",
+        "name": "두꺼운 가죽",
+        "rarity": "common",
+        "tags": [
+          "defense"
+        ],
+        "effect": "최대 체력 +20, 즉시 20 회복",
+        "stat": {
+          "max_hp": 20,
+          "heal": 20
+        }
+      },
+      {
+        "id": "b_swift",
+        "name": "바람의 발",
+        "rarity": "common",
+        "tags": [
+          "mobility"
+        ],
+        "effect": "이동 속도 +8%",
+        "stat": {
+          "move_speed": 0.08
+        }
+      },
+      {
+        "id": "b_cooldown",
+        "name": "맑은 정신",
+        "rarity": "common",
+        "tags": [
+          "skill"
+        ],
+        "effect": "우클릭 스킬 재사용 대기시간 -10%",
+        "stat": {
+          "skill_cooldown": -0.1
+        }
+      },
+      {
+        "id": "b_dash_cd",
+        "name": "잰걸음",
+        "rarity": "common",
+        "tags": [
+          "mobility"
+        ],
+        "effect": "대시 재사용 대기시간 -15%",
+        "stat": {
+          "dash_cooldown": -0.15
+        }
+      },
+      {
+        "id": "b_crit",
+        "name": "급소 감각",
+        "rarity": "common",
+        "tags": [
+          "attack"
+        ],
+        "effect": "치명타 확률 +8% (치명타 피해 1.5배)",
+        "stat": {
+          "crit_chance": 0.08
+        }
+      },
+      {
+        "id": "b_scavenger",
+        "name": "수집가의 눈",
+        "rarity": "common",
+        "tags": [
+          "loot"
+        ],
+        "effect": "이번 던전의 재료 획득량 +15%",
+        "stat": {
+          "material_gain": 0.15
+        },
+        "max_stacks": 2
+      },
+      {
+        "id": "b_mend",
+        "name": "숨 고르기",
+        "rarity": "common",
+        "tags": [
+          "defense"
+        ],
+        "effect": "방을 클리어할 때마다 체력 8 회복",
+        "stat": {
+          "heal_on_room_clear": 8
+        }
+      },
+      {
+        "id": "b_first_strike",
+        "name": "선제 공격",
+        "rarity": "rare",
+        "tags": [
+          "attack"
+        ],
+        "effect": "체력이 가득 찬 적에게 피해 +40%",
+        "stat": {
+          "full_hp_damage": 0.4
+        },
+        "max_stacks": 2
+      },
+      {
+        "id": "b_glass",
+        "name": "유리 대포",
+        "rarity": "rare",
+        "tags": [
+          "attack",
+          "risk"
+        ],
+        "effect": "피해 +30%, 받는 피해 +20%",
+        "stat": {
+          "damage_mult": 0.3,
+          "damage_taken": 0.2
+        },
+        "max_stacks": 2
+      },
+      {
+        "id": "b_dash_strike",
+        "name": "스쳐 베기",
+        "rarity": "rare",
+        "tags": [
+          "mobility"
+        ],
+        "effect": "대시 직후 1.5초 안의 첫 공격 피해 +60%",
+        "stat": {
+          "post_dash_damage": 0.6
+        },
+        "max_stacks": 1
+      },
+      {
+        "id": "b_thorns",
+        "name": "가시 갑옷",
+        "rarity": "rare",
+        "tags": [
+          "defense"
+        ],
+        "effect": "피격 시 공격한 적에게 무기 공격력 150% 반사",
+        "stat": {
+          "thorns": 1.5
+        },
+        "max_stacks": 2
+      },
+      {
+        "id": "b_combo_finish",
+        "name": "마무리의 미학",
+        "rarity": "rare",
+        "tags": [
+          "attack"
+        ],
+        "effect": "기본 공격 콤보 마지막 타 피해 +50%",
+        "stat": {
+          "combo_finisher_damage": 0.5
+        },
+        "requires_weapon": [
+          "greatsword",
+          "daggers",
+          "hammer"
+        ],
+        "max_stacks": 2
+      },
+      {
+        "id": "b_pierce",
+        "name": "꿰뚫는 화살",
+        "rarity": "rare",
+        "tags": [
+          "attack"
+        ],
+        "effect": "투사체가 적 1명을 추가 관통",
+        "stat": {
+          "pierce": 1
+        },
+        "requires_weapon": [
+          "bow",
+          "staff"
+        ],
+        "max_stacks": 2
+      },
+      {
+        "id": "b_element_amp",
+        "name": "원소 공명",
+        "rarity": "rare",
+        "tags": [
+          "element"
+        ],
+        "effect": "무기 원소의 상태이상 지속시간 +40%, 축적 속도 +25%",
+        "stat": {
+          "status_duration": 0.4,
+          "buildup": 0.25
+        },
+        "requires_element": true,
+        "max_stacks": 2
+      },
+      {
+        "id": "b_burn_spread",
+        "name": "번지는 불씨",
+        "rarity": "rare",
+        "tags": [
+          "element"
+        ],
+        "effect": "화상 상태의 적이 죽으면 화상이 주변 60px로 옮겨붙음",
+        "stat": {
+          "burn_spread_radius": 60
+        },
+        "requires_element": [
+          "fire"
+        ],
+        "max_stacks": 1
+      },
+      {
+        "id": "b_shatter",
+        "name": "산산조각",
+        "rarity": "rare",
+        "tags": [
+          "element"
+        ],
+        "effect": "빙결된 적에게 주는 피해 +80%",
+        "stat": {
+          "frozen_damage": 0.8
+        },
+        "requires_element": [
+          "frost"
+        ],
+        "max_stacks": 1
+      },
+      {
+        "id": "b_overcharge",
+        "name": "과충전",
+        "rarity": "rare",
+        "tags": [
+          "element"
+        ],
+        "effect": "번개 전이 대상 +2, 전이 확률 +10%",
+        "stat": {
+          "chain_targets": 2,
+          "proc_chance": 0.1
+        },
+        "requires_element": [
+          "lightning"
+        ],
+        "max_stacks": 1
+      },
+      {
+        "id": "b_virulent",
+        "name": "맹독",
+        "rarity": "rare",
+        "tags": [
+          "element"
+        ],
+        "effect": "중독 최대 중첩 +4, 중독된 적 이동 속도 -15%",
+        "stat": {
+          "poison_max_stacks": 4,
+          "poison_slow": 0.15
+        },
+        "requires_element": [
+          "poison"
+        ],
+        "max_stacks": 1
+      },
+      {
+        "id": "b_hex",
+        "name": "깊은 저주",
+        "rarity": "rare",
+        "tags": [
+          "element"
+        ],
+        "effect": "저주가 끝날 때 되돌려 받는 피해 비율 30% → 50%",
+        "stat": {
+          "echo_ratio": 0.2
+        },
+        "requires_element": [
+          "dark"
+        ],
+        "max_stacks": 1
+      },
+      {
+        "id": "b_second_wind",
+        "name": "두 번째 숨",
+        "rarity": "epic",
+        "tags": [
+          "defense"
+        ],
+        "effect": "이번 던전에서 한 번, 죽는 피해를 받으면 체력 40%로 버팀",
+        "stat": {
+          "revive_ratio": 0.4
+        },
+        "max_stacks": 1
+      },
+      {
+        "id": "b_double_cast",
+        "name": "메아리",
+        "rarity": "epic",
+        "tags": [
+          "skill"
+        ],
+        "effect": "우클릭 스킬이 0.5초 뒤 50% 위력으로 한 번 더 발동",
+        "stat": {
+          "skill_echo": 0.5
+        },
+        "max_stacks": 1
+      },
+      {
+        "id": "b_berserk",
+        "name": "벼랑 끝",
+        "rarity": "epic",
+        "tags": [
+          "attack",
+          "risk"
+        ],
+        "effect": "체력이 30% 이하일 때 피해 +70%, 공격 속도 +20%",
+        "stat": {
+          "low_hp_damage": 0.7,
+          "low_hp_attack_speed": 0.2
+        },
+        "max_stacks": 1
+      },
+      {
+        "id": "b_option_amp",
+        "name": "각인 증폭",
+        "rarity": "epic",
+        "tags": [
+          "option"
+        ],
+        "effect": "무기 특수 옵션의 수치 +50%",
+        "stat": {
+          "option_power": 0.5
+        },
+        "requires_option": true,
+        "max_stacks": 1
+      },
+      {
+        "id": "b_gambler",
+        "name": "도박사의 가호",
+        "rarity": "epic",
+        "tags": [
+          "loot",
+          "risk"
+        ],
+        "effect": "다음 축복부터 선택지가 4개가 되지만 최대 체력 -25",
+        "stat": {
+          "blessing_choices": 1,
+          "max_hp": -25
+        },
+        "max_stacks": 1
+      },
+      {
+        "id": "b_executioner",
+        "name": "집행자",
+        "rarity": "epic",
+        "tags": [
+          "attack"
+        ],
+        "effect": "정예와 보스에게 주는 피해 +35%",
+        "stat": {
+          "elite_boss_damage": 0.35
+        },
+        "max_stacks": 1
+      },
+      {
+        "id": "b_aether_tithe",
+        "name": "에테르 십일조",
+        "rarity": "epic",
+        "tags": [
+          "loot"
+        ],
+        "effect": "이번 던전을 클리어하면 마법진 천장 게이지 +2",
+        "stat": {
+          "pity_gauge_on_clear": 2
+        },
+        "max_stacks": 1
+      }
+    ]
+  }
+}
