@@ -41,6 +41,9 @@ var pity := 0.0                 # 연금 천장 게이지 0~100. 100이면 다�
 var plaza_buff := 0             # 광장의 축복이 남은 원정 횟수
 var crafts := 0                 # 지금까지 연성한 횟수
 var _next_uid := 1
+var expedition_day := 1         # 원정 일차. 던전을 클리어하고 돌아올 때마다 1씩 오른다
+var supply_claimed := 0         # 지금까지 받은 일차 보급 횟수(받을 수 있는 횟수 = 일차 - 받은 횟수)
+var bounties: Array = []        # 현상수배 의뢰 3개 {type, target, need, have, limit, reward}
 var loop_phase := 0             # 자동 순환 검증(--loop)이 어디까지 갔는가
 const FACILITIES_OPEN := true   # 초기 테스트용: 대장간·용광로·룬 슬롯을 처음부터 연다(스테이지 1-1~1-5 기본 개방과 같은 취지)
 const ITEM_ICON := "res://assets/icons/items/alchemy_icon_r%d_c%d.png"
@@ -270,6 +273,10 @@ func new_game() -> void:
 	rune_form = ""
 	rune_modifier = ""
 	rune_catalyst = ""
+	expedition_day = 1
+	supply_claimed = 0
+	bounties = []
+	fill_bounties()
 	var st: Dictionary = alchemy()["starter"]
 	for key in st["materials"]:
 		materials[key] = int(st["materials"][key])
@@ -590,7 +597,8 @@ func to_save() -> Dictionary:
 	return {"version": 1, "gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold,
 		"materials": materials, "runes_owned": runes_owned, "cleared": cleared, "rescued": rescued, "unlocked": unlocked,
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
-		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst}}
+		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
+		"expedition_day": expedition_day, "supply_claimed": supply_claimed, "bounties": bounties}
 
 
 ## 저장 파일 내용을 적용한다. 없는 항목은 새 게임 기본값을 그대로 둔다(버전이 올라가도 옛 저장이 깨지지 않게)
@@ -604,6 +612,15 @@ func from_save(d: Dictionary) -> void:
 	pity = float(d.get("pity", pity))
 	plaza_buff = int(d.get("plaza_buff", plaza_buff))
 	crafts = int(d.get("crafts", crafts))
+	expedition_day = maxi(1, int(d.get("expedition_day", expedition_day)))
+	supply_claimed = clampi(int(d.get("supply_claimed", supply_claimed)), 0, expedition_day)
+	if d.get("bounties") is Array:
+		bounties = []
+		for raw in d["bounties"]:
+			var b := _clean_bounty(raw)
+			if not b.is_empty() and bounties.size() < 3:
+				bounties.append(b)
+		fill_bounties()
 	for key in ["materials", "runes_owned", "cleared", "rescued", "unlocked"]:
 		if d.get(key) is Dictionary:
 			var clean: Dictionary = {}
@@ -659,8 +676,12 @@ func digest() -> String:
 	un.sort()
 	var ru: Array = runes_owned.keys()
 	ru.sort()
-	return "Lv%d xp%d gold%d pity%.1f buff%d power%d | %s | %s | cleared %s | rescued %s | unlocked %s | runes %s [%s/%s/%s]" % [level, xp, gold, pity, plaza_buff,
-		combat_power(), ", ".join(mats), ", ".join(items), ",".join(done), ",".join(res), ",".join(un), ",".join(ru), rune_form, rune_modifier, rune_catalyst]
+	var bo: Array = []
+	for b in bounties:
+		bo.append("%s:%s:%d/%d:%d" % [b["type"], b["target"], int(b["have"]), int(b["need"]), int(b["limit"])])
+	return "Lv%d xp%d gold%d pity%.1f buff%d power%d | %s | %s | cleared %s | rescued %s | unlocked %s | runes %s [%s/%s/%s] | day%d supply%d | %s" % [level, xp, gold, pity, plaza_buff,
+		combat_power(), ", ".join(mats), ", ".join(items), ",".join(done), ",".join(res), ",".join(un), ",".join(ru), rune_form, rune_modifier, rune_catalyst,
+		expedition_day, supply_claimed, " ".join(bo)]
 
 
 # ---------------------------------------------------------------- 스테이지·던전 한 판(run)
@@ -915,3 +936,232 @@ func _dev_shot() -> void:
 	if dev.has("testlog"):
 		print("TEST SUMMARY ", test_count)
 	get_tree().quit()
+
+
+# ---------------------------------------------------------------- 원정 일차 보급 · 현상수배 · 에테르 폭풍
+func expedition() -> Dictionary:
+	return combat["expedition"]
+
+
+func supply_ready() -> int:
+	return maxi(0, expedition_day - supply_claimed)
+
+
+## 지금 갈 수 있는 액트 번호들
+func open_acts() -> Array:
+	var out: Array = [1]
+	for n in [2, 3]:
+		if unlocked.has("act%d" % n):
+			out.append(n)
+	return out
+
+
+## 아직 없는 룬 하나를 고른다. spec: "any"(부여+촉매) | "modifier" | "catalyst" | [룬 id, ...]. 다 가졌으면 빈 사전
+func pick_rune(spec) -> Dictionary:
+	var pool: Array = []
+	var mods: Array = combat["skill_runes"]["modifier_pool"]
+	var cats: Array = combat["skill_runes"]["catalyst_pool"]
+	if spec is Array:
+		for r in mods + cats:
+			if spec.has(r["id"]):
+				pool.append(r)
+	else:
+		if spec == "any" or spec == "modifier":
+			pool.append_array(mods)
+		if spec == "any" or spec == "catalyst":
+			pool.append_array(cats)
+	pool = pool.filter(func(r) -> bool: return not runes_owned.has(r["id"]))
+	return {} if pool.is_empty() else pool[randi() % pool.size()]
+
+
+func _weighted(weights: Dictionary) -> String:
+	var total := 0.0
+	for k in weights:
+		total += float(weights[k])
+	var roll := randf() * total
+	for k in weights:
+		roll -= float(weights[k])
+		if roll <= 0.0:
+			return k
+	return weights.keys()[0]
+
+
+## 장비 상자: 등급이 정해진 무작위 장비 한 점(무기·갑옷·장신구)
+func add_random_item(grade: String) -> Dictionary:
+	var slot := _weighted(expedition()["drops"]["gear_slot_weights"])
+	var cls := ""
+	var element := ""
+	if slot == "weapon":
+		cls = combat["weapon_classes"].keys()[randi() % combat["weapon_classes"].size()]
+		if combat["grades"][grade]["element"]:
+			element = combat["elements"].keys()[randi() % combat["elements"].size()]
+	return add_item(slot, grade, cls, element)
+
+
+func roll_chest_grade() -> String:
+	return _weighted(expedition()["drops"]["gear_chest_weights"])
+
+
+## 보상 묶음을 지급하고, 받은 것을 한 줄씩 돌려준다
+func grant(r: Dictionary) -> Array:
+	var out: Array = []
+	if r.has("gold"):
+		gold += int(r["gold"])
+		out.append("골드 +%d" % int(r["gold"]))
+	var mats: Dictionary = r.get("materials", {}).duplicate()
+	if r.has("rune"):
+		var rune := pick_rune(r["rune"])
+		if rune.is_empty():
+			for id in r.get("fallback", {}):
+				mats[id] = int(mats.get(id, 0)) + int(r["fallback"][id])
+			out.append("해당 룬을 모두 가지고 있어 재료로 받습니다")
+		else:
+			runes_owned[rune["id"]] = true
+			out.append("룬 획득: %s" % rune["name"])
+	for id in mats:
+		materials[id] = int(materials.get(id, 0)) + int(mats[id])
+		out.append("%s +%d" % [material_name(id), int(mats[id])])
+	if r.has("item"):
+		var it := add_random_item(String(r["item"]))
+		out.append("장비 획득: %s" % item_name(it))
+	if r.has("key"):
+		var key_id: String = stages["acts"][int(open_acts()[-1]) - 1]["key_item"]
+		materials[key_id] = int(materials.get(key_id, 0)) + int(r["key"])
+		out.append("%s +%d" % [material_name(key_id), int(r["key"])])
+	if r.has("pity"):
+		pity = minf(100.0, pity + float(r["pity"]))
+		out.append("연금 천장 게이지 +%d%% (지금 %d%%)" % [int(r["pity"]), int(pity)])
+	return out
+
+
+func reward_text(r: Dictionary) -> String:
+	var parts: Array = []
+	if r.has("gold"):
+		parts.append("골드 %d" % int(r["gold"]))
+	for id in r.get("materials", {}):
+		parts.append("%s %d" % [material_name(id), int(r["materials"][id])])
+	if r.has("rune"):
+		parts.append("룬 1개")
+	if r.has("item"):
+		parts.append("%s 장비 1점" % combat["grades"][r["item"]]["name"])
+	if r.has("key"):
+		parts.append("히든 던전 열쇠 %d" % int(r["key"]))
+	if r.has("pity"):
+		parts.append("천장 게이지 +%d%%" % int(r["pity"]))
+	return " · ".join(parts)
+
+
+## 다음 차례 일차 보급을 받는다. 받을 것이 없으면 빈 배열
+func claim_supply() -> Array:
+	if supply_ready() <= 0:
+		return []
+	var list: Array = expedition()["supply"]
+	var day := supply_claimed % list.size()
+	var got := grant(list[day]["reward"])
+	supply_claimed += 1
+	test("supply", "%d일차 %s → %s" % [day + 1, list[day]["name"], ", ".join(got)])
+	Save.save()
+	return got
+
+
+func _new_bounty(type: String, avoid := "") -> Dictionary:
+	var cfg: Dictionary = expedition()["bounty"][type]
+	var b := {"type": type, "target": "", "need": 1, "have": 0, "limit": 0, "reward": cfg["reward"]}
+	match type:
+		"kill":
+			var ids: Array = []
+			for id in stages["monsters"]:
+				if open_acts().has(int(stages["monsters"][id]["act"])) and id != avoid:
+					ids.append(id)
+			b["target"] = ids[randi() % ids.size()]
+			b["need"] = randi_range(int(cfg["need"][0]), int(cfg["need"][1]))
+		"weapon_clear":
+			var classes: Array = combat["weapon_classes"].keys().filter(func(c) -> bool: return c != avoid)
+			b["target"] = classes[randi() % classes.size()]
+		"low_hit":
+			b["limit"] = randi_range(int(cfg["limit"][0]), int(cfg["limit"][1]))
+	return b
+
+
+## 저장 파일에서 읽은 의뢰를 검사한다. 알 수 없는 내용이면 빈 사전(→ 새 의뢰로 채워진다)
+func _clean_bounty(raw) -> Dictionary:
+	if not (raw is Dictionary) or not expedition()["bounty"].has(raw.get("type", "")):
+		return {}
+	var type: String = raw["type"]
+	var target := String(raw.get("target", ""))
+	if type == "kill" and not stages["monsters"].has(target):
+		return {}
+	if type == "weapon_clear" and not combat["weapon_classes"].has(target):
+		return {}
+	return {"type": type, "target": target, "need": maxi(1, int(raw.get("need", 1))), "have": maxi(0, int(raw.get("have", 0))),
+		"limit": int(raw.get("limit", 0)), "reward": expedition()["bounty"][type]["reward"]}
+
+
+func fill_bounties() -> void:
+	var types: Array = expedition()["bounty"].keys()
+	while bounties.size() < 3:
+		var used: Array = bounties.map(func(b) -> String: return b["type"])
+		var free: Array = types.filter(func(t) -> bool: return not used.has(t))
+		bounties.append(_new_bounty(free[0] if not free.is_empty() else types[randi() % types.size()]))
+
+
+func bounty_done(b: Dictionary) -> bool:
+	return int(b["have"]) >= int(b["need"])
+
+
+func bounty_text(b: Dictionary) -> String:
+	match b["type"]:
+		"kill":
+			return "%s %d마리 처치" % [stages["monsters"][b["target"]]["name"], int(b["need"])]
+		"weapon_clear":
+			return "[%s] 장착하고 스테이지 클리어" % combat["weapon_classes"][b["target"]]["name"]
+		"low_hit":
+			return "피격 %d회 이하로 스테이지 클리어" % int(b["limit"])
+	return ""
+
+
+## 달성한 의뢰를 수령한다. 그 자리에는 바로 새 의뢰가 붙는다
+func claim_bounty(i: int) -> Array:
+	if i < 0 or i >= bounties.size() or not bounty_done(bounties[i]):
+		return []
+	var old: Dictionary = bounties[i]
+	var got := grant(old["reward"])
+	bounties[i] = _new_bounty(old["type"], String(old["target"]))
+	test("bounty_claim", "%s → %s · 새 의뢰: %s" % [bounty_text(old), ", ".join(got), bounty_text(bounties[i])])
+	Save.save()
+	return got
+
+
+func bounty_kill(monster_id: String) -> void:
+	for b in bounties:
+		if b["type"] == "kill" and b["target"] == monster_id and not bounty_done(b):
+			b["have"] = int(b["have"]) + 1
+			if bounty_done(b):
+				test("bounty_done", bounty_text(b))
+
+
+## 스테이지를 클리어했을 때: 원정 일차가 하루 오르고, 클리어 조건 의뢰를 판정한다. 방금 달성한 의뢰 글을 돌려준다
+func on_stage_clear() -> Array:
+	expedition_day += 1
+	var done: Array = []
+	var hits := int(run.get("hits", 0))
+	for b in bounties:
+		if bounty_done(b):
+			continue
+		if (b["type"] == "weapon_clear" and b["target"] == weapon_class) or (b["type"] == "low_hit" and hits <= int(b["limit"])):
+			b["have"] = int(b["need"])
+			done.append(bounty_text(b))
+			test("bounty_done", bounty_text(b))
+	test("expedition_day", "%d일차 · 받을 보급 %d회 · 이번 판 피격 %d회" % [expedition_day, supply_ready(), hits])
+	return done
+
+
+## 오늘의 에테르 폭풍이 부는 액트(1~3). 현실 날짜가 시드라 하루 동안 같다
+func storm_act() -> int:
+	if dev.has("storm"):
+		return clampi(int(dev["storm"]), 1, 3)
+	return int(Time.get_date_string_from_system().hash() % 3) + 1
+
+
+func storm_bonus(act_index: int) -> float:
+	return float(expedition()["storm"]["drop_bonus"]) if act_index == storm_act() else 0.0

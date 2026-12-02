@@ -43,8 +43,8 @@ var _lo_desc: Label
 var _map: Node = null         # 열려 있는 월드맵 UI
 var _ui: Node = null          # 열려 있는 시설 화면(연금 제단·가방·대장간·용광로)
 const UI_SCENES := {"alchemy": "res://scenes/AlchemyUI.tscn", "inventory": "res://scenes/InventoryUI.tscn",
-	"forge": "res://scenes/ForgeUI.tscn", "furnace": "res://scenes/FurnaceUI.tscn"}
-const SPOT_UI := {"circle": "alchemy", "storage": "inventory", "smithy": "forge", "furnace": "furnace"}   # 지점 id -> 여는 화면
+	"forge": "res://scenes/ForgeUI.tscn", "furnace": "res://scenes/FurnaceUI.tscn", "board": "res://scenes/BoardUI.tscn"}
+const SPOT_UI := {"circle": "alchemy", "storage": "inventory", "smithy": "forge", "furnace": "furnace", "board": "board"}   # 지점 id -> 여는 화면
 
 func _ready() -> void:
 	cfg = Game._load_json("res://data/town_plaza.json")
@@ -485,6 +485,10 @@ func _open_ui(kind: String) -> Node:
 		_refresh_loadout_hud())
 	if kind == "alchemy":
 		_ui.mythic.connect(_mythic_pillar)
+	if kind == "board":      # 게시판의 '월드맵' 버튼: 게시판을 닫고 지도를 편다
+		_ui.open_map.connect(func() -> void:
+			opened.close()
+			_open_map(Game.storm_act() if Game.open_acts().has(Game.storm_act()) else 1))
 	return _ui
 
 
@@ -725,7 +729,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("interact") and near != null:
 		Sfx.play("ui")
-		if near["kind"] == "worldmap" or near["id"] == "board" or (near["kind"] == "pillar" and not _is_locked(near)):
+		if near["kind"] == "worldmap" or (near["kind"] == "pillar" and not _is_locked(near)):
 			_open_map(int(near.get("act", 1)))
 		elif SPOT_UI.has(near["id"]) and not _is_locked(near):
 			_open_ui(SPOT_UI[near["id"]])
@@ -838,6 +842,17 @@ func _loop() -> void:
 		await Game.snap("9_runes")
 		forge.close()
 		await _wait(0.3)
+		var board := _open_ui("board")
+		await _wait(0.3)
+		await Game.snap("9a_board_day1")
+		board.claim_supply()
+		await _wait(0.3)
+		await Game.snap("9b_supply_claimed")
+		board.set_tab(1)
+		await _wait(0.3)
+		await Game.snap("9c_bounties")
+		board.close()
+		await _wait(0.3)
 		Save.save()
 		Game.test("loop", "2 출정 전 · " + Game.digest())
 		_open_map(1)
@@ -846,6 +861,20 @@ func _loop() -> void:
 		Game.start_run(Game.dev.get("loopstage", "a1_s05"), [])
 	else:
 		Game.test("loop", "3 귀환 · " + Game.digest())
+		var board2 := _open_ui("board")
+		await _wait(0.3)
+		await Game.snap("10a_board_day2")
+		board2.claim_supply()
+		await _wait(0.3)
+		board2.set_tab(1)
+		await _wait(0.3)
+		await Game.snap("10b_bounties_done")
+		for i in 3:
+			board2.claim_bounty(i)
+		await _wait(0.3)
+		await Game.snap("10c_bounties_new")
+		board2.close()
+		await _wait(0.3)
 		var fur := _open_ui("furnace")
 		await _wait(0.3)
 		await Game.snap("11_furnace")

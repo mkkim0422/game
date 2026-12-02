@@ -31,6 +31,10 @@ var _wall_cells: Dictionary = {}
 var _tex: Dictionary = {}
 var _used: Dictionary = {}
 var _chest: Sprite2D
+var _chest_open := false
+var _gold_found := 0          # 주운 동전
+var _end_lines: Array = []    # 주운 열쇠·룬·장비 상자 — 정산 화면에 적는다
+var _last_kill := Vector2.INF
 var _t := 0.0
 
 # HUD
@@ -95,6 +99,8 @@ func _ready() -> void:
 		add_child(_chest)
 		_solid(_chest, 7.0)
 	_build_hud()
+	if Game.dev.has("droptest"):
+		_drop_test.call_deferred()
 	if Game.dev.has("leaktest"):
 		_leak_test()
 	_say_banner("%s  %s" % [_stage_code(), st["name"]], Game.GOLD, 2.2)
@@ -420,6 +426,7 @@ func spawn(id: String, pos: Vector2, room: Dictionary, elite := false, hp_mult :
 	var m := Monster.new()
 	m.configure(def, float(def["hp"]) * _scale("hp") * (1.0 + Game.contract("enemy_hp")) * hp_mult,
 		float(def["damage"]) * _scale("damage") * (1.0 + Game.contract("enemy_damage")), elite)
+	m.set_meta("mid", id)
 	_add_monster(m, pos, room)
 	return m
 
@@ -460,6 +467,153 @@ func _alive() -> Array:
 func _on_kill(m: Monster) -> void:
 	Game.run["kills"] = int(Game.run["kills"]) + 1
 	Game.test("enemy_killed", m.display_name)
+	_last_kill = m.global_position
+	Game.snap("loot", 0.22)
+	if not m.is_add:
+		Game.bounty_kill(String(m.get_meta("mid", "")))
+	_drop_kill(m)
+
+
+# ---------------------------------------------------------------- 필드 드랍
+func _drop_rate() -> float:
+	return 1.0 + Game.storm_bonus(int(act["index"]))
+
+
+func _drop(pos: Vector2, p: Dictionary) -> FieldDrop:
+	p["target"] = player
+	p["on_collect"] = _collect
+	for room in rooms:
+		if room["rect"].has_point(pos):
+			p["bounds"] = room["rect"]
+	return FieldDrop.spawn(self, pos, p)
+
+
+## 재료를 아이콘 여러 개로 나눠 뿌린다(최대 8개)
+func _drop_material(pos: Vector2, id: String, amount: int) -> void:
+	var grades: Dictionary = Game.expedition()["drops"]["material_grade"]
+	var pieces := mini(amount, 8)
+	for i in pieces:
+		var n := amount / pieces + (1 if i < amount % pieces else 0)
+		_drop(pos, {"kind": "material", "id": id, "amount": n, "grade": grades.get(id, "")})
+
+
+func _drop_kill(m: Monster) -> void:
+	if state != "play":
+		return
+	var d: Dictionary = Game.expedition()["drops"]
+	var rate := _drop_rate()
+	var pos := m.global_position
+	if not m.is_add:
+		var coins := randi_range(int(d["gold_coins_per_kill"][0]), int(d["gold_coins_per_kill"][1]))
+		if m.is_elite or m.is_boss:
+			coins *= int(d["elite_coin_mult"])
+		for i in coins:
+			_drop(pos, {"kind": "gold", "amount": int(d["gold_per_coin"])})
+		var ids: Array = st.get("drops", {}).keys()
+		if not ids.is_empty() and randf() < float(d["material_chance_per_kill"]) * rate:
+			_drop_material(pos, ids[randi() % ids.size()], 1)
+	if randf() < float(d["heal_orb_chance"]) * rate:
+		_drop(pos, {"kind": "heal"})
+	if randf() < float(d["shield_shard_chance"]) * rate:
+		_drop(pos, {"kind": "shield"})
+
+
+## 스테이지 끝 보상(열쇠·룬·장비 상자)을 굴려 바닥에 뿌린다. 보스 방 클리어나 보물 상자를 열 때 부른다
+func _drop_final(pos: Vector2) -> void:
+	var bonus := Game.contract_reward()
+	var rate := _drop_rate()
+	var key_id: String = act["key_item"]
+	if randf() < float(st.get("key_drop_chance", 0.0)) * (1.0 + bonus) * rate:
+		_drop(pos, {"kind": "key", "id": key_id, "grade": "rare", "burst": 1.3})
+	# 룬: 보스는 확정, 정예 35%, 일반 12% — 아직 없는 룬 중 하나
+	var chance := 1.0 if st.has("boss") else (0.35 if st.get("type", "") == "elite" else 0.12)
+	if randf() < chance * (1.0 + bonus) * rate:
+		var all: Array = []
+		for w in Game.combat["weapon_classes"].values():
+			all.append_array(w["form_runes"])
+		all.append_array(Game.combat["skill_runes"]["modifier_pool"])
+		all.append_array(Game.combat["skill_runes"]["catalyst_pool"])
+		all = all.filter(func(r) -> bool: return not Game.runes_owned.has(r["id"]))
+		if not all.is_empty():
+			var rune: Dictionary = all[randi() % all.size()]
+			_drop(pos, {"kind": "rune", "id": rune["id"], "label": rune["name"], "grade": "legendary", "burst": 1.3})
+	var chest: Dictionary = Game.expedition()["drops"]["gear_chest_chance"]
+	var kind := "boss" if st.has("boss") else ("elite" if st.get("type", "") == "elite" else "normal")
+	if randf() < float(chest[kind]) * (1.0 + bonus) * rate:
+		_drop(pos, {"kind": "chest", "grade": Game.roll_chest_grade(), "burst": 1.3})
+	Game.snap("drops", 1.35)
+	# 빛기둥이 오르는 것을 잠깐 보여 준 뒤 한꺼번에 끌어온다
+	get_tree().create_timer(1.7).timeout.connect(func() -> void: get_tree().call_group("drops", "pull_all"))
+
+
+## --droptest : 드랍 종류를 하나씩 플레이어 둘레(자석 범위 밖)에 떨어뜨려 모양과 빛기둥을 확인한다
+func _drop_test() -> void:
+	await get_tree().create_timer(0.4).timeout
+	var kinds := [{"kind": "heal"}, {"kind": "shield"}, {"kind": "gold", "amount": 1}, {"kind": "material", "id": "scrap"},
+		{"kind": "material", "id": "ember", "grade": "rare"}, {"kind": "material", "id": "heart", "grade": "legendary"},
+		{"kind": "key", "id": act["key_item"], "grade": "rare"}, {"kind": "rune", "id": "mod_ember", "label": "불씨의 룬", "grade": "legendary"},
+		{"kind": "chest", "grade": "mythic"}]
+	for i in kinds.size():
+		var p: Dictionary = kinds[i]
+		p["burst"] = 0.12
+		_drop(player.global_position + Vector2(-128 + i * 32, 92 if i % 2 == 0 else 112), p)
+	if Game.dev.has("pull"):
+		await get_tree().create_timer(float(Game.dev["pull"])).timeout
+		get_tree().call_group("drops", "pull_all")
+
+
+## 주운 것 이름을 머리 위에 띄운다. 여러 개를 한꺼번에 주우면 겹치지 않게 차례로 띄운다
+var _say_at := 0.0
+func _say_pick(text: String, color: Color) -> void:
+	var wait := maxf(0.0, _say_at - _t)
+	_say_at = _t + wait + 0.28
+	if wait <= 0.0:
+		player._say(text, color)
+	else:
+		get_tree().create_timer(wait).timeout.connect(func() -> void:
+			if is_instance_valid(player):
+				player._say(text, color))
+
+
+func _collect(d: FieldDrop) -> void:
+	var cfg: Dictionary = Game.expedition()["drops"]
+	match d.kind:
+		"heal":
+			player.heal(Game.max_hp() * float(cfg["heal_ratio"]))
+			Sfx.play("bless", 1.7)
+			Game.test("orb_heal", "체력 %.0f" % player.hp)
+		"shield":
+			var gain := Game.max_hp() * float(cfg["shield_ratio"])
+			player.shield = minf(Game.max_hp() * float(cfg["shield_cap_ratio"]), player.shield + gain)
+			player._say("보호막 +%d" % int(round(gain)), Color(0.5, 0.85, 1.0))
+			Sfx.play("bless", 2.0)
+			Game.test("orb_shield", "보호막 %.0f" % player.shield)
+		"gold":
+			_gold_found += d.amount
+			Sfx.play("coin", 1.2 + randf() * 0.4)
+			Game.test("pickup_gold")
+		"material":
+			loot[d.id] = int(loot.get(d.id, 0)) + d.amount
+			Sfx.play("coin", 0.9)
+			Game.test("pickup_material", d.id)
+		"key":
+			Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + 1
+			_end_lines.append(["열쇠   %s +1" % Game.material_name(d.id), Color(0.4, 0.9, 1.0)])
+			_say_pick(Game.material_name(d.id), Color(0.4, 0.9, 1.0))
+			Sfx.play("bless", 1.3)
+			Game.test("pickup_key", d.id)
+		"rune":
+			Game.runes_owned[d.id] = true
+			_end_lines.append(["룬   %s" % d.label, Color(0.85, 0.6, 1.0)])
+			_say_pick(d.label, Color(0.85, 0.6, 1.0))
+			Sfx.play("bless", 1.3)
+			Game.test("pickup_rune", d.label)
+		"chest":
+			var it := Game.add_random_item(d.grade)
+			_end_lines.append(["장비 상자   %s" % Game.item_name(it), Game.GRADE_COLOR[d.grade]])
+			_say_pick(Game.item_name(it), Game.GRADE_COLOR[d.grade])
+			Sfx.play("bless", 1.1)
+			Game.test("pickup_chest", Game.item_name(it))
 
 
 func _enter(room: Dictionary) -> void:
@@ -546,18 +700,24 @@ func _clear(room: Dictionary) -> void:
 	Game.test("room_clear", "방 %d" % room["index"])
 	if Game.bless("heal_on_room_clear") > 0.0:
 		player.heal(Game.bless("heal_on_room_clear"))
-	# 방마다 재료를 굴려 모아 둔다(정산 때 지급)
+	# 방마다 재료를 굴려 마지막에 쓰러진 적 자리에서 바닥에 뿌린다(주워야 정산에 들어간다)
+	var at: Vector2 = _last_kill if _last_kill != Vector2.INF and room["rect"].has_point(_last_kill) else room["rect"].get_center()
 	for id in st.get("drops", {}):
 		var range_: Array = st["drops"][id]
-		var got := randi_range(int(range_[0]), int(range_[1]))
+		var got := int(round(randi_range(int(range_[0]), int(range_[1])) * _drop_rate()))
 		if got > 0:
-			loot[id] = int(loot.get(id, 0)) + got
+			_drop_material(at, id, got)
 	if room["kind"] == "boss":
 		_boss_box.visible = false
 		_say_banner("보스 처치!", Game.GOLD, 2.0)
-		await get_tree().create_timer(1.6).timeout
+		_drop_final(at)
+		await get_tree().create_timer(3.3).timeout
 		_finish()
 		return
+	# 방을 비우면 남은 전리품이 한꺼번에 날아온다
+	get_tree().call_group("drops", "pull_all")
+	Game.snap("scatter", 0.3)
+	Game.snap("magnet", 0.75)
 	_say_banner("방 클리어!", Color(0.6, 1.0, 0.7), 1.2)
 	if int(Game.run["picks_left"]) > 0:
 		var s := Sprite2D.new()
@@ -719,6 +879,11 @@ func _finish() -> void:
 		return
 	state = "result"
 	player.can_move = false
+	for d in get_tree().get_nodes_in_group("drops"):      # 아직 날아오는 중인 전리품은 그대로 줍는다
+		if d is FieldDrop and not d._done:
+			d._done = true
+			_collect(d)
+			d.queue_free()
 	var bonus := Game.contract_reward()
 	var gain := 1.0 + bonus + Game.bless("material_gain")
 	var first := not Game.cleared.has(st["id"])
@@ -738,24 +903,7 @@ func _finish() -> void:
 		mats.append("%s +%d" % [names[id]["name"], total[id]])
 	lines.append(["재료   " + (", ".join(mats) if not mats.is_empty() else "없음") + ("  (첫 클리어 보너스 포함)" if first and st.has("first_clear_bonus") else ""), Color(0.75, 0.9, 1.0)])
 
-	var key_id: String = act["key_item"]
-	if randf() < float(st.get("key_drop_chance", 0.0)) * (1.0 + bonus):
-		Game.materials[key_id] = int(Game.materials.get(key_id, 0)) + 1
-		lines.append(["열쇠   %s +1" % Game.stages["keys"][key_id]["name"], Color(0.4, 0.9, 1.0)])
-
-	# 룬: 보스는 확정, 정예 35%, 일반 12% — 아직 없는 룬 중 하나
-	var chance := 1.0 if st.has("boss") else (0.35 if st.get("type", "") == "elite" else 0.12)
-	if randf() < chance * (1.0 + bonus):
-		var all: Array = []
-		for w in Game.combat["weapon_classes"].values():
-			all.append_array(w["form_runes"])
-		all.append_array(Game.combat["skill_runes"]["modifier_pool"])
-		all.append_array(Game.combat["skill_runes"]["catalyst_pool"])
-		all = all.filter(func(r) -> bool: return not Game.runes_owned.has(r["id"]))
-		if not all.is_empty():
-			var rune: Dictionary = all[randi() % all.size()]
-			Game.runes_owned[rune["id"]] = true
-			lines.append(["룬   %s" % rune["name"], Color(0.85, 0.6, 1.0)])
+	lines.append_array(_end_lines)      # 바닥에서 주운 열쇠·룬·장비 상자
 
 	var kills := int(Game.run["kills"])
 	var xp := 0
@@ -764,7 +912,7 @@ func _finish() -> void:
 	var lv := Game.level
 	var ups := Game.add_xp(xp)
 	lines.append(["경험치   +%d%s" % [xp, ("   레벨 업! Lv.%d → Lv.%d" % [lv, Game.level]) if ups > 0 else ("   (Lv.%d  %d / %d)" % [Game.level, Game.xp, Game.xp_to_next()])], Color(0.7, 1.0, 0.6)])
-	var gold := int(round((20.0 + float(st["recommended_power"]) * 0.15 + kills * 2.0) * (1.0 + bonus)))
+	var gold := int(round((20.0 + float(st["recommended_power"]) * 0.15 + _gold_found) * (1.0 + bonus)))
 	Game.gold += gold
 	lines.append(["골드   +%d  (보유 %d)" % [gold, Game.gold], Game.GOLD])
 	if bonus > 0.0:
@@ -777,6 +925,15 @@ func _finish() -> void:
 			Game.rescued[ms["npc_rescue"]] = true
 		lines.append([ms["summary"], Color(1.0, 0.9, 0.55)])
 	Game.cleared[st["id"]] = int(Game.cleared.get(st["id"], 0)) + 1
+	var bounty_done := Game.on_stage_clear()
+	var day_line := "원정 %d일차" % Game.expedition_day
+	if Game.supply_ready() > 0:
+		day_line += " — 게시판에서 보급 %d회 수령 가능" % Game.supply_ready()
+	if not bounty_done.is_empty():
+		day_line += "   의뢰 달성: " + ", ".join(bounty_done)
+	lines.append([day_line, Color(0.6, 0.9, 1.0)])
+	if _drop_rate() > 1.0:
+		lines.append(["오늘의 에테르 폭풍 — 이 지역 드랍률 +%d%%" % int((_drop_rate() - 1.0) * 100.0), Color(0.5, 0.8, 1.0)])
 	Game.test("stage_clear", "%s 처치 %d · 경험치 %d · 골드 %d · 재료 %s · Lv.%d" % [st["id"], kills, xp, gold, str(total), Game.level])
 	Sfx.play("bless")
 	_result_panel("스테이지 클리어!  %s %s" % [_stage_code(), st["name"]], Game.GOLD, lines)
@@ -993,11 +1150,23 @@ func _process(delta: float) -> void:
 				break
 		if not _fight.is_empty() and _fight["state"] == "fight" and _alive().is_empty():
 			_clear(_fight)
-		if _chest != null and state == "play" and p.distance_to(_chest.position) < 26.0:
-			Sfx.play("coin")
-			_chest.modulate = Color(1.6, 1.4, 0.8)
-			_finish()
+		if _chest != null and not _chest_open and state == "play" and p.distance_to(_chest.position) < 26.0:
+			_open_chest()
 	_auto(delta)
+
+
+## 보물 상자: 열쇠·룬·장비 상자가 튀어나오고, 다 빨려 들어온 뒤 정산한다
+func _open_chest() -> void:
+	_chest_open = true
+	Sfx.play("coin")
+	_chest.modulate = Color(1.6, 1.4, 0.8)
+	CombatFx.spawn($Fx, "ring", {"pos": _chest.position, "r0": 6, "r1": 60, "color": Game.GOLD, "dur": 0.5, "width": 3.0})
+	var d: Dictionary = Game.expedition()["drops"]
+	for i in 6:
+		_drop(_chest.position, {"kind": "gold", "amount": int(d["gold_per_coin"]) * 2, "burst": 1.3})
+	_drop_final(_chest.position)
+	await get_tree().create_timer(3.0).timeout
+	_finish()
 
 
 func _unhandled_input(e: InputEvent) -> void:

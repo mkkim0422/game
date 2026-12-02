@@ -2056,5 +2056,33 @@
     "mythic_blessing": {"name": "광장의 축복", "runs": 3, "attack_mult": 0.1},
     "trinket": {"name": "반지", "crit_chance": {"common": 0.02, "uncommon": 0.04, "rare": 0.07, "legendary": 0.11, "mythic": 0.16}},
     "starter": {"materials": {"scrap": 24, "mana": 6}, "weapons": ["greatsword", "bow", "daggers", "staff", "hammer"]}
+  },
+  "expedition": {
+    "_note": "원정 일차 보급(던전 클리어 귀환 1회 = 1일), 현상수배 의뢰 3슬롯, 오늘의 에테르 폭풍, 필드 드랍 확률",
+    "supply": [
+      {"name": "골드와 고철 조각", "reward": {"gold": 80, "materials": {"scrap": 12}}},
+      {"name": "대장장이의 룬", "reward": {"rune": "catalyst", "fallback": {"mana": 8}}},
+      {"name": "강화석 묶음", "reward": {"materials": {"scrap": 30, "mana": 10}}},
+      {"name": "화염·빙결 룬", "reward": {"rune": ["mod_ember", "mod_rime"], "fallback": {"mana": 10}}},
+      {"name": "희귀 장비 상자", "reward": {"item": "rare"}},
+      {"name": "히든 던전 열쇠", "reward": {"key": 1}},
+      {"name": "신화 연금 촉매", "reward": {"pity": 35, "materials": {"heart": 1}}}
+    ],
+    "bounty": {
+      "kill": {"need": [8, 14], "reward": {"gold": 60, "materials": {"scrap": 10, "mana": 3}}},
+      "weapon_clear": {"reward": {"rune": "any", "fallback": {"mana": 6}, "materials": {"scrap": 8, "mana": 2}}},
+      "low_hit": {"limit": [3, 6], "reward": {"rune": "any", "fallback": {"mana": 6}, "materials": {"mana": 5, "ember": 1}}}
+    },
+    "storm": {"name": "오늘의 에테르 폭풍", "drop_bonus": 0.25},
+    "drops": {
+      "gold_coins_per_kill": [1, 3], "gold_per_coin": 1, "elite_coin_mult": 3,
+      "heal_orb_chance": 0.1, "heal_ratio": 0.1,
+      "shield_shard_chance": 0.07, "shield_ratio": 0.15, "shield_cap_ratio": 0.45,
+      "material_chance_per_kill": 0.2,
+      "gear_chest_chance": {"boss": 1.0, "elite": 0.4, "normal": 0.15},
+      "gear_chest_weights": {"common": 45, "uncommon": 32, "rare": 17, "legendary": 5.5, "mythic": 0.5},
+      "gear_slot_weights": {"weapon": 50, "armor": 30, "trinket": 20},
+      "material_grade": {"ember": "rare", "heart": "legendary"}
+    }
   }
 }

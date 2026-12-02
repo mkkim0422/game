@@ -1182,6 +1182,8 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 		_invuln = maxf(_invuln, iframe)
 		_hurt_inv = iframe
 	_hurt_t = 0.18
+	if not Game.run.is_empty():
+		Game.run["hits"] = int(Game.run.get("hits", 0)) + 1
 	Game.test("hazard_hit" if info.get("true_damage", false) else "player_hit",
 		"원피해 %.1f → 방어 후 %.1f (감소율 %d%%) · 보호막 흡수 %.1f · 체력 %.1f → %.1f" % [raw, amount, int(Game.damage_reduction() * 100.0), absorbed, before, hp])
 	Game.snap("hurt", 0.05)

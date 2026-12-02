@@ -19,6 +19,7 @@ var _nodes: Array = []        # 현재 탭의 스테이지 사전 (정규 20 + �
 var _sel := 0
 var _chosen: Array = []       # 고른 위험도 계약 id
 var _tabs: Array = []
+var _storm_l: Label
 var _node_btns: Array = []
 var _contract_btns: Array = []
 var _node_box: Control
@@ -60,6 +61,18 @@ func _ready() -> void:
 		b.pressed.connect(_set_act.bind(i))
 		root.add_child(b)
 		_tabs.append(b)
+		if i + 1 == Game.storm_act():      # 오늘의 에테르 폭풍 배지
+			var badge := Panel.new()
+			badge.add_theme_stylebox_override("panel", Game.panel_style(Color(0.45, 0.85, 1.0), Color(0.05, 0.16, 0.26, 0.97)))
+			badge.position = Vector2(118, -4)
+			badge.size = Vector2(34, 12)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(badge)
+			var bl := Game.label("폭풍", 12, Color(0.6, 0.95, 1.0))
+			bl.position = Vector2(0, -1)
+			bl.size = Vector2(34, 14)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.add_child(bl)
 	_power_l = Game.label("", 12, Game.GOLD)
 	_power_l.position = Vector2(476, 9)
 	root.add_child(_power_l)
@@ -93,6 +106,9 @@ func _ready() -> void:
 	_act_title.add_theme_font_override("font", Game.BOLD)
 	_act_title.position = Vector2(10, 7)
 	left.add_child(_act_title)
+	_storm_l = Game.label("폭풍 · 드랍률 +%d%%" % int(Game.expedition()["storm"]["drop_bonus"] * 100.0), 12, Color(0.55, 0.92, 1.0))
+	_storm_l.position = Vector2(180, 7)
+	left.add_child(_storm_l)
 	_node_box = Control.new()
 	_node_box.position = Vector2(10, 30)
 	left.add_child(_node_box)
@@ -258,6 +274,7 @@ func _refresh() -> void:
 	var act: Dictionary = Game.stages["acts"][_act]
 	_act_title.text = "Act %d · %s" % [_act + 1, act["name"]]
 	_act_title.add_theme_color_override("font_color", ACT_COLOR[_act])
+	_storm_l.visible = _act + 1 == Game.storm_act()
 	_power_l.text = "Lv.%d  전투력 %d" % [Game.level, Game.combat_power()]
 	for i in 3:
 		var on := i == _act

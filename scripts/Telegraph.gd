@@ -48,7 +48,10 @@ func contains(point: Vector2, pad := 5.0) -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if follow != null and is_instance_valid(follow) and not _fired:
+	if follow != null and not _fired:
+		if not is_instance_valid(follow):      # 예고하던 적이 먼저 쓰러졌다 — 발동 없이 사라진다
+			queue_free()
+			return
 		global_position = follow.global_position
 	if not _fired and _t >= dur:
 		_fired = true

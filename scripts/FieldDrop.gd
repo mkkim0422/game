@@ -1,0 +1,161 @@
+class_name FieldDrop
+extends Node2D
+## 던전 바닥에 떨어지는 전리품 한 개. 포물선으로 튕겨 나와 바닥에 떨어지고,
+## 0.35초 뒤부터 플레이어가 72px 안에 들어오면 가속하며 빨려 들어간다. pull_all()이면 거리와 상관없이 날아간다.
+##   kind: heal(생명 구슬) | shield(에테르 조각) | gold | material | rune | key | chest(장비 상자)
+##   grade: rare | legendary | mythic 이면 바닥에서 등급 색 픽셀 빛기둥이 오른다
+
+const SCENE := "res://scenes/FieldDrop.tscn"
+const MAGNET_DELAY := 0.35
+const MAGNET_RANGE := 72.0
+const GRAVITY := 900.0
+const CHEST := preload("res://assets/tiles/biome_prop_r1_c2.png")
+
+var kind := "gold"
+var id := ""
+var amount := 1
+var grade := ""
+var label := ""               # 주웠을 때 머리 위에 띄울 글
+var target: Node2D = null
+var bounds := Rect2()         # 이 방 밖으로는 튕겨 나가지 않는다
+var on_collect: Callable
+
+var _vel := Vector2.ZERO
+var _z := 0.0                 # 바닥에서 뜬 높이
+var _vz := 0.0
+var _landed := -1.0           # 바닥에 닿은 뒤 흐른 시간(-1이면 아직 공중)
+var _pull := false
+var _all := false
+var _speed := 60.0
+var _t := 0.0
+var _tex: Texture2D
+var _done := false
+var _bounced := false
+
+
+static func spawn(parent: Node, pos: Vector2, p: Dictionary) -> FieldDrop:
+	var d: FieldDrop = load(SCENE).instantiate()
+	d.kind = p.get("kind", "gold")
+	d.id = p.get("id", "")
+	d.amount = int(p.get("amount", 1))
+	d.grade = p.get("grade", "")
+	d.label = p.get("label", "")
+	d.target = p.get("target", null)
+	d.bounds = p.get("bounds", Rect2())
+	d.on_collect = p.get("on_collect", Callable())
+	d.position = pos
+	# 사방으로 튀어 오른다
+	var a := randf() * TAU
+	d._vel = Vector2(cos(a), sin(a) * 0.7) * randf_range(40.0, 120.0) * float(p.get("burst", 1.0))
+	d._vz = randf_range(150.0, 230.0)
+	d._t = randf() * 3.0
+	parent.add_child(d)
+	return d
+
+
+func _ready() -> void:
+	add_to_group("drops")
+	match kind:
+		"material":
+			_tex = Game.material_icon(id)
+		"rune":
+			_tex = Game.material_icon("rune")
+		"chest":
+			_tex = CHEST
+
+
+func pull_all() -> void:
+	_all = true
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	queue_redraw()
+	if _done:
+		return
+	if _landed < 0.0:
+		position += _vel * delta
+		if bounds.has_area():
+			var inner := bounds.grow(-12.0)
+			if position.x < inner.position.x or position.x > inner.end.x:
+				_vel.x = -_vel.x
+			if position.y < inner.position.y or position.y > inner.end.y:
+				_vel.y = -_vel.y
+			position = position.clamp(inner.position, inner.end)
+		_z += _vz * delta
+		_vz -= GRAVITY * delta
+		if _z <= 0.0:
+			_z = 0.0
+			if not _bounced:      # 한 번 통 튄다
+				_bounced = true
+				_vz = -_vz * 0.4
+				_vel *= 0.5
+			else:
+				_landed = 0.0
+		return
+	_landed += delta
+	if target == null or not is_instance_valid(target) or target.get("dead") == true:
+		return
+	var to := target.global_position - global_position
+	if _landed >= MAGNET_DELAY and (_all or to.length() <= MAGNET_RANGE):
+		_pull = true
+	if _pull:
+		_speed = minf(_speed + 1100.0 * delta, 640.0)
+		global_position += to.normalized() * minf(_speed * delta, to.length())
+		_z = lerpf(_z, 10.0, minf(1.0, delta * 8.0))       # 빨려 갈 때는 살짝 떠서 손으로 들어온다
+		if to.length() < 9.0:
+			_done = true
+			if on_collect.is_valid():
+				on_collect.call(self)
+			queue_free()
+
+
+func _pillar_color() -> Color:
+	return Game.GRADE_COLOR.get(grade, Color.WHITE)
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 5.0 * clampf(1.0 - _z / 60.0, 0.4, 1.0), Color(0, 0, 0, 0.35))
+	draw_set_transform(Vector2.ZERO)
+	if _landed >= 0.0 and not _pull and (grade == "rare" or grade == "legendary" or grade == "mythic"):
+		# 등급 색 픽셀 빛기둥: 위로 갈수록 가늘고 옅은 네모 띠를 쌓는다
+		var c := _pillar_color()
+		var rise := minf(1.0, _landed / 0.25)
+		var rows := 9
+		for i in rows:
+			var k := float(i) / rows
+			var w := lerpf(9.0, 3.0, k) + (1.0 if int(_t * 10.0 + i) % 3 == 0 else 0.0)
+			var a := (0.6 - 0.5 * k) * rise * (0.8 + 0.2 * sin(_t * 6.0 + i))
+			draw_rect(Rect2(-w * 0.5, -14.0 - i * 7.0 * rise, w, 7.0), Color(c, a))
+			draw_rect(Rect2(-1.0, -14.0 - i * 7.0 * rise, 2.0, 7.0), Color(1, 1, 1, a * 0.8))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+		draw_arc(Vector2.ZERO, 8.0 + sin(_t * 5.0), 0, TAU, 16, Color(c, 0.9), 1.5)
+		draw_set_transform(Vector2.ZERO)
+	var bob := sin(_t * 5.0) * 1.2 if _landed >= 0.0 and not _pull else 0.0
+	var at := Vector2(0, -_z - 6.0 + bob)
+	match kind:
+		"heal":
+			draw_circle(at, 5.0, Color(0.55, 0.05, 0.08))
+			draw_circle(at, 4.0, Color(0.95, 0.2, 0.22))
+			draw_rect(Rect2(at + Vector2(-2, -3), Vector2(2, 2)), Color(1, 0.8, 0.8))
+			draw_arc(at, 6.5 + sin(_t * 6.0), 0, TAU, 14, Color(1.0, 0.35, 0.35, 0.45), 1.0)
+		"shield":
+			var pts := PackedVector2Array([at + Vector2(0, -6), at + Vector2(4, 0), at + Vector2(0, 6), at + Vector2(-4, 0)])
+			draw_colored_polygon(pts, Color(0.2, 0.55, 1.0))
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -4), at + Vector2(2, 0), at + Vector2(0, 2), at + Vector2(-2, 0)]), Color(0.7, 0.92, 1.0))
+			draw_arc(at, 7.0 + sin(_t * 6.0), 0, TAU, 14, Color(0.4, 0.75, 1.0, 0.45), 1.0)
+		"gold":
+			var squash := absf(cos(_t * 7.0)) * 0.7 + 0.3      # 빙글 도는 동전
+			draw_rect(Rect2(at + Vector2(-4.0 * squash, -4), Vector2(8.0 * squash, 8)), Color(0.6, 0.38, 0.05))
+			draw_rect(Rect2(at + Vector2(-3.0 * squash, -3), Vector2(6.0 * squash, 6)), Color(1.0, 0.82, 0.25))
+			draw_rect(Rect2(at + Vector2(-1.0 * squash, -2), Vector2(2.0 * squash, 2)), Color(1, 1, 0.8))
+		"key":
+			draw_circle(at + Vector2(-3, 0), 3.5, Color(0.2, 0.75, 0.9))
+			draw_circle(at + Vector2(-3, 0), 1.5, Color(0.05, 0.1, 0.15))
+			draw_rect(Rect2(at + Vector2(0, -1), Vector2(7, 2)), Color(0.2, 0.75, 0.9))
+			draw_rect(Rect2(at + Vector2(4, 1), Vector2(2, 3)), Color(0.2, 0.75, 0.9))
+		_:
+			if _tex != null:
+				var s := 16.0 if kind != "chest" else 20.0
+				draw_texture_rect(_tex, Rect2(at - Vector2(s, s) * 0.5 - Vector2(0, 2), Vector2(s, s)), false)
