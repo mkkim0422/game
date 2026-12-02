@@ -30,15 +30,16 @@ var _power_l: Label
 var _district := ""
 var _mirror_ui: Dictionary = {}
 
-# 허수아비 DPS 측정
-var _combo := 0
-var _atk_cd := 0.0
-var _hits: Array = []        # [시각, 피해]
-var _streak_start := 0.0
-var _last_hit := -99.0
-var _best_dps := 0.0
-var _dps_l: Label
-
+# 전투 HUD
+var _hp_fill: ColorRect
+var _shield_fill: ColorRect
+var _hp_l: Label
+var _loadout_l: Label
+var _rune_l: Label
+var _slot_l: Array = []
+var _lo_row := 0
+var _lo_lines: Array = []
+var _lo_desc: Label
 
 func _ready() -> void:
 	cfg = Game._load_json("res://data/town_plaza.json")
@@ -186,13 +187,14 @@ func _build_props() -> void:
 	for s in cfg["spots"]:
 		if s["kind"] == "dummy":
 			# 배경에서 떼어 낸 허수아비. sprite_px는 원본 그림(3168px) 좌표라 절반으로 줄여 놓는다
-			var d := Sprite2D.new()
-			d.texture = load(s["sprite"])
-			d.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			d.centered = false
-			d.scale = Vector2(0.5, 0.5)
-			d.position = Vector2(s["sprite_px"][0], s["sprite_px"][1]) * 0.5
-			$Props.add_child(d)
+			var d := EnemyBase.new()
+			d.display_name = s["name"]
+			d.is_dummy = true
+			d.hit_radius = 14.0
+			d.hit_offset = Vector2(0, -30)
+			d.position = Vector2(s["foot_px"][0], s["foot_px"][1]) * 0.5
+			$Enemies.add_child(d)
+			d.setup(load(s["sprite"]), 0.5, Vector2(s["foot_px"][0] - s["sprite_px"][0], s["foot_px"][1] - s["sprite_px"][1]), true)
 		if s["kind"] != "mirror":
 			continue
 		var n := Node2D.new()
@@ -228,9 +230,10 @@ func _build_hud() -> void:
 	hud.add_child(_power_l)
 	_refresh_power()
 
-	var hint := Game.label("WASD 이동   E 상호작용   클릭/Space 공격", 12, Color(1, 1, 1, 0.6))
-	hint.position = Vector2(8, 341)
+	var hint := Game.label("WASD 이동  좌클릭 공격  우클릭 스킬  Space 대시  E 상호작용  1~5 무기", 12, Color(1, 1, 1, 0.55))
+	hint.position = Vector2(8, 343)
 	hud.add_child(hint)
+	_build_combat_hud()
 
 	_prompt = PanelContainer.new()
 	_prompt.add_theme_stylebox_override("panel", Game.panel_style())
@@ -249,12 +252,88 @@ func _build_hud() -> void:
 	_box.add_theme_constant_override("separation", 4)
 	_panel.add_child(_box)
 
-	_dps_l = Game.label("", 12, Color(1, 0.9, 0.4))
-	_dps_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_dps_l.size = Vector2(120, 32)
-	_dps_l.visible = false
-	_dps_l.z_index = 20
-	$Fx.add_child(_dps_l)
+
+
+func _build_combat_hud() -> void:
+	var back := ColorRect.new()
+	back.color = Color(0, 0, 0, 0.6)
+	back.position = Vector2(8, 39)
+	back.size = Vector2(92, 7)
+	hud.add_child(back)
+	_hp_fill = ColorRect.new()
+	_hp_fill.color = Color(0.86, 0.2, 0.22)
+	_hp_fill.position = Vector2(9, 40)
+	_hp_fill.size = Vector2(90, 5)
+	hud.add_child(_hp_fill)
+	_shield_fill = ColorRect.new()
+	_shield_fill.color = Color(0.45, 0.88, 1.0, 0.9)
+	_shield_fill.position = Vector2(9, 40)
+	_shield_fill.size = Vector2(0, 2)
+	hud.add_child(_shield_fill)
+	_hp_l = Game.label("", 12, Color.WHITE)
+	_hp_l.position = Vector2(104, 33)
+	hud.add_child(_hp_l)
+
+	_loadout_l = Game.label("", 12, Game.GOLD)
+	_loadout_l.position = Vector2(8, 290)
+	hud.add_child(_loadout_l)
+	_rune_l = Game.label("", 12, Color(0.75, 0.9, 1.0))
+	_rune_l.position = Vector2(8, 304)
+	hud.add_child(_rune_l)
+	var row := HBoxContainer.new()
+	row.position = Vector2(8, 319)
+	row.add_theme_constant_override("separation", 4)
+	hud.add_child(row)
+	for i in 3:
+		var box := PanelContainer.new()
+		var st := Game.panel_style(Color(0.45, 0.46, 0.55), Color(0.05, 0.05, 0.09, 0.8))
+		st.set_content_margin_all(3)
+		box.add_theme_stylebox_override("panel", st)
+		row.add_child(box)
+		var l := Game.label("", 12, Color.WHITE)
+		box.add_child(l)
+		_slot_l.append(l)
+	player.loadout_changed.connect(_refresh_loadout_hud)
+	_refresh_loadout_hud()
+
+
+func _name_of(d: Dictionary, none := "없음") -> String:
+	return d["name"] if not d.is_empty() else none
+
+
+func _refresh_loadout_hud() -> void:
+	var w := Game.weapon()
+	var grade: String = Game.combat["grades"][Game.weapon_grade]["name"]
+	var el := ""
+	if Game.weapon_element != "":
+		el = " · " + Game.combat["elements"][Game.weapon_element]["name"]
+	_loadout_l.text = "%s · %s%s" % [w["name"], grade, el]
+	_rune_l.text = "룬  %s / %s / %s" % [_name_of(Game.form_rune(), "형태 없음"), _name_of(Game.modifier(), "부여 없음"), _name_of(Game.catalyst(), "촉매 없음")]
+	_refresh_power()
+
+
+func _update_combat_hud() -> void:
+	var max_hp := Game.max_hp()
+	_hp_fill.size.x = 90.0 * clampf(player.hp / max_hp, 0.0, 1.0)
+	_shield_fill.size.x = 90.0 * clampf(player.shield / max_hp, 0.0, 1.0)
+	_hp_l.text = "%d / %d%s" % [int(player.hp), int(max_hp), ("  +%d" % int(player.shield)) if player.shield > 0.5 else ""]
+	_slot_l[0].text = "좌클릭 " + Game.weapon()["basic_attack"]["name"]
+	var skill := Game.skill_def()
+	var charges := ""
+	if Game.skill_max_charges() > 1:
+		charges = " x%d" % player.skill_charges
+	if player.skill_charges > 0:
+		_slot_l[1].text = "우클릭 %s%s" % [skill["name"], charges]
+		_slot_l[1].modulate = Color(1, 0.92, 0.55)
+	else:
+		_slot_l[1].text = "우클릭 %s  %.1f" % [skill["name"], player.skill_cd]
+		_slot_l[1].modulate = Color(0.55, 0.55, 0.62)
+	if player.dash_cd > 0.0:
+		_slot_l[2].text = "Space 대시  %.1f" % player.dash_cd
+		_slot_l[2].modulate = Color(0.55, 0.55, 0.62)
+	else:
+		_slot_l[2].text = "Space 대시"
+		_slot_l[2].modulate = Color(0.6, 0.95, 1.0)
 
 
 func _refresh_power() -> void:
@@ -303,6 +382,8 @@ func _open(s: Dictionary) -> void:
 	match s["kind"]:
 		"mirror":
 			_build_mirror_ui()
+		"loadout":
+			_build_loadout_ui()
 		"pillar":
 			var act: Dictionary = Game.stages["acts"][int(s["act"]) - 1]
 			var boss_name := ""
@@ -385,75 +466,98 @@ func _mirror_input(e: InputEvent) -> bool:
 	return true
 
 
-# ---------------------------------------------------------------- 허수아비
-func _nearest_dummy() -> Dictionary:
-	for s in cfg["spots"]:
-		if s["kind"] == "dummy" and player.position.distance_to(w(s["pos"])) <= float(s["radius"]) * k:
-			return s
-	return {}
+# ---------------------------------------------------------------- 무기 거치대(장착 패널)
+func _loadout_rows() -> Array:
+	var c := Game.combat
+	var forms: Array = [""]
+	for r in Game.weapon()["form_runes"]:
+		forms.append(r["id"])
+	var mods: Array = [""]
+	for r in c["skill_runes"]["modifier_pool"]:
+		mods.append(r["id"])
+	var cats: Array = [""]
+	for r in c["skill_runes"]["catalyst_pool"]:
+		cats.append(r["id"])
+	return [
+		{"key": "weapon", "name": "무기", "options": c["weapon_classes"].keys(), "value": Game.weapon_class},
+		{"key": "grade", "name": "등급", "options": Game.GRADES, "value": Game.weapon_grade},
+		{"key": "element", "name": "원소", "options": [""] + c["elements"].keys(), "value": Game.weapon_element},
+		{"key": "form", "name": "슬롯1 형태", "options": forms, "value": Game.rune_form},
+		{"key": "modifier", "name": "슬롯2 부여", "options": mods, "value": Game.rune_modifier},
+		{"key": "catalyst", "name": "슬롯3 촉매", "options": cats, "value": Game.rune_catalyst},
+	]
 
 
-func _attack() -> void:
-	if _atk_cd > 0.0:
-		return
-	var weapon: Dictionary = Game.combat["weapon_classes"][Game.weapon_class]
-	var combo: Array = weapon["basic_attack"]["combo"]
-	var hit: Dictionary = combo[_combo % combo.size()]
-	_combo += 1
-	_atk_cd = float(hit["windup"]) + float(hit["recover"])
-	player.play_attack(minf(_atk_cd, 0.3))
-	var d := _nearest_dummy()
-	if d.is_empty():
-		return
-	var target := w(d["target"])
-	player.facing = "side"
-	player.facing_left = target.x < player.position.x
-	var crit_cfg: Dictionary = Game.combat["player_progression"]["crit"]
-	var crit := randf() < float(crit_cfg["base_chance"])
-	var dmg := Game.attack() * float(hit["damage"]) * randf_range(0.93, 1.07) * (float(crit_cfg["base_mult"]) if crit else 1.0)
-	if _t - _last_hit > 3.0:
-		_hits.clear()
-		_streak_start = _t
-	_last_hit = _t
-	_hits.append([_t, dmg])
-	_float_text(target + Vector2(randf_range(-8, 8), -24), ("%d!" if crit else "%d") % int(round(dmg)), Color(1, 0.55, 0.2) if crit else Color.WHITE)
-	var flash := _glow(target + Vector2(0, -10), Color(1, 0.95, 0.8), 22, 0.9)
-	$Fx.add_child(flash)
-	var t := create_tween()
-	t.tween_property(flash, "modulate:a", 0.0, 0.18)
-	t.tween_callback(flash.queue_free)
-	_dps_l.position = target + Vector2(-60, -66)
+## 선택지 하나의 [표시 이름, 설명]
+func _loadout_text(key: String, value: String) -> Array:
+	var c := Game.combat
+	match key:
+		"weapon":
+			var w: Dictionary = c["weapon_classes"][value]
+			return ["%s (%s)" % [w["name"], w["class_name"]], "%s — 좌클릭 %s · 우클릭 %s" % [w["role"], w["basic_attack"]["name"], w["skill"]["name"]]]
+		"grade":
+			var g: Dictionary = c["grades"][value]
+			return [g["name"], "공격력 배율 x%.1f%s" % [g["power_mult"], "" if g["element"] else " · 원소 불가(희귀부터)"]]
+		"element":
+			if value == "":
+				return ["없음", "원소 없는 무기"]
+			return [c["elements"][value]["name"], c["elements"][value]["effect"]]
+	if value == "":
+		return ["없음", "비워 둠"]
+	var rune: Dictionary = {"form": Game._find(Game.weapon()["form_runes"], value),
+		"modifier": Game._find(c["skill_runes"]["modifier_pool"], value),
+		"catalyst": Game._find(c["skill_runes"]["catalyst_pool"], value)}[key]
+	return [rune["name"], rune["effect"]]
 
 
-func _float_text(pos: Vector2, text: String, color: Color) -> void:
-	var l := Game.label(text, 12, color)
-	l.position = pos - Vector2(20, 0)
-	l.size = Vector2(40, 14)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.z_index = 30
-	$Fx.add_child(l)
-	var t := create_tween()
-	t.set_parallel(true)
-	t.tween_property(l, "position:y", pos.y - 22, 0.6).set_ease(Tween.EASE_OUT)
-	t.tween_property(l, "modulate:a", 0.0, 0.6).set_ease(Tween.EASE_IN)
-	t.chain().tween_callback(l.queue_free)
+func _build_loadout_ui() -> void:
+	_lo_lines.clear()
+	for i in 6:
+		_lo_lines.append(_line("", Color.WHITE))
+	_box.add_child(HSeparator.new())
+	_lo_desc = _line("", Color(0.8, 0.95, 1.0), true)
+	_lo_desc.custom_minimum_size = Vector2(300, 30)
+	_line("W / S 항목   A / D 변경   — 닫고 허수아비를 쳐 보세요", Color(1, 0.9, 0.5))
+	_refresh_loadout_ui()
 
 
-func _update_dps() -> void:
-	while not _hits.is_empty() and _t - float(_hits[0][0]) > 5.0:
-		_hits.pop_front()
-	if _hits.is_empty() or _t - _last_hit > 3.0:
-		_dps_l.visible = false
-		return
-	var total := 0.0
-	for h in _hits:
-		total += float(h[1])
-	var window := clampf(_t - maxf(_streak_start, _t - 5.0), 1.0, 5.0)
-	var dps := total / window
-	if _t - _streak_start >= 2.0:
-		_best_dps = maxf(_best_dps, dps)
-	_dps_l.visible = true
-	_dps_l.text = "DPS %d\n최고 %d" % [int(dps), int(_best_dps)]
+func _refresh_loadout_ui() -> void:
+	var rows := _loadout_rows()
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var text: Array = _loadout_text(r["key"], r["value"])
+		var on := i == _lo_row
+		_lo_lines[i].text = "%s %s   ◀ %s ▶" % ["▶" if on else "  ", r["name"], text[0]]
+		_lo_lines[i].add_theme_color_override("font_color", Game.GOLD if on else Color(0.82, 0.82, 0.88))
+		if on:
+			_lo_desc.text = text[1]
+
+
+func _loadout_input(e: InputEvent) -> bool:
+	var rows := _loadout_rows()
+	if e.is_action_pressed("move_up"):
+		_lo_row = (_lo_row - 1 + rows.size()) % rows.size()
+	elif e.is_action_pressed("move_down"):
+		_lo_row = (_lo_row + 1) % rows.size()
+	elif e.is_action_pressed("move_left") or e.is_action_pressed("move_right"):
+		var r: Dictionary = rows[_lo_row]
+		var opts: Array = r["options"]
+		var step := -1 if e.is_action_pressed("move_left") else 1
+		var value: String = opts[(opts.find(r["value"]) + step + opts.size()) % opts.size()]
+		match r["key"]:
+			"weapon": Game.set_weapon(value)
+			"grade": Game.set_grade(value)
+			"element": Game.set_element(value)
+			"form": Game.rune_form = value
+			"modifier": Game.rune_modifier = value
+			"catalyst": Game.rune_catalyst = value
+		player.refresh_loadout()
+	else:
+		return false
+	Sfx.play("ui")
+	_refresh_loadout_ui()
+	_place.call_deferred(_panel, -1)
+	return true
 
 
 # ---------------------------------------------------------------- 매 프레임
@@ -471,7 +575,6 @@ func _district_of(p: Vector2) -> String:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_atk_cd = maxf(0.0, _atk_cd - delta)
 	for g in _glows:
 		g["node"].modulate.a = g["alpha"] * (0.78 + 0.22 * sin(_t * TAU / maxf(g["speed"], 0.1) + g["phase"]))
 
@@ -485,6 +588,8 @@ func _process(delta: float) -> void:
 	near = null
 	var best := INF
 	for s in cfg["spots"]:
+		if s["kind"] == "dummy":
+			continue
 		var dist := player.position.distance_to(w(s["pos"]))
 		if dist <= float(s["radius"]) * k and dist < best:
 			best = dist
@@ -495,26 +600,30 @@ func _process(delta: float) -> void:
 		if _prompt_l.text != text or not _prompt.visible:
 			_prompt_l.text = text
 			_prompt.visible = true
-			_place(_prompt, 306)
+			_place(_prompt, 262)
 	else:
 		_prompt.visible = false
 
-	_update_dps()
-	if Game.dev.has("hit") and _t > 0.3:
-		_attack()
+	_update_combat_hud()
 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if open_spot != null:
 		if open_spot["kind"] == "mirror" and _mirror_input(e):
 			return
+		if open_spot["kind"] == "loadout" and _loadout_input(e):
+			return
 		if e.is_action_pressed("interact") or e.is_action_pressed("cancel"):
 			_close()
 		return
 	if e.is_action_pressed("interact") and near != null:
+		Sfx.play("ui")
 		_open(near)
-	elif e.is_action_pressed("attack"):
-		_attack()
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_5:
+		# 숫자 1~5: 무기 클래스 바로 바꾸기
+		Game.set_weapon(Game.combat["weapon_classes"].keys()[e.physical_keycode - KEY_1])
+		player.refresh_loadout()
+		Sfx.play("ui")
 
 
 # ---------------------------------------------------------------- 개발용

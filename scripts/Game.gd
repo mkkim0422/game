@@ -5,6 +5,8 @@ const TITLE := "res://scenes/Title.tscn"
 const TOWN := "res://scenes/TownPlaza.tscn"
 const GOLD := Color(0.93, 0.76, 0.36)
 const INK := Color(0.06, 0.06, 0.1, 0.93)
+const BOLD := preload("res://assets/fonts/Galmuri11-Bold.ttf")
+const GRADES := ["common", "uncommon", "rare", "legendary", "mythic"]
 
 var gender := "male"            # male | female
 var armor_look := "wanderer"    # player_progression.armor.looks[].id
@@ -14,6 +16,12 @@ var weapon_grade := "common"
 var armor_grade := "common"
 var weapon_enhance := 0
 var armor_enhance := 0
+# 장착: 무기 원소(희귀 이상), 개조 룬 3슬롯. 빈 문자열이면 없음
+var weapon_element := ""
+var rune_form := ""
+var rune_modifier := ""
+var rune_catalyst := ""
+var shake := 0.0                # 카메라 흔들림 세기(px). ShakeCamera가 읽고 줄인다
 var unlocked: Dictionary = {}   # 마일스톤 해금 id -> true
 
 var combat: Dictionary = {}
@@ -52,8 +60,10 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_E], "attack": [KEY_SPACE], "cancel": [KEY_ESCAPE],
+		"interact": [KEY_E], "dash": [KEY_SPACE], "cancel": [KEY_ESCAPE],
 	}
+	for action in ["attack", "skill"]:
+		InputMap.add_action(action)
 	for action in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -64,6 +74,9 @@ func _setup_input() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("attack", click)
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event("skill", right)
 
 
 func goto(scene: String) -> void:
@@ -114,6 +127,101 @@ func combat_power() -> int:
 	return int((effective_dps() * 2.5) + (max_hp() * 0.4) + (armor_value() * 3.0))
 
 
+# ---------------------------------------------------------------- 장착·룬
+func weapon() -> Dictionary:
+	return combat["weapon_classes"][weapon_class]
+
+
+func set_weapon(id: String) -> void:
+	weapon_class = id
+	rune_form = ""      # 형태 룬은 무기마다 다르다
+
+
+func set_grade(grade: String) -> void:
+	weapon_grade = grade
+	if GRADES.find(grade) < 2:
+		weapon_element = ""     # 원소는 희귀 이상 무기에만 붙는다
+
+
+func set_element(element: String) -> void:
+	weapon_element = element
+	if element != "" and GRADES.find(weapon_grade) < 2:
+		weapon_grade = "rare"
+
+
+func _find(list: Array, id: String) -> Dictionary:
+	for item in list:
+		if item["id"] == id:
+			return item
+	return {}
+
+
+func form_rune() -> Dictionary:
+	return _find(weapon()["form_runes"], rune_form)
+
+
+func modifier() -> Dictionary:
+	return _find(combat["skill_runes"]["modifier_pool"], rune_modifier)
+
+
+func catalyst() -> Dictionary:
+	return _find(combat["skill_runes"]["catalyst_pool"], rune_catalyst)
+
+
+## 촉매 룬의 수치 하나. 없으면 0
+func cat(key: String) -> float:
+	return float(catalyst().get("stat", {}).get(key, 0.0))
+
+
+## 형태 룬이 적용된 최종 우클릭 스킬: change의 값이 skill의 같은 키를 덮어쓴다
+func skill_def() -> Dictionary:
+	var s: Dictionary = weapon()["skill"].duplicate(true)
+	var form := form_rune()
+	if not form.is_empty():
+		s.merge(form["change"], true)
+		s["name"] = "%s (%s)" % [s["name"], form["name"]]
+	return s
+
+
+func skill_cooldown() -> float:
+	return float(skill_def().get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown"))
+
+
+func skill_max_charges() -> int:
+	return 1 + int(cat("skill_charges"))
+
+
+func crit_chance() -> float:
+	return float(combat["player_progression"]["crit"]["base_chance"])
+
+
+func crit_mult() -> float:
+	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult")
+
+
+func element_color(element: String) -> Color:
+	if combat["elements"].has(element):
+		return Color(combat["elements"][element]["color"])
+	return Color(0.75, 0.85, 1.0)
+
+
+func weapon_icon() -> Texture2D:
+	return load(weapon()["icons"][weapon_grade])
+
+
+# ---------------------------------------------------------------- 타격감
+func hitstop(seconds := 0.04) -> void:
+	if Engine.time_scale < 1.0:
+		return
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+
+func add_shake(amount: float) -> void:
+	shake = maxf(shake, amount)
+
+
 func looks() -> Array:
 	return combat["player_progression"]["armor"]["looks"]
 
@@ -156,6 +264,15 @@ func _read_dev_args() -> void:
 		gender = dev["gender"]
 	if dev.has("look"):
 		armor_look = dev["look"]
+	if dev.has("weapon"):
+		set_weapon(dev["weapon"])
+	if dev.has("grade"):
+		set_grade(dev["grade"])
+	if dev.has("element") and combat["elements"].has(dev["element"]):
+		set_element(dev["element"])
+	rune_form = dev.get("form", rune_form)
+	rune_modifier = dev.get("mod", rune_modifier)
+	rune_catalyst = dev.get("cat", rune_catalyst)
 	if dev.get("scene", "") == "town":
 		get_tree().change_scene_to_file.call_deferred(TOWN)
 	if dev.has("press"):
@@ -168,5 +285,13 @@ func _read_dev_args() -> void:
 func _dev_shot() -> void:
 	await get_tree().create_timer(float(dev.get("delay", "1.5"))).timeout
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(dev["shot"])
+	# burst=N 이면 4프레임 간격으로 N장을 연속 저장한다(_0, _1, ...) — 움직임 확인용
+	var n := int(dev.get("burst", "1"))
+	for i in n:
+		var path: String = dev["shot"] if n == 1 else dev["shot"].replace(".png", "_%d.png" % i)
+		get_viewport().get_texture().get_image().save_png(path)
+		for f in int(dev.get("gap", "4")):
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+	print("SFX ", Sfx.play_count)
 	get_tree().quit()
