@@ -22,6 +22,11 @@ func _physics_process(delta: float) -> void:
 	if _t > 6.0 or (bounds.size != Vector2.ZERO and not bounds.has_point(global_position)):
 		queue_free()
 		return
+	var dg := get_tree().get_first_node_in_group("dungeon")
+	if dg != null and dg.shot_blocked(global_position):      # 기둥 뒤에 숨으면 탄이 기둥에서 터진다
+		CombatFx.spawn(get_parent(), "burst", {"pos": global_position, "radius": 8.0, "count": 4, "color": color, "dur": 0.12})
+		queue_free()
+		return
 	if target != null and is_instance_valid(target) and target.center().distance_to(global_position) <= radius + 7.0:
 		if target.take_damage(damage, {"from": source if is_instance_valid(source) else null}):
 			CombatFx.spawn(get_parent(), "burst", {"pos": global_position, "radius": 10.0, "count": 5, "color": color, "dur": 0.15})

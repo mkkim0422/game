@@ -6,15 +6,17 @@ extends RefCounted
 ## 결과: {
 ##   "cells": {Vector2i: true}   바닥 칸
 ##   "rooms": [{"kind": start|combat|trap|boss|reward, "rect": Rect2i(칸), "doors": [Vector2i], "hazards": [...],
-##              "terrace": {"kind": dais|pit, "cells": Rect2i, "stairs": n}}]   ← 단차 방에만 있다
-## 단차 방: 방 가운데가 한 단 높은 제단(dais)이거나 한 단 낮은 투기장(pit)이고, 계단으로만 오르내린다.
+##              "geo": {...}}]   ← 입체 방에만 있다 (_geo 참고, 전부 픽셀 좌표)
+## 입체 방 4종: dais(계단 단상) · moat(해자와 다리) · gallery(외곽 회랑) · pillars(기둥 엄폐 투기장).
+## 한 판 안에서 4종을 섞은 주머니에서 차례로 꺼내 고르게 나오게 한다.
 ##   "act": 1~3
 ## }
 
 const CELL := 96
 const GAP := 2                # 방 사이 복도 길이(칸)
 const HAZARD_BY_ACT := {1: "poison", 2: "lava", 3: "void"}
-const TERRACE_CHANCE := 0.55  # 전투 방이 단차 방이 될 확률
+const TEMPLATES := ["dais", "moat", "gallery", "pillars"]
+const FLAT_CHANCE := 0.12     # 전투 방이 그냥 평지 방으로 남을 확률
 const STEP := 32              # 단차 절벽 면의 높이(px)
 
 
@@ -63,19 +65,31 @@ static func generate(st: Dictionary, seed_value: int) -> Dictionary:
 			for y in range(rect.position.y, rect.end.y):
 				cells[Vector2i(x, y)] = true
 		var room := {"kind": kind, "rect": rect, "doors": [], "hazards": []}
-		var forced: String = Game.dev.get("terrace", "")      # --terrace=dais|pit|none (테스트용)
-		if kind == "combat" and forced != "none" and (forced != "" or rng.randf() < TERRACE_CHANCE):
-			# 가장자리 한두 칸은 평지로 남겨 문과 계단 앞이 막히지 않게 한다
-			var mx := 1 if size.x <= 5 else 2
-			var inner := Rect2i(rect.position + Vector2i(mx, 1), size - Vector2i(mx * 2, 2))
-			room["terrace"] = {"kind": forced if forced != "" else ("dais" if rng.randf() < 0.5 else "pit"), "cells": inner,
-				"stairs": 1 if inner.size.x <= 3 else 2}
 		if not path.is_empty():
 			room["doors"].append(path[-1])
 			rooms[-1]["doors"].append(path[0])
 		rooms.append(room)
 
+	# 방 구조는 문 위치가 다 정해진 뒤에 고른다(해자가 문 앞을 가로막지 않게)
+	var forced: String = Game.dev.get("room", Game.dev.get("terrace", ""))      # --room=dais|moat|gallery|pillars|flat (테스트용)
+	forced = {"pit": "gallery", "none": "flat"}.get(forced, forced)
+	var bag: Array = []
 	for room in rooms:
+		if room["kind"] == "combat":
+			var pick := forced
+			if pick == "":
+				if bag.is_empty():
+					bag = TEMPLATES.duplicate()
+					for i in range(bag.size() - 1, 0, -1):
+						var j := rng.randi() % (i + 1)
+						var tmp = bag[i]
+						bag[i] = bag[j]
+						bag[j] = tmp
+				pick = bag.pop_back()
+				if rng.randf() < FLAT_CHANCE:
+					pick = "flat"
+			if pick != "flat":
+				room["geo"] = _geo(pick, room, act, rng)
 		if room["kind"] == "combat" or room["kind"] == "trap" or room["kind"] == "boss":
 			room["hazards"] = _hazards(room, act, treasure, rng)
 	return {"cells": cells, "rooms": rooms, "act": act}
@@ -161,13 +175,19 @@ static func _hazards(room: Dictionary, act: int, treasure: bool, rng: RandomNumb
 			h["pos"] = p
 			# 방 한가운데(석상·보스 자리)와 다른 함정, 문 앞은 피한다
 			var ok := p.distance_to(mid) > float(h["radius"]) + 60.0 or treasure
-			if room.has("terrace"):
-				# 단차 경계·계단 근처에는 함정을 두지 않는다
-				var t: Rect2i = room["terrace"]["cells"]
-				var plat := Rect2(Vector2(t.position) * CELL, Vector2(t.size) * CELL)
-				var pad := float(h["radius"]) + 34.0
-				var roomy := plat.size.x > pad * 2.0 and plat.size.y > pad * 2.0     # 구역이 좁으면 안쪽에도 두지 않는다
-				if plat.grow(pad + STEP).has_point(p) and not (roomy and plat.grow(-pad).has_point(p)):
+			if room.has("geo"):
+				# 절벽·구덩이·기둥 안이나 계단·다리 위, 석상 자리에는 함정을 두지 않는다
+				var g: Dictionary = room["geo"]
+				var pad := float(h["radius"]) + 22.0
+				var keep: Array = g["blocked"].duplicate()
+				for sdef in g["stairs"]:
+					keep.append(sdef["rect"])
+				for bdef in g["bridges"]:
+					keep.append(bdef["rect"])
+				for k in keep:
+					if k.grow(pad).has_point(p):
+						ok = false
+				if p.distance_to(g["spot"]) < float(h["radius"]) + 50.0:
 					ok = false
 			for other in out:
 				if p.distance_to(other["pos"]) < float(h["radius"]) + float(other["radius"]) + 24.0:
@@ -179,3 +199,193 @@ static func _hazards(room: Dictionary, act: int, treasure: bool, rng: RandomNumb
 				out.append(h)
 				break
 	return out
+
+
+# ---------------------------------------------------------------- 입체 방 구조
+## 한 줄(절벽 면·턱·구덩이)을 gaps([시작, 끝] 축 좌표) 자리만 비우고 막는다. 비운 자리는 gates에 적는다(계단·다리가 놓이는 통로).
+static func _split(g: Dictionary, line: Rect2, gaps: Array, vertical: bool, rim: bool) -> void:
+	var a := line.position.y if vertical else line.position.x
+	var end := line.end.y if vertical else line.end.x
+	gaps.sort_custom(func(m, n) -> bool: return m[0] < n[0])
+	var pieces: Array = []
+	for gap in gaps:
+		pieces.append([a, gap[0]])
+		g["gates"].append(Rect2(line.position.x, gap[0], line.size.x, gap[1] - gap[0]) if vertical else Rect2(gap[0], line.position.y, gap[1] - gap[0], line.size.y))
+		a = gap[1]
+	pieces.append([a, end])
+	for pc in pieces:
+		if pc[1] - pc[0] < 1.0:
+			continue
+		var r := Rect2(line.position.x, pc[0], line.size.x, pc[1] - pc[0]) if vertical else Rect2(pc[0], line.position.y, pc[1] - pc[0], line.size.y)
+		g["blocked"].append(r)
+		if rim:
+			g["rims"].append(r)
+
+
+## 방 하나의 입체 구조. 전부 픽셀 좌표.
+##   blocked: 걸어서 못 지나가는 곳(절벽 면·턱·구덩이·기둥)   cover: 그중 투사체도 막는 곳(기둥)
+##   high / low: 한 단 높은/낮은 바닥   faces: 남쪽으로 보이는 절벽 면   rims: 얇은 턱   rail: 턱 위에 난간을 그린다
+##   stairs: [{rect, dir: v|h}]   chasm: 구덩이   bridges: [{rect, dir: h|v}]   pillars: [{pos, type, rect}]
+##   gates: 계단·다리 통로(누수 검사용)   probes: 구역마다 대표 지점 하나   spot: 석상이 서는 자리
+static func _geo(kind: String, room: Dictionary, act: int, rng: RandomNumberGenerator) -> Dictionary:
+	var rect: Rect2i = room["rect"]
+	var R := Rect2(Vector2(rect.position) * CELL, Vector2(rect.size) * CELL)
+	var g := {"kind": kind, "blocked": [], "cover": [], "high": [], "low": [], "faces": [], "rims": [], "rail": false, "stairs": [],
+		"chasm": [], "bridges": [], "pillars": [], "gates": [], "probes": [], "spot": R.get_center()}
+	if kind == "moat" and not _moat(g, room, R, rng):
+		kind = "pillars"          # 문 때문에 해자를 팔 줄이 없으면 기둥 방으로
+		g["kind"] = kind
+	match kind:
+		"dais":
+			var mx := 1 if rect.size.x <= 5 else 2
+			var plat := Rect2(R.position + Vector2(mx * CELL, CELL), R.size - Vector2(mx * 2 * CELL, 2 * CELL))
+			var face := Rect2(plat.position.x, plat.end.y, plat.size.x, STEP)
+			var n := 1 if plat.size.x <= 288.0 else 2
+			var gaps: Array = []
+			for i in n:
+				var cx := plat.position.x + plat.size.x * (i + 1.0) / (n + 1.0)
+				gaps.append([cx - 24.0, cx + 24.0])
+				g["stairs"].append({"rect": Rect2(cx - 24.0, face.position.y, 48.0, STEP), "dir": "v"})
+			_split(g, face, gaps, false, false)
+			_split(g, Rect2(plat.position.x - 4, plat.position.y - 4, plat.size.x + 8, 8), [], false, true)
+			var cy := plat.get_center().y
+			_split(g, Rect2(plat.position.x - 4, plat.position.y, 8, plat.size.y + STEP), [[cy - 24.0, cy + 24.0]], true, true)
+			_split(g, Rect2(plat.end.x - 4, plat.position.y, 8, plat.size.y + STEP), [[cy - 24.0, cy + 24.0]], true, true)
+			g["stairs"].append({"rect": Rect2(plat.position.x - 34, cy - 24.0, 34, 48), "dir": "h"})
+			g["stairs"].append({"rect": Rect2(plat.end.x, cy - 24.0, 34, 48), "dir": "h"})
+			g["high"].append(plat)
+			g["faces"].append(face)
+			g["probes"] = [plat.get_center(), R.position + Vector2(40, 40)]
+			g["spot"] = plat.get_center()
+		"gallery":
+			var low := R.grow(-80.0)
+			var face2 := Rect2(low.position, Vector2(low.size.x, STEP))
+			var n2 := 1 if low.size.x <= 330.0 else 2
+			var gaps2: Array = []
+			for i in n2:
+				var cx2 := low.position.x + low.size.x * (i + 1.0) / (n2 + 1.0)
+				gaps2.append([cx2 - 24.0, cx2 + 24.0])
+				g["stairs"].append({"rect": Rect2(cx2 - 24.0, low.position.y, 48.0, STEP), "dir": "v"})
+			_split(g, face2, gaps2, false, false)
+			_split(g, Rect2(low.position.x - 4, low.end.y - 4, low.size.x + 8, 8), [], false, true)
+			var cy2 := low.position.y + STEP + (low.size.y - STEP) * 0.5
+			_split(g, Rect2(low.position.x - 4, low.position.y, 8, low.size.y), [[cy2 - 24.0, cy2 + 24.0]], true, true)
+			_split(g, Rect2(low.end.x - 4, low.position.y, 8, low.size.y), [[cy2 - 24.0, cy2 + 24.0]], true, true)
+			g["stairs"].append({"rect": Rect2(low.position.x, cy2 - 24.0, 34, 48), "dir": "h"})
+			g["stairs"].append({"rect": Rect2(low.end.x - 34, cy2 - 24.0, 34, 48), "dir": "h"})
+			g["low"].append(low)
+			g["faces"].append(face2)
+			g["rail"] = true
+			g["spot"] = Vector2(low.get_center().x, cy2)
+			g["probes"] = [g["spot"], R.position + Vector2(40, 40)]
+		"pillars":
+			_pillars(g, room, R, act, rng)
+	return g
+
+
+## 해자: 방을 끝에서 끝까지 가르는 폭 64px 구덩이와 그 위의 다리 2개. 문이 난 줄은 피한다. 팔 자리가 없으면 false
+static func _moat(g: Dictionary, room: Dictionary, R: Rect2, rng: RandomNumberGenerator) -> bool:
+	var rect: Rect2i = room["rect"]
+	var cols: Array = []
+	for x in range(rect.position.x + 2, rect.end.x - 2):
+		var ok := true
+		for d in room["doors"]:
+			if d.x == x and (d.y < rect.position.y or d.y >= rect.end.y):
+				ok = false
+		if ok:
+			cols.append(x)
+	var rows: Array = []
+	for y in range(rect.position.y + 1, rect.end.y - 1):
+		var ok2 := true
+		for d in room["doors"]:
+			if d.y == y and (d.x < rect.position.x or d.x >= rect.end.x):
+				ok2 = false
+		if ok2:
+			rows.append(y)
+	if cols.is_empty() and rows.is_empty():
+		return false
+	var mid := R.get_center()
+	if not cols.is_empty() and (rows.is_empty() or rng.randf() < 0.65):
+		# 세로 해자. 7칸 방은 가끔 양옆 두 줄로 파서 가운데를 섬으로 만든다
+		var picks: Array = [cols[cols.size() / 2]]
+		if rect.size.x >= 7 and cols.has(rect.position.x + 2) and cols.has(rect.end.x - 3) and rng.randf() < 0.45:
+			picks = [rect.position.x + 2, rect.end.x - 3]
+		var edges: Array = [R.position.x]
+		for i in picks.size():
+			var ch := Rect2(picks[i] * CELL + 16.0, R.position.y, 64.0, R.size.y)
+			var ys: Array = [R.position.y + R.size.y * 0.27, R.position.y + R.size.y * 0.73]
+			if picks.size() == 2 and i == 1:
+				ys = [mid.y]          # 두 번째 해자는 다리를 가운데 하나만: 지그재그로 건너게 된다
+			var gaps: Array = []
+			for by in ys:
+				gaps.append([by - 24.0, by + 24.0])
+				g["bridges"].append({"rect": Rect2(ch.position.x - 6, by - 24.0, ch.size.x + 12, 48), "dir": "h"})
+			_split(g, ch, gaps, true, false)
+			g["chasm"].append(ch)
+			edges.append(ch.position.x)
+			edges.append(ch.end.x)
+		edges.append(R.end.x)
+		var best := 0.0
+		for i in range(0, edges.size(), 2):
+			var w: float = edges[i + 1] - edges[i]
+			g["probes"].append(Vector2(edges[i] + w * 0.5, mid.y))
+			if w > best:
+				best = w
+				g["spot"] = Vector2(edges[i] + w * 0.5, mid.y)
+	else:
+		var row: int = rows[rng.randi() % rows.size()]
+		var ch2 := Rect2(R.position.x, row * CELL + 16.0, R.size.x, 64.0)
+		var gaps2: Array = []
+		for bx in [R.position.x + R.size.x * 0.25, R.position.x + R.size.x * 0.75]:
+			gaps2.append([bx - 24.0, bx + 24.0])
+			g["bridges"].append({"rect": Rect2(bx - 24.0, ch2.position.y - 6, 48, ch2.size.y + 12), "dir": "v"})
+		_split(g, ch2, gaps2, false, false)
+		g["chasm"].append(ch2)
+		var top := ch2.position.y - R.position.y
+		var bot := R.end.y - ch2.end.y
+		g["probes"] = [Vector2(mid.x, R.position.y + top * 0.5), Vector2(mid.x, ch2.end.y + bot * 0.5)]
+		g["spot"] = g["probes"][0] if top >= bot else g["probes"][1]
+	return true
+
+
+## 기둥 엄폐 투기장: 대칭 4개·6개 또는 비대칭 배치. 기둥은 이동과 투사체를 모두 막는다
+static func _pillars(g: Dictionary, room: Dictionary, R: Rect2, act: int, rng: RandomNumberGenerator) -> void:
+	var c := R.get_center()
+	var w := R.size.x
+	var h := R.size.y
+	var upright := "crystal" if act == 3 else "column"
+	var want: Array = []      # [위치, 종류]
+	match rng.randi() % 3:
+		0:
+			for sx in [-1.0, 1.0]:
+				for sy in [-1.0, 1.0]:
+					want.append([c + Vector2(sx * w * 0.24, sy * h * 0.2), upright])
+			want.append([c + Vector2(0, -h * 0.3), "chunk"])
+			want.append([c + Vector2(0, h * 0.3), "chunk"])
+		1:
+			for sx in [-1.0, 0.0, 1.0]:
+				for sy in [-1.0, 1.0]:
+					want.append([c + Vector2(sx * w * 0.3, sy * h * 0.21), "chunk" if sx == 0.0 else upright])
+		_:
+			for i in rng.randi_range(5, 7):
+				for attempt in 30:
+					var p := Vector2(rng.randf_range(R.position.x + 90, R.end.x - 90), rng.randf_range(R.position.y + 90, R.end.y - 90))
+					var ok := p.distance_to(c) > 70.0
+					for o in want:
+						if p.distance_to(o[0]) < 96.0:
+							ok = false
+					if ok:
+						want.append([p, "chunk" if rng.randf() < 0.35 else upright])
+						break
+	for it in want:
+		var p2: Vector2 = it[0].round()
+		var near_door := false
+		for d in room["doors"]:
+			if p2.distance_to((Vector2(d) + Vector2(0.5, 0.5)) * CELL) < 135.0:
+				near_door = true
+		if near_door:
+			continue
+		var base := Rect2(p2 - Vector2(30, 10), Vector2(60, 20)) if it[1] == "chunk" else Rect2(p2 - Vector2(13, 9), Vector2(26, 18))
+		g["pillars"].append({"pos": p2, "type": it[1], "rect": base})
+		g["blocked"].append(base)
+		g["cover"].append(base)

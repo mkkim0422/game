@@ -9,6 +9,12 @@ const STEP := DungeonGenerator.STEP
 const STAIRS := preload("res://assets/tiles/biome_prop_r0_c0.png")
 const CHEST := preload("res://assets/tiles/biome_prop_r1_c2.png")
 const STATUE := preload("res://assets/tiles/biome_prop_r1_c10.png")
+const BRIDGE := preload("res://assets/tiles/biome_prop_r0_c3.png")
+const LAVA := preload("res://assets/tiles/biome_prop_r0_c4.png")
+const NAV := 16               # 길찾기 격자 한 칸(px)
+# 벽가 장식 소품. 보상 상자(r1_c2)·축복 석상(r1_c10)·계단(r0_c0)과 같은 그림은 헷갈리지 않게 쓰지 않는다
+const PROPS_TALL := {1: ["r1_c1", "rubble", "rubble", "r1_c1", "rubble"], 2: ["r1_c6", "rubble", "r1_c1", "rubble", "r1_c6"], 3: ["r1_c7", "r1_c8", "r1_c9", "r1_c1", "r1_c8"]}
+const PROPS_FLAT := {1: ["r1_c1", "rubble"], 2: ["r1_c6", "rubble"], 3: ["r1_c7", "rubble"]}
 const RARITY_COLOR := {"common": Color(0.8, 0.82, 0.86), "rare": Color(0.4, 0.75, 1.0), "epic": Color(0.85, 0.5, 1.0)}
 const RARITY_NAME := {"common": "일반", "rare": "희귀", "epic": "영웅"}
 
@@ -28,6 +34,8 @@ var _cur := 0                 # 지금 있는 방
 var _fight: Dictionary = {}   # 전투 중인 방
 var _bosses: Array = []
 var _wall_cells: Dictionary = {}
+var _cover: Array = []        # 투사체를 막는 엄폐물(기둥) 사각형
+var _props: Dictionary = {}
 var _tex: Dictionary = {}
 var _used: Dictionary = {}
 var _chest: Sprite2D
@@ -74,14 +82,16 @@ func _ready() -> void:
 	# 발밑 기준 Y-정렬: 위쪽(뒤)에 선 것이 먼저 그려져 앞에 선 적·석상에 가려진다
 	y_sort_enabled = true
 	enemies.y_sort_enabled = true
+	add_to_group("dungeon")
 	_build_walls()
 	for i in layout["rooms"].size():
 		var r: Dictionary = layout["rooms"][i]
 		var room := {"index": i, "kind": r["kind"], "cells": r["rect"], "doors": r["doors"], "state": "idle", "door_nodes": [], "statue": null,
 			"rect": Rect2(Vector2(r["rect"].position) * CELL, Vector2(r["rect"].size) * CELL)}
+		room["spot"] = room["rect"].get_center()      # 석상이 서는 자리(입체 방은 구조에 맞게 옮긴다)
 		rooms.append(room)
-		if r.has("terrace"):
-			_build_terrace(room, r["terrace"])
+		if r.has("geo"):
+			_build_geo(room, r["geo"])
 		for h in r["hazards"]:
 			add_hazard(h, room["rect"])
 	rooms[0]["state"] = "cleared"
@@ -145,10 +155,11 @@ func _draw_tiles() -> void:
 		var p := Vector2(c) * CELL
 		tiles.draw_texture_rect_region(_tex["floor"], Rect2(p, Vector2(CELL, CELL)), _used["floor"])
 		if _wall_cells.has(c + Vector2i(0, -1)):     # 벽 바로 아래 바닥에는 그림자
-			for i in 4:
-				tiles.draw_rect(Rect2(p, Vector2(CELL, 22 - i * 5)), Color(0, 0, 0, 0.13))
+			for i in 6:
+				tiles.draw_rect(Rect2(p, Vector2(CELL, 34 - i * 5)), Color(0, 0, 0, 0.12))
 		if _wall_cells.has(c + Vector2i(-1, 0)):
-			tiles.draw_rect(Rect2(p, Vector2(8, CELL)), Color(0, 0, 0, 0.16))
+			for i in 3:
+				tiles.draw_rect(Rect2(p, Vector2(16 - i * 5, CELL)), Color(0, 0, 0, 0.1))
 	for c in _wall_cells:
 		var key := "wall"
 		if _tex.has("broken") and absi(c.x * 7 + c.y * 13) % 6 == 0:
@@ -157,47 +168,46 @@ func _draw_tiles() -> void:
 		tiles.draw_texture_rect_region(_tex[key], Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), _used[key])
 		if layout["cells"].has(c + Vector2i(0, 1)):      # 바닥과 맞닿은 벽 아랫변은 어둡게 눌러 높이감을 준다
 			tiles.draw_rect(Rect2(Vector2(c) * CELL + Vector2(0, CELL - 6), Vector2(CELL, 6)), Color(0, 0, 0, 0.45))
-	_draw_terraces()
+	_draw_geo()
+	_draw_props()
 
 
-## 단차 방 한 칸 올리기/내리기. plat은 높은(또는 낮은) 구역, face는 절벽 면이 보이는 띠, stairs는 그 면에 뚫린 계단.
-##   dais(제단): 구역이 높다. 남쪽 변 바로 아래에 절벽 면이 보이고 계단이 그 면을 가로지른다.
-##   pit(투기장): 구역이 낮다. 북쪽 변 안쪽에 위쪽 땅의 절벽 면이 보이고 계단이 내려온다.
-## 계단이 아닌 경계는 전부 blocked(절벽 콜라이더)로 막는다.
-func _build_terrace(room: Dictionary, t: Dictionary) -> void:
-	var plat := Rect2(Vector2(t["cells"].position) * CELL, Vector2(t["cells"].size) * CELL)
-	var dais: bool = t["kind"] == "dais"
-	var face := Rect2(plat.position.x, plat.end.y, plat.size.x, STEP) if dais else Rect2(plat.position.x, plat.position.y, plat.size.x, STEP)
-	var inside := plat if dais else Rect2(plat.position + Vector2(0, STEP), plat.size - Vector2(0, STEP))
-	var stairs: Array = []
-	var n := int(t["stairs"])
-	for i in n:
-		var cx := plat.position.x + plat.size.x * (i + 1.0) / (n + 1.0)
-		stairs.append(Rect2(cx - 24.0, face.position.y, 48.0, STEP))
-	var blocked: Array = []
-	# 절벽 면: 계단 사이사이를 막는다
-	var x := face.position.x
-	for s in stairs:
-		blocked.append(Rect2(x, face.position.y, s.position.x - x, STEP))
-		x = s.end.x
-	blocked.append(Rect2(x, face.position.y, face.end.x - x, STEP))
-	# 나머지 세 변: 얇은 턱
-	var top := minf(plat.position.y, face.position.y)
-	var bottom := maxf(plat.end.y, face.end.y)
-	blocked.append(Rect2(plat.position.x - 4, top, 8, bottom - top))
-	blocked.append(Rect2(plat.end.x - 4, top, 8, bottom - top))
-	if dais:
-		blocked.append(Rect2(plat.position.x - 4, plat.position.y - 4, plat.size.x + 8, 8))
-	else:
-		blocked.append(Rect2(plat.position.x - 4, plat.end.y - 4, plat.size.x + 8, 8))
-	room["terrace"] = {"kind": t["kind"], "plat": plat, "face": face, "inside": inside, "stairs": stairs, "blocked": blocked}
-	for b in blocked:
+## 입체 방(DungeonGenerator._geo)을 실제로 세운다: 막힌 곳마다 콜라이더, 기둥 그림, 몬스터·자동 주행용 길찾기 격자.
+func _build_geo(room: Dictionary, g: Dictionary) -> void:
+	room["geo"] = g
+	room["spot"] = g["spot"]
+	for b in g["blocked"]:
 		var col := CollisionShape2D.new()
 		var shape := RectangleShape2D.new()
 		shape.size = b.size
 		col.shape = shape
 		col.position = b.get_center()
 		$Walls.add_child(col)
+	_cover.append_array(g["cover"])
+	for i in g["pillars"].size():
+		var pd: Dictionary = g["pillars"][i]
+		var pl := Pillar.new()
+		pl.type = pd["type"]
+		pl.act = int(st["act"])
+		pl.tex = _tex["wall"]
+		pl.region = _used["wall"]
+		pl.variant = i + room["index"]
+		pl.position = pd["pos"]
+		add_child(pl)
+	# 길찾기 격자: 막힌 곳에서 14px 안쪽 칸은 못 가는 칸. 계단·다리(폭 48px)는 가운데 한 줄 이상이 남는다
+	var rect: Rect2 = room["rect"]
+	var nav := AStarGrid2D.new()
+	nav.region = Rect2i(Vector2i.ZERO, Vector2i(rect.size / NAV))
+	nav.cell_size = Vector2(NAV, NAV)
+	nav.offset = rect.position + Vector2(NAV, NAV) * 0.5
+	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	nav.update()
+	for b in g["blocked"]:
+		var gb: Rect2 = b.grow(14.0)
+		for x in range(maxi(0, ceili((gb.position.x - nav.offset.x) / NAV)), mini(nav.region.size.x - 1, floori((gb.end.x - nav.offset.x) / NAV)) + 1):
+			for y in range(maxi(0, ceili((gb.position.y - nav.offset.y) / NAV)), mini(nav.region.size.y - 1, floori((gb.end.y - nav.offset.y) / NAV)) + 1):
+				nav.set_point_solid(Vector2i(x, y), true)
+	room["nav"] = nav
 
 
 ## 소품(석상·상자)을 통과하지 못하게 발밑에 둥근 콜라이더를 단다. 소품이 사라지면 같이 없어진다
@@ -211,184 +221,406 @@ func _solid(node: Node2D, radius: float) -> void:
 	node.add_child(body)
 
 
-## --leaktest : 단차 방마다 절벽 둘레를 4px 간격으로 밀어 보며 계단 말고 통과되는 곳이 있는지 센다
+## --leaktest : 입체 방마다 플레이어 몸으로 6px 격자를 밀어 보며 이어진 구역을 센다.
+##   열림: 구역 대표 지점이 전부 서로 이어져야 하고, 닿지 못하는 외딴 땅이 없어야 한다.
+##   막음: 계단·다리 통로를 임시로 막으면 대표 지점이 전부 끊겨야 한다(= 계단·다리 말고는 새는 곳이 없다).
 func _leak_test() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	var checked := 0
-	var leaks := 0
-	var stairs_ok := 0
-	var stairs_n := 0
-	var n_rooms := 0
+	var total := 0
+	var bad := 0
 	for room in rooms:
-		if not room.has("terrace"):
+		if not room.has("geo"):
 			continue
-		n_rooms += 1
-		var t: Dictionary = room["terrace"]
-		var r: Rect2 = t["plat"].merge(t["face"])
-		var dais: bool = t["kind"] == "dais"
-		var probes: Array = []       # [바깥 점, 안쪽으로 미는 벡터, 계단이 있는 변인가]
-		var x := r.position.x + 2.0
-		while x < r.end.x:
-			probes.append([Vector2(x, r.position.y - 14.0), Vector2(0, 30), not dais])
-			probes.append([Vector2(x, r.end.y + 14.0), Vector2(0, -30), dais])
-			x += 4.0
-		var y := r.position.y + 2.0
-		while y < r.end.y:
-			probes.append([Vector2(r.position.x - 14.0, y), Vector2(30, 0), false])
-			probes.append([Vector2(r.end.x + 14.0, y), Vector2(-30, 0), false])
-			y += 4.0
-		for pr in probes:
-			var on_stair := false
-			var near_stair := false
-			if pr[2]:
-				for s in t["stairs"]:
-					if pr[0].x > s.position.x + 7.0 and pr[0].x < s.end.x - 7.0:
-						on_stair = true
-					elif pr[0].x > s.position.x - 7.0 and pr[0].x < s.end.x + 7.0:
-						near_stair = true
-			if near_stair:
-				continue
-			var hit := player.test_move(Transform2D(0.0, pr[0]), pr[1])
-			if on_stair:
-				stairs_n += 1
-				stairs_ok += 0 if hit else 1
-			else:
-				checked += 1
-				if not hit:
-					leaks += 1
-					print("TEST leak_at ", pr[0], " ", t["kind"])
-	print("TEST leak 단차 방 %d개 · 절벽 둘레 %d곳 검사 · 통과되는 곳 %d · 계단 통과 %d/%d" % [n_rooms, checked, leaks, stairs_ok, stairs_n])
+		var g: Dictionary = room["geo"]
+		total += 1
+		var open := _regions(room)
+		var plugs: Array = []
+		for gate in g["gates"]:
+			var col := CollisionShape2D.new()
+			var shape := RectangleShape2D.new()
+			shape.size = gate.size
+			col.shape = shape
+			col.position = gate.get_center()
+			$Walls.add_child(col)
+			plugs.append(col)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var shut := _regions(room)
+		for col in plugs:
+			col.queue_free()
+		await get_tree().physics_frame
+		var joined := true
+		var sealed := true
+		for i in g["probes"].size():
+			if open["of"][i] != open["of"][0] or open["of"][i] < 0:
+				joined = false
+			for j in i:
+				if shut["of"][i] == shut["of"][j]:
+					sealed = false
+		var ok: bool = joined and sealed and open["islands"] == 0
+		bad += 0 if ok else 1
+		print("TEST leak 방 %d %s: 통로 %d곳 · 열림 %s · 막으면 %s · 외딴 땅 %d · 격자 %d칸 → %s" % [room["index"], g["kind"], g["gates"].size(),
+			"이어짐" if joined else "끊김!", "전부 끊김" if sealed else "샘!", open["islands"], open["nodes"], "정상" if ok else "문제"])
+	print("TEST leak 입체 방 %d개 검사 · 문제 %d" % [total, bad])
 
 
-## 그 지점이 절벽 턱·면에 걸리는가 (몬스터 이동용. 플레이어는 콜라이더로 막힌다)
+## 방 안을 6px 격자로 나눠 걸어서 이어진 덩어리마다 번호를 매긴다. of: 대표 지점별 덩어리 번호, islands: 가장 큰 덩어리 말고 40칸 넘는 덩어리 수
+func _regions(room: Dictionary) -> Dictionary:
+	var r: Rect2 = room["rect"].grow(-9.0)
+	var step := 6.0
+	var nx := int(r.size.x / step) + 1
+	var ny := int(r.size.y / step) + 1
+	var label := PackedInt32Array()
+	label.resize(nx * ny)
+	label.fill(-2)       # -2 아직 안 봄, -1 서 있을 수 없음
+	var sizes: Array = []
+	for start in nx * ny:
+		if label[start] != -2:
+			continue
+		var sp := r.position + Vector2(start % nx, start / nx) * step
+		if player.test_move(Transform2D(0.0, sp), Vector2.ZERO):
+			label[start] = -1
+			continue
+		var id := sizes.size()
+		var count := 0
+		var queue: Array = [start]
+		label[start] = id
+		while not queue.is_empty():
+			var cur: int = queue.pop_back()
+			count += 1
+			var cp := r.position + Vector2(cur % nx, cur / nx) * step
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var x: int = cur % nx + d.x
+				var y: int = cur / nx + d.y
+				if x < 0 or y < 0 or x >= nx or y >= ny or label[y * nx + x] != -2:
+					continue
+				if not player.test_move(Transform2D(0.0, cp), Vector2(d) * step):
+					label[y * nx + x] = id
+					queue.append(y * nx + x)
+		sizes.append(count)
+	var biggest := 0
+	for c in sizes:
+		biggest = maxi(biggest, c)
+	var islands := 0
+	var seen_big := false
+	for c in sizes:
+		if c == biggest and not seen_big:
+			seen_big = true
+		elif c > 40:
+			islands += 1
+	var of: Array = []
+	for pr in room["geo"]["probes"]:
+		var q: Vector2 = ((pr - r.position) / step).round()
+		of.append(label[clampi(int(q.y), 0, ny - 1) * nx + clampi(int(q.x), 0, nx - 1)])
+	return {"of": of, "islands": islands, "nodes": nx * ny}
+
+
+## 그 지점이 절벽·구덩이·기둥에 걸리는가 (몬스터 이동용. 플레이어는 콜라이더로 막힌다)
 func is_blocked(room_rect: Rect2, p: Vector2, pad := 6.0) -> bool:
 	for room in rooms:
-		if room.has("terrace") and room["rect"] == room_rect:
-			for b in room["terrace"]["blocked"]:
+		if room.has("geo") and room["rect"] == room_rect:
+			for b in room["geo"]["blocked"]:
 				if b.grow(pad).has_point(p):
 					return true
 	return false
 
 
-func _crosses(rect: Rect2, a: Vector2, b: Vector2) -> bool:
-	var steps := int(a.distance_to(b) / 8.0) + 1
-	for i in steps + 1:
-		if rect.has_point(a.lerp(b, float(i) / steps)):
+## 그 지점이 엄폐물(기둥)에 가려지는가 — 플레이어·적 투사체가 여기서 터진다. 기둥은 위로 솟아 있어 윗쪽으로 조금 넓게 본다
+func shot_blocked(p: Vector2) -> bool:
+	for c in _cover:
+		if c.grow_individual(2, 14, 2, 2).has_point(p):
 			return true
 	return false
 
 
-## from에서 to로 가려면 지금 어디를 향해 걸어야 하는가. 높이가 다르면 계단 끝점을, 절벽이 가로막으면 모서리를 돌려준다
+func _nav_cell(room: Dictionary, p: Vector2) -> Vector2i:
+	var nav: AStarGrid2D = room["nav"]
+	var c := Vector2i(((p - room["rect"].position) / NAV).floor())
+	return c.clamp(Vector2i.ZERO, nav.region.size - Vector2i.ONE)
+
+
+## 못 가는 칸이면 가장 가까운 갈 수 있는 칸
+func _nav_open(nav: AStarGrid2D, c: Vector2i) -> Vector2i:
+	if not nav.is_point_solid(c):
+		return c
+	for r in range(1, 7):
+		var best := c
+		var best_d := INF
+		for x in range(c.x - r, c.x + r + 1):
+			for y in range(c.y - r, c.y + r + 1):
+				var q := Vector2i(x, y)
+				if (absi(x - c.x) == r or absi(y - c.y) == r) and nav.is_in_boundsv(q) and not nav.is_point_solid(q):
+					var d := Vector2(q - c).length()
+					if d < best_d:
+						best_d = d
+						best = q
+		if best_d < INF:
+			return best
+	return c
+
+
+## a에서 b까지 곧장 걸어갈 수 있는가 (8px마다 격자 칸을 본다. 방 밖은 열린 것으로 친다)
+func _nav_clear(room: Dictionary, a: Vector2, b: Vector2) -> bool:
+	var nav: AStarGrid2D = room["nav"]
+	var rect: Rect2 = room["rect"]
+	var steps := int(a.distance_to(b) / 8.0) + 1
+	for i in steps + 1:
+		var p := a.lerp(b, float(i) / steps)
+		if rect.has_point(p) and nav.is_point_solid(Vector2i(((p - rect.position) / NAV).floor())):
+			return false
+	return true
+
+
+## from에서 to로 가려면 지금 어디를 향해 걸어야 하는가. 곧장 갈 수 있으면 to 그대로,
+## 절벽·해자·기둥이 가로막으면 계단·다리·모서리를 도는 길의 다음 지점을 돌려준다.
 func route(from: Vector2, to: Vector2) -> Vector2:
-	var t: Dictionary = {}
 	for room in rooms:
-		if room.has("terrace") and room["rect"].grow(8.0).has_point(from):
-			t = room["terrace"]
-	if t.is_empty():
-		return to
-	var inside: Rect2 = t["inside"]
-	var a_in := inside.has_point(from)
-	var b_in := inside.has_point(to)
-	var dais: bool = t["kind"] == "dais"
-	# 계단 발판 위에 서 있으면(구역 안도 밖도 아닌 절벽 면 구간) 목적지 쪽 끝까지 곧장 걷는다
-	for s in t["stairs"]:
-		if s.grow_individual(2, 6, 2, 6).has_point(from) and not (a_in and b_in):
-			var cx0: float = s.get_center().x
-			var up := Vector2(cx0, s.position.y - 14.0)
-			var down := Vector2(cx0, s.end.y + 14.0)
-			var in_end := up if dais else down
-			var out_end := down if dais else up
-			if not a_in or not b_in:
-				var end := in_end if b_in else out_end
-				if from.distance_to(end) > 6.0 and (a_in != b_in or not a_in):
-					return end
-	var goal := to
-	var on_stairs := false      # 계단을 타는 중이면 절벽 우회 검사를 하지 않는다
-	if a_in != b_in:
-		# 가장 가까운 계단을 지난다. in_pt는 구역 안쪽 끝, out_pt는 바깥쪽 끝
-		var best := INF
-		for s in t["stairs"]:
-			var cx: float = s.get_center().x
-			var in_pt := Vector2(cx, s.position.y - 12.0) if dais else Vector2(cx, s.end.y + 12.0)
-			var out_pt := Vector2(cx, s.end.y + 12.0) if dais else Vector2(cx, s.position.y - 12.0)
-			var near := in_pt if a_in else out_pt
-			var far := out_pt if a_in else in_pt
-			var cost := from.distance_to(near) + far.distance_to(to)
-			if cost < best:
-				best = cost
-				# 계단 위에 있거나 입구에 닿았으면 반대쪽 끝으로, 아니면 입구로
-				on_stairs = s.grow(13.0).has_point(from) or from.distance_to(near) < 10.0
-				goal = far if on_stairs else near
-		if a_in or on_stairs:
-			return goal
-	elif a_in:
-		return to
-	# 바깥에서 바깥으로: 구역(절벽)이 길을 막으면 모서리를 돌아간다
-	var wall: Rect2 = t["plat"].merge(t["face"]).grow(7.0)
-	if not _crosses(wall, from, goal):
-		return goal
-	var ring := wall.grow(14.0)
-	var best_c := goal
-	var best_d := INF
-	for c in [ring.position, Vector2(ring.end.x, ring.position.y), ring.end, Vector2(ring.position.x, ring.end.y)]:
-		if _crosses(wall, from, c):
-			continue
-		var dd: float = from.distance_to(c) + c.distance_to(goal) + (200.0 if _crosses(wall, c, goal) else 0.0)
-		if dd < best_d and from.distance_to(c) > 6.0:
-			best_d = dd
-			best_c = c
-	return best_c
+		if room.has("nav") and room["rect"].grow(8.0).has_point(from):
+			if _nav_clear(room, from, to):
+				return to
+			var nav: AStarGrid2D = room["nav"]
+			var a := _nav_open(nav, _nav_cell(room, from))
+			var b := _nav_open(nav, _nav_cell(room, to))
+			var path := nav.get_point_path(a, b, true)
+			if path.size() <= 1:
+				return to
+			# 곧장 보이는 가장 먼 지점까지 질러간다
+			for i in range(mini(path.size(), 16) - 1, 0, -1):
+				if _nav_clear(room, from, path[i]):
+					return path[i]
+			return path[0] if from.distance_to(path[0]) > 5.0 else path[1]
+	return to
 
 
-func _draw_terraces() -> void:
-	var floor_tex: Texture2D = _tex["floor"]
+# ---------------------------------------------------------------- 입체 방 그리기
+## r의 아랫변 아래로 떨어지는 그림자
+func _shade_down(r: Rect2, depth: float, strength := 0.13) -> void:
+	for i in 6:
+		tiles.draw_rect(Rect2(r.position.x, r.end.y, r.size.x, depth * (1.0 - i / 6.0)), Color(0, 0, 0, strength))
+
+
+## r의 오른쪽 옆으로 떨어지는 그림자 (빛은 왼쪽 위에서 온다)
+func _shade_right(r: Rect2, depth: float, strength := 0.1) -> void:
+	for i in 4:
+		tiles.draw_rect(Rect2(r.end.x, r.position.y, depth * (1.0 - i / 4.0), r.size.y), Color(0, 0, 0, strength))
+
+
+## 바닥 타일을 area 모양대로 잘라 tone 색으로 다시 깐다(칸 경계와 어긋난 구역도 타일 무늬가 이어진다)
+func _floor_patch(area: Rect2, tone: Color) -> void:
+	var u: Rect2 = _used["floor"]
+	var k := u.size / float(CELL)
+	var c0 := Vector2i((area.position / CELL).floor())
+	var c1 := Vector2i(((area.end - Vector2(0.01, 0.01)) / CELL).floor())
+	for cx in range(c0.x, c1.x + 1):
+		for cy in range(c0.y, c1.y + 1):
+			var cr := Rect2(Vector2(cx, cy) * CELL, Vector2(CELL, CELL))
+			var d := cr.intersection(area)
+			tiles.draw_texture_rect_region(_tex["floor"], d, Rect2(u.position + (d.position - cr.position) * k, d.size * k), tone)
+
+
+## 가로로 그려진 그림을 90도 돌려 rect에 맞춰 그린다(세로 다리·옆 계단)
+func _draw_turned(tex: Texture2D, rect: Rect2, region: Rect2, tone := Color.WHITE) -> void:
+	tiles.draw_set_transform(rect.get_center(), PI * 0.5, Vector2.ONE)
+	tiles.draw_texture_rect_region(tex, Rect2(-rect.size.y * 0.5, -rect.size.x * 0.5, rect.size.y, rect.size.x), region, tone)
+	tiles.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_geo() -> void:
+	var a := int(st["act"])
 	var wall_tex: Texture2D = _tex["wall"]
 	var used: Rect2 = _used["wall"]
+	var rim := Color(0.85, 0.88, 0.95, 0.8)
+	var dark := Color(0, 0, 0, 0.6)
 	for room in rooms:
-		if not room.has("terrace"):
+		if not room.has("geo"):
 			continue
-		var t: Dictionary = room["terrace"]
-		var plat: Rect2 = t["plat"]
-		var face: Rect2 = t["face"]
-		var dais: bool = t["kind"] == "dais"
-		# 구역 바닥: 높은 곳은 밝게, 낮은 곳은 어둡게
-		var tone := Color(1.25, 1.25, 1.3) if dais else Color(0.62, 0.62, 0.68)
-		var x := plat.position.x
-		while x < plat.end.x:
-			var y := plat.position.y
-			while y < plat.end.y:
-				tiles.draw_texture_rect_region(floor_tex, Rect2(x, y, CELL, CELL), _used["floor"], tone)
-				y += CELL
-			x += CELL
-		# 절벽 면: 벽 타일의 윗부분을 잘라 세운다
-		x = face.position.x
-		while x < face.end.x:
-			tiles.draw_texture_rect_region(wall_tex, Rect2(x, face.position.y, CELL, STEP), Rect2(used.position, Vector2(used.size.x, used.size.y * 0.4)), Color(0.7, 0.7, 0.76))
-			x += CELL
-		tiles.draw_rect(Rect2(face.position, Vector2(face.size.x, 3)), Color(1, 1, 1, 0.28))               # 윗단 모서리 빛
-		for i in 4:
-			tiles.draw_rect(Rect2(face.position.x, face.end.y, face.size.x, 16 - i * 4), Color(0, 0, 0, 0.14))  # 면 아래 그림자
-		# 나머지 세 변의 턱
-		var top := minf(plat.position.y, face.position.y)
-		var h := maxf(plat.end.y, face.end.y) - top
-		var rim := Color(0.85, 0.88, 0.95, 0.75)
-		var dark := Color(0, 0, 0, 0.55)
-		for ex in [plat.position.x, plat.end.x]:
-			tiles.draw_rect(Rect2(ex - 3, top, 6, h), dark)
-			tiles.draw_rect(Rect2(ex - 1, top, 2, h), rim)
-		var ey := plat.position.y if dais else plat.end.y
-		tiles.draw_rect(Rect2(plat.position.x - 3, ey - 3, plat.size.x + 6, 6), dark)
-		tiles.draw_rect(Rect2(plat.position.x - 3, ey - 1, plat.size.x + 6, 2), rim)
-		if not dais:      # 낮은 구역 안쪽 가장자리에 그늘
+		var g: Dictionary = room["geo"]
+		# 높은 바닥은 밝게, 낮은 바닥은 어둡게
+		for plat in g["high"]:
+			_floor_patch(plat, Color(1.38, 1.38, 1.46))
+			_shade_right(Rect2(plat.position + Vector2(0, 12), plat.size + Vector2(0, STEP)), 26.0, 0.14)
+		for low in g["low"]:
+			_floor_patch(low, Color(0.66, 0.66, 0.73))
+			for i in 5:      # 서쪽 난간이 드리우는 그늘
+				tiles.draw_rect(Rect2(low.position.x + 4, low.position.y + STEP, 24.0 * (1.0 - i / 5.0), low.size.y - STEP), Color(0, 0, 0, 0.09))
+		# 구덩이: 1지역 심연 틈 · 2지역 용암 강 · 3지역 공허 균열
+		for ch in g["chasm"]:
+			if a == 2:
+				tiles.draw_rect(ch.grow(9.0), Color(1.0, 0.4, 0.1, 0.09))
+			tiles.draw_rect(ch.grow(3.0), Color(0.02, 0.02, 0.03, 0.95))
+			tiles.draw_rect(ch, [Color(0.015, 0.025, 0.05), Color(0.78, 0.25, 0.04), Color(0.05, 0.01, 0.1)][a - 1])
+			if a == 2:
+				var lr := Rect2(LAVA.get_image().get_used_rect())
+				var x: float = ch.position.x + 6.0
+				while x < ch.end.x - 6.0:
+					var y: float = ch.position.y + 14.0
+					while y < ch.end.y - 4.0:
+						var d := Rect2(x, y, minf(32.0, ch.end.x - 6.0 - x), minf(26.0, ch.end.y - 4.0 - y))
+						tiles.draw_texture_rect_region(LAVA, d, lr)
+						y += 26.0
+					x += 32.0
+			else:
+				for i in 3:
+					tiles.draw_rect(ch.grow(-8.0 - i * 8.0), Color(0.2, 0.35, 0.55, 0.05) if a == 1 else Color(0.45, 0.15, 0.8, 0.07))
+				if a == 3:
+					for i in int(ch.get_area() / 600.0):
+						var hsh := absi(int(ch.position.x) * 31 + int(ch.position.y) * 17 + i * 7919)
+						tiles.draw_rect(Rect2(ch.position + Vector2(6 + hsh % int(ch.size.x - 12), 16 + (hsh / 97) % int(ch.size.y - 22)), Vector2(1 + i % 2, 1 + i % 2)), Color(0.85, 0.7, 1.0, 0.75))
+			for i in 4:      # 건너편 벽이 아래로 꺼지는 면
+				tiles.draw_rect(Rect2(ch.position.x, ch.position.y, ch.size.x, 18.0 - i * 4.0), Color(0, 0, 0, 0.3))
 			for i in 3:
-				tiles.draw_rect(Rect2(plat.position.x + 3, face.end.y, 10 - i * 3, plat.end.y - face.end.y), Color(0, 0, 0, 0.12))
-				tiles.draw_rect(Rect2(plat.end.x - 13 + i * 3, face.end.y, 10 - i * 3, plat.end.y - face.end.y), Color(0, 0, 0, 0.12))
-		for s in t["stairs"]:
-			tiles.draw_rect(s.grow_individual(2, 0, 2, 0), Color(0.05, 0.04, 0.04, 0.9))
-			tiles.draw_texture_rect_region(STAIRS, s, Rect2(STAIRS.get_image().get_used_rect()))
-			for i in 4:       # 디딤판 모서리 선
-				tiles.draw_rect(Rect2(s.position.x, s.position.y + i * STEP / 4.0, s.size.x, 1), Color(1, 1, 1, 0.22))
+				tiles.draw_rect(Rect2(ch.position.x, ch.position.y, 9.0 - i * 3.0, ch.size.y), Color(0, 0, 0, 0.25))
+			tiles.draw_rect(Rect2(ch.position.x - 3, ch.position.y - 3, ch.size.x + 6, 2), Color(1, 1, 1, 0.2))
+			tiles.draw_rect(Rect2(ch.position.x - 3, ch.position.y - 3, 2, ch.size.y + 6), Color(1, 1, 1, 0.14))
+		# 절벽 면: 벽 타일 윗부분을 잘라 세우고, 그 아래로 짙은 그림자
+		for face in g["faces"]:
+			var x2: float = face.position.x
+			while x2 < face.end.x:
+				var w := minf(CELL, face.end.x - x2)
+				tiles.draw_texture_rect_region(wall_tex, Rect2(x2, face.position.y, w, STEP), Rect2(used.position, Vector2(used.size.x * w / CELL, used.size.y * 0.4)), Color(0.72, 0.72, 0.78))
+				x2 += CELL
+			tiles.draw_rect(Rect2(face.position, Vector2(face.size.x, 3)), Color(1, 1, 1, 0.3))
+			tiles.draw_rect(Rect2(face.position.x, face.end.y - 5, face.size.x, 5), Color(0, 0, 0, 0.4))
+			_shade_down(face, 42.0, 0.16)
+		# 얇은 턱
+		for r in g["rims"]:
+			if r.size.x >= r.size.y:
+				tiles.draw_rect(r.grow_individual(0, -1, 0, -1), dark)
+				tiles.draw_rect(Rect2(r.position.x, r.get_center().y - 1, r.size.x, 2), rim)
+			else:
+				tiles.draw_rect(r.grow_individual(-1, 0, -1, 0), dark)
+				tiles.draw_rect(Rect2(r.get_center().x - 1, r.position.y, 2, r.size.y), rim)
+		# 계단
+		var sr := Rect2(STAIRS.get_image().get_used_rect())
+		for sd in g["stairs"]:
+			var s: Rect2 = sd["rect"]
+			if sd["dir"] == "v":
+				tiles.draw_rect(s.grow_individual(2, 0, 2, 0), Color(0.05, 0.04, 0.04, 0.9))
+				tiles.draw_texture_rect_region(STAIRS, s, sr)
+				for i in 4:
+					tiles.draw_rect(Rect2(s.position.x, s.position.y + i * s.size.y / 4.0, s.size.x, 1), Color(1, 1, 1, 0.22))
+			else:
+				tiles.draw_rect(s.grow_individual(0, 2, 0, 2), Color(0.05, 0.04, 0.04, 0.9))
+				_draw_turned(STAIRS, s, sr)
+				for i in 4:
+					tiles.draw_rect(Rect2(s.position.x + i * s.size.x / 4.0, s.position.y, 1, s.size.y), Color(1, 1, 1, 0.22))
+				_shade_down(Rect2(s.position.x, s.end.y + 2, s.size.x, 0), 8.0, 0.08)
+		# 회랑 난간: 턱과 절벽 면 위에 기둥과 가로대
+		if g["rail"]:
+			var post := Color(0.78, 0.8, 0.86)
+			var lines: Array = g["rims"].duplicate()
+			for b in g["blocked"]:
+				if not g["rims"].has(b) and not g["cover"].has(b):
+					lines.append(Rect2(b.position.x, b.position.y - 4, b.size.x, 8))
+			for r in lines:
+				if r.size.x >= r.size.y:
+					var y0: float = r.get_center().y
+					tiles.draw_rect(Rect2(r.position.x, y0 - 10, r.size.x, 2), post)
+					tiles.draw_rect(Rect2(r.position.x, y0 - 8, r.size.x, 1), Color(0, 0, 0, 0.5))
+					var px: float = r.position.x + 2
+					while px < r.end.x - 2:
+						tiles.draw_rect(Rect2(px, y0 - 10, 3, 9), post)
+						tiles.draw_rect(Rect2(px + 3, y0 - 8, 1, 7), Color(0, 0, 0, 0.45))
+						px += 16.0
+				else:
+					var x0: float = r.get_center().x
+					var py: float = r.position.y + 4
+					while py < r.end.y - 2:
+						tiles.draw_rect(Rect2(x0 - 3, py - 8, 6, 9), Color(0.05, 0.05, 0.07, 0.8))
+						tiles.draw_rect(Rect2(x0 - 2, py - 8, 4, 7), post)
+						py += 16.0
+		# 다리: 아래로 그림자를 먼저 깔고 널판을 얹는다
+		var br := Rect2(BRIDGE.get_image().get_used_rect())
+		var tint: Color = [Color.WHITE, Color(0.72, 0.68, 0.7), Color(0.72, 0.68, 0.98)][a - 1]
+		for bd in g["bridges"]:
+			var b2: Rect2 = bd["rect"]
+			tiles.draw_rect(Rect2(b2.position + Vector2(3, 6), b2.size), Color(0, 0, 0, 0.5))
+			if bd["dir"] == "h":
+				tiles.draw_texture_rect_region(BRIDGE, b2, br, tint)
+			else:
+				_draw_turned(BRIDGE, b2, br, tint)
+
+
+# ---------------------------------------------------------------- 벽가 소품(장식만, 충돌 없음)
+func _prop_ok(room: Dictionary, p: Vector2) -> bool:
+	if p.distance_to(room["spot"]) < 30.0:
+		return false
+	if room.has("geo"):
+		var g: Dictionary = room["geo"]
+		for b in g["blocked"]:
+			if b.grow(18.0).has_point(p):
+				return false
+		for sd in g["stairs"]:
+			if sd["rect"].grow(18.0).has_point(p):
+				return false
+		for bd in g["bridges"]:
+			if bd["rect"].grow(18.0).has_point(p):
+				return false
+	return true
+
+
+## 소품 하나. base는 바닥에 닿는 아래 가운데 점
+func _prop(room: Dictionary, name: String, base: Vector2, size: float, h: int) -> void:
+	if not _prop_ok(room, base):
+		return
+	if name == "rubble":
+		var stone: Color = [Color(0.42, 0.47, 0.43), Color(0.4, 0.3, 0.27), Color(0.34, 0.3, 0.46)][int(st["act"]) - 1]
+		for i in 4:
+			var o := Vector2(((h >> (i * 3)) % 22) - 11, -((h >> (i * 2 + 1)) % 7))
+			var sz := Vector2(5 + (h >> i) % 6, 4 + (h >> (i + 2)) % 4)
+			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y) + Vector2(1, 2), sz), Color(0, 0, 0, 0.4))
+			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y), sz), stone.darkened(0.1 * (i % 3)))
+			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y), Vector2(sz.x, 1)), stone.lightened(0.3))
+		return
+	if not _props.has(name):
+		_props[name] = load("res://assets/tiles/biome_prop_%s.png" % name)
+	tiles.draw_rect(Rect2(base + Vector2(-size * 0.3, -3), Vector2(size * 0.66, 5)), Color(0, 0, 0, 0.32))
+	tiles.draw_texture_rect(_props[name], Rect2(base - Vector2(size * 0.5, size), Vector2(size, size)), false)
+
+
+func _draw_props() -> void:
+	var a := int(st["act"])
+	var seed_v := int(Game.run.get("seed", 0))
+	var tall: Array = PROPS_TALL[a]
+	var flat: Array = PROPS_FLAT[a]
+	for room in rooms:
+		var cr: Rect2i = room["cells"]
+		for cx in range(cr.position.x, cr.end.x):
+			for cy in range(cr.position.y, cr.end.y):
+				var near_door := false
+				for d in room["doors"]:
+					if absi(d.x - cx) + absi(d.y - cy) <= 1:
+						near_door = true
+				if near_door:
+					continue
+				var h := absi((cx * 73856093) ^ (cy * 19349663) ^ (seed_v * 83492791)) + 7
+				var o := Vector2(cx, cy) * CELL
+				var n := cy == cr.position.y
+				var w := cx == cr.position.x
+				var e := cx == cr.end.x - 1
+				if n:
+					# 북쪽 벽 아래: 벽에 기대 놓는다. 플레이어는 항상 그 앞(남쪽)에 서므로 키 큰 소품도 괜찮다
+					var corner := w or e
+					var k: int = 3 if corner else [0, 1, 2, 2][h % 4]
+					for i in k:
+						var px := 14.0 + ((h >> (i * 5 + 3)) % 68)
+						if corner:
+							px = 14.0 + i * 25.0 if w else 82.0 - i * 25.0
+						var name: String = tall[(h >> (i * 4)) % tall.size()]
+						_prop(room, name, o + Vector2(px, 20 + ((h >> (i * 3 + 2)) % 9)), 44.0 if name in ["r1_c8", "r1_c9"] else 32.0, h >> i)
+				elif w and (h / 3) % 100 < 34:
+					_prop(room, flat[h % flat.size()], o + Vector2(15, 34 + h % 44), 28.0, h)
+				elif e and (h / 3) % 100 < 34:
+					_prop(room, flat[h % flat.size()], o + Vector2(81, 34 + h % 44), 28.0, h)
+				elif cy == cr.end.y - 1 and (h / 5) % 100 < 30:
+					_prop(room, flat[h % flat.size()], o + Vector2(20 + h % 56, 92), 28.0, h)
+	if a == 3:      # 공허 지역: 벽면 곳곳에 닫힌 차원문 문양
+		for c in _wall_cells:
+			if layout["cells"].has(c + Vector2i(0, 1)) and absi(c.x * 7 + c.y * 13 + seed_v) % 9 == 0:
+				if not _props.has("r1_c11"):
+					_props["r1_c11"] = load("res://assets/tiles/biome_prop_r1_c11.png")
+				tiles.draw_texture_rect(_props["r1_c11"], Rect2(Vector2(c) * CELL + Vector2(24, 30), Vector2(48, 48)), false, Color(1, 1, 1, 0.8))
 
 
 func add_hazard(h: Dictionary, _room_rect: Rect2) -> void:
@@ -725,7 +957,7 @@ func _clear(room: Dictionary) -> void:
 		s.texture = STATUE
 		s.scale = Vector2(0.2, 0.2)
 		s.offset = Vector2(0, -12)
-		s.position = room["rect"].get_center()
+		s.position = room["spot"]
 		add_child(s)
 		create_tween().tween_property(s, "scale", Vector2(1.8, 1.8), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		CombatFx.spawn($Fx, "ring", {"pos": s.position, "r0": 6, "r1": 70, "color": Color(0.5, 0.95, 1.0), "dur": 0.6, "width": 4.0})
@@ -1193,7 +1425,7 @@ func _auto(delta: float) -> void:
 			var out_door: Vector2 = (Vector2(a["doors"][-1]) + Vector2(0.5, 0.5)) * CELL
 			var in_door: Vector2 = (Vector2(b["doors"][0]) + Vector2(0.5, 0.5)) * CELL
 			_auto_path = [out_door.clamp(a["rect"].position + Vector2(48, 48), a["rect"].end - Vector2(48, 48)), out_door, in_door,
-				in_door.clamp(b["rect"].position + Vector2(48, 48), b["rect"].end - Vector2(48, 48)), b["rect"].get_center()]
+				in_door.clamp(b["rect"].position + Vector2(48, 48), b["rect"].end - Vector2(48, 48)), b["spot"]]
 			_auto_wait = 0.0
 		if not _auto_path.is_empty():
 			goal = _auto_path[0]

@@ -120,7 +120,12 @@ func _move(dir: Vector2, delta: float, mult := 1.0) -> void:
 
 ## 방 안이고 절벽 턱에 걸리지 않는 자리인가
 func _free(p: Vector2) -> bool:
-	return room.grow(-14.0).has_point(p) and not (dungeon != null and dungeon.is_blocked(room, p))
+	if not room.grow(-14.0).has_point(p):
+		return false
+	if dungeon == null or not dungeon.is_blocked(room, p):
+		return true
+	# 밀려서 이미 막힌 곳 안에 들어와 있으면 빠져나올 수 있게 움직임을 허용한다(안 그러면 그 자리에 영영 갇힌다)
+	return dungeon.is_blocked(room, global_position)
 
 
 func _go(state: String, time: float) -> void:

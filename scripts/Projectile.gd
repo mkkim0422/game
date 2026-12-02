@@ -73,6 +73,11 @@ func _physics_process(delta: float) -> void:
 			pierce -= 1
 	if _travelled >= max_range:
 		_finish()
+		return
+	# 기둥 같은 엄폐물에 닿으면 거기서 끝난다
+	var dg := get_tree().get_first_node_in_group("dungeon")
+	if dg != null and dg.shot_blocked(global_position):
+		_finish()
 
 
 func _finish() -> void:
