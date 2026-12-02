@@ -2036,5 +2036,25 @@
         "reward": 0.25
       }
     ]
+  },
+  "alchemy": {
+    "note": "연금 마법진·분해 용광로·대장간 규칙. 재료 3칸의 점수 합(30~300)이 높을수록 높은 등급 확률이 오른다. 수치는 플레이테스트 전 초안.",
+    "slot_cost": {"scrap": 4, "mana": 3, "ember": 2, "heart": 1},
+    "score_range": [30, 300],
+    "weights_low": {"common": 70, "uncommon": 24, "rare": 5, "legendary": 0.9, "mythic": 0.1},
+    "weights_high": {"common": 5, "uncommon": 25, "rare": 40, "legendary": 24, "mythic": 6},
+    "rune_high_grade_mult": 1.25,
+    "pity_per_craft": [1, 10],
+    "dismantle": {
+      "common": {"scrap": 3, "pity": 1},
+      "uncommon": {"scrap": 6, "mana": 1, "pity": 2},
+      "rare": {"scrap": 12, "mana": 3, "pity": 5},
+      "legendary": {"scrap": 25, "mana": 6, "ember": 2, "pity": 12},
+      "mythic": {"scrap": 60, "mana": 15, "ember": 5, "heart": 1, "pity": 30}
+    },
+    "enhance_cost": {"scrap_per_step": 4, "mana_from_step": 5, "gold_per_step": 15},
+    "mythic_blessing": {"name": "광장의 축복", "runs": 3, "attack_mult": 0.1},
+    "trinket": {"name": "반지", "crit_chance": {"common": 0.02, "uncommon": 0.04, "rare": 0.07, "legendary": 0.11, "mythic": 0.16}},
+    "starter": {"materials": {"scrap": 24, "mana": 6}, "weapons": ["greatsword", "bow", "daggers", "staff", "hammer"]}
   }
 }

@@ -11,6 +11,8 @@ var _start: Button
 var _hint: Label
 var _t := 0.0
 var _starting := false
+var _continue_btn: Button
+var _confirm_new := false     # 저장이 있을 때 새 게임은 한 번 더 눌러야 시작한다
 
 
 func _ready() -> void:
@@ -54,13 +56,46 @@ func _ready() -> void:
 	_start.add_theme_stylebox_override("pressed", Game.panel_style(Color.WHITE, Color(0.8, 0.62, 0.25)))
 	_start.pressed.connect(_begin)
 	add_child(_start)
+	if Save.has_save():
+		# 저장이 있으면 이어하기가 주 버튼, 새 게임은 옆으로
+		var info := Save.peek()
+		_continue_btn = Button.new()
+		_continue_btn.text = "이어하기"
+		_continue_btn.position = Vector2(196, 326)
+		_continue_btn.size = Vector2(120, 24)
+		_continue_btn.focus_mode = Control.FOCUS_NONE
+		_continue_btn.add_theme_font_override("font", load("res://assets/fonts/Galmuri11-Bold.ttf"))
+		_continue_btn.add_theme_font_size_override("font_size", 12)
+		for key in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_continue_btn.add_theme_color_override(key, Color(0.13, 0.07, 0.0))
+		_continue_btn.add_theme_stylebox_override("normal", Game.panel_style(Color(1, 0.95, 0.7), Game.GOLD))
+		_continue_btn.add_theme_stylebox_override("hover", Game.panel_style(Color.WHITE, Color(1, 0.86, 0.48)))
+		_continue_btn.add_theme_stylebox_override("pressed", Game.panel_style(Color.WHITE, Color(0.8, 0.62, 0.25)))
+		_continue_btn.pressed.connect(_continue)
+		add_child(_continue_btn)
+		_start.text = "새 게임"
+		_start.position = Vector2(324, 326)
+		for key in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_start.add_theme_color_override(key, Color(0.85, 0.87, 0.93))
+		_start.add_theme_stylebox_override("normal", Game.panel_style(Color(0.36, 0.37, 0.46), Color(0.08, 0.08, 0.13, 0.95)))
+		_start.add_theme_stylebox_override("hover", Game.panel_style(Color(1, 0.95, 0.7), Color(0.16, 0.15, 0.22, 0.95)))
+		_start.add_theme_stylebox_override("pressed", Game.panel_style(Color(1, 0.95, 0.7), Color(0.16, 0.15, 0.22, 0.95)))
+		var saved := Game.label("저장: Lv.%d · 클리어 %d곳 · %s" % [int(info.get("level", 1)), info.get("cleared", {}).size(),
+			String(info.get("saved_at", "")).replace("T", " ")], 12, Color(0.75, 0.95, 1.0))
+		saved.position = Vector2(0, 218)
+		saved.size = Vector2(640, 16)
+		saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(saved)
 
-	_hint = Game.label("← → 선택   Enter 시작", 12, Color(0.8, 0.82, 0.9, 0.9))
-	_hint.position = Vector2(392, 331)
+	_hint = Game.label("← → 선택   Enter 시작" if _continue_btn == null else "Enter 이어하기", 12, Color(0.8, 0.82, 0.9, 0.9))
+	_hint.position = Vector2(392 if _continue_btn == null else 452, 331)
 	add_child(_hint)
 
 	_select(Game.gender)
-	if Game.dev.has("autostart"):
+	if Game.dev.has("continue") and _continue_btn != null:
+		_continue.call_deferred()
+	elif Game.dev.has("autostart"):
+		_confirm_new = true
 		_begin.call_deferred()
 
 
@@ -108,7 +143,7 @@ func _select(g: String) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var glow := 1.0 + 0.12 * (0.5 + 0.5 * sin(_t * 4.0))
-	_start.modulate = Color(glow, glow, glow, 1.0)
+	(_continue_btn if _continue_btn != null else _start).modulate = Color(glow, glow, glow, 1.0)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -117,12 +152,41 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("move_left") or e.is_action_pressed("move_right"):
 		_select("female" if Game.gender == "male" else "male")
 	elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):
-		_begin()
+		if _continue_btn != null:
+			_continue()
+		else:
+			_begin()
 
 
+## 새 게임. 저장이 있으면 한 번 더 눌러야 하고, 기존 저장은 따로 보관해 둔다
 func _begin() -> void:
 	if _starting:
 		return
+	if _continue_btn != null and not _confirm_new:
+		_confirm_new = true
+		_start.text = "정말 새로 시작"
+		_hint.text = "한 번 더 누르면 새로 시작"
+		Sfx.play("deny")
+		return
 	_starting = true
 	_hint.text = "광장으로 이동 중…"
+	var g := Game.gender
+	Save.backup_before_new_game()
+	Game.new_game()
+	Game.gender = g
+	if not Game.dev.is_empty():
+		Game._read_dev_args_again()
+	Save.save()
+	Game.goto(Game.TOWN)
+
+
+func _continue() -> void:
+	if _starting:
+		return
+	_starting = true
+	_hint.text = "저장을 불러오는 중…"
+	if not Save.load_game():
+		_hint.text = "저장을 읽지 못했습니다"
+		_starting = false
+		return
 	Game.goto(Game.TOWN)

@@ -41,6 +41,10 @@ var _lo_row := 0
 var _lo_lines: Array = []
 var _lo_desc: Label
 var _map: Node = null         # 열려 있는 월드맵 UI
+var _ui: Node = null          # 열려 있는 시설 화면(연금 제단·가방·대장간·용광로)
+const UI_SCENES := {"alchemy": "res://scenes/AlchemyUI.tscn", "inventory": "res://scenes/InventoryUI.tscn",
+	"forge": "res://scenes/ForgeUI.tscn", "furnace": "res://scenes/FurnaceUI.tscn"}
+const SPOT_UI := {"circle": "alchemy", "storage": "inventory", "smithy": "forge", "furnace": "furnace"}   # 지점 id -> 여는 화면
 
 func _ready() -> void:
 	cfg = Game._load_json("res://data/town_plaza.json")
@@ -263,7 +267,7 @@ func _build_hud() -> void:
 	hud.add_child(_power_l)
 	_refresh_power()
 
-	var hint := Game.label("WASD 이동  좌클릭 공격  우클릭 스킬  Space 대시  E 상호작용  1~5 무기", 12, Color(1, 1, 1, 0.55))
+	var hint := Game.label("WASD 이동  좌클릭 공격  우클릭 스킬  Space 대시  E 상호작용  I 가방", 12, Color(1, 1, 1, 0.55))
 	hint.position = Vector2(8, 343)
 	hud.add_child(hint)
 	_build_combat_hud()
@@ -390,6 +394,8 @@ func _line(text: String, color := Color.WHITE, wrap := false) -> Label:
 
 
 func _is_locked(s: Dictionary) -> bool:
+	if Game.FACILITIES_OPEN and SPOT_UI.has(s["id"]):
+		return false
 	return s.has("requires") and not Game.unlocked.has(s["requires"])
 
 
@@ -455,6 +461,60 @@ func _close() -> void:
 	open_spot = null
 	player.can_move = true
 	_panel.visible = false
+	Save.save()         # 거울에서 바꾼 성별·외형을 남긴다
+
+
+## 시설 화면을 연다. kind: alchemy | inventory | forge | furnace
+func _open_ui(kind: String) -> Node:
+	if _ui != null:
+		return _ui
+	_ui = load(UI_SCENES[kind]).instantiate()
+	player.can_move = false
+	_prompt.visible = false
+	add_child(_ui)
+	var opened := _ui
+	_ui.closed.connect(func() -> void:
+		opened.queue_free()
+		if _ui == opened:
+			_ui = null
+		player.can_move = true
+		# 장비가 바뀌었을 수 있으니 손에 든 무기·체력·전투력 표시를 맞춘다
+		player.refresh_loadout()
+		player.hp = Game.max_hp()
+		_refresh_power()
+		_refresh_loadout_hud())
+	if kind == "alchemy":
+		_ui.mythic.connect(_mythic_pillar)
+	return _ui
+
+
+## 신화 연성: 광장 마법진 위로 황금 빛기둥이 솟는다
+func _mythic_pillar() -> void:
+	var at := Vector2.ZERO
+	for s in cfg["spots"]:
+		if s["id"] == "circle":
+			at = w(s["pos"])
+	for i in 3:
+		var beam := Polygon2D.new()
+		var half := 34.0 - i * 11.0
+		beam.polygon = PackedVector2Array([Vector2(-half, 0), Vector2(half, 0), Vector2(half * 0.7, -420), Vector2(-half * 0.7, -420)])
+		beam.color = Color(1.0, 0.85 - i * 0.05, 0.35 + i * 0.2, 0.3)
+		beam.material = _add_material()
+		beam.position = at
+		beam.z_index = 40
+		add_child(beam)
+		var tw := beam.create_tween()
+		tw.tween_property(beam, "scale:x", 1.0, 0.25).from(0.05).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(5.0)
+		tw.tween_property(beam, "modulate:a", 0.0, 1.5)
+		tw.tween_callback(beam.queue_free)
+	var ring := _glow(at, Color(1.0, 0.85, 0.4), 150.0, 0.9)
+	if ring.get_parent() == null:
+		add_child(ring)
+	var tr := ring.create_tween()
+	tr.tween_interval(5.0)
+	tr.tween_property(ring, "modulate:a", 0.0, 1.5)
+	tr.tween_callback(ring.queue_free)
 
 
 # ---------------------------------------------------------------- 거울
@@ -627,7 +687,7 @@ func _process(delta: float) -> void:
 		if dist <= float(s["radius"]) * k and dist < best:
 			best = dist
 			near = s
-	if open_spot == null and _map == null and near != null:
+	if open_spot == null and _map == null and _ui == null and near != null:
 		var lock := "  (잠김)" if _is_locked(near) else ""
 		var text := "[E] %s — %s%s" % [near["name"], near["role"], lock]
 		if _prompt_l.text != text or not _prompt.visible:
@@ -653,7 +713,7 @@ func _open_map(act: int) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if _map != null:
+	if _map != null or _ui != null:
 		return
 	if open_spot != null:
 		if open_spot["kind"] == "mirror" and _mirror_input(e):
@@ -665,15 +725,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("interact") and near != null:
 		Sfx.play("ui")
-		if near["kind"] == "worldmap" or (near["kind"] == "pillar" and not _is_locked(near)):
+		if near["kind"] == "worldmap" or near["id"] == "board" or (near["kind"] == "pillar" and not _is_locked(near)):
 			_open_map(int(near.get("act", 1)))
+		elif SPOT_UI.has(near["id"]) and not _is_locked(near):
+			_open_ui(SPOT_UI[near["id"]])
 		else:
 			_open(near)
-	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_5:
-		# 숫자 1~5: 무기 클래스 바로 바꾸기
-		Game.set_weapon(Game.combat["weapon_classes"].keys()[e.physical_keycode - KEY_1])
-		player.refresh_loadout()
+	elif e.is_action_pressed("inventory"):
 		Sfx.play("ui")
+		_open_ui("inventory")
 
 
 # ---------------------------------------------------------------- 개발용
@@ -704,11 +764,105 @@ func _apply_dev_args() -> void:
 		add_child(ov)
 		ov.draw.connect(_draw_overlay.bind(ov))
 		ov.queue_redraw()
+	if dev.has("ui"):        # --ui=alchemy|inventory|forge|furnace [--uitab=1] : 시설 화면을 바로 연다
+		_dev_ui.call_deferred()
+	if dev.has("loop"):
+		_loop.call_deferred()
 	if dev.has("open"):
 		for s in cfg["spots"]:
 			if s["id"] == dev["open"]:
 				player.position = w(s["pos"])
 				_open.call_deferred(s)
+
+
+func _dev_ui() -> void:
+	var ui := _open_ui(Game.dev["ui"])
+	if Game.dev.has("uitab"):
+		if ui.has_method("set_tab"):
+			ui.set_tab(int(Game.dev["uitab"]))
+		else:
+			ui._set_tab(int(Game.dev["uitab"]))
+	if Game.dev.has("craft"):
+		for i in int(Game.dev["craft"]):
+			await ui.craft()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+## --loop : 연금술 뽑기 → 장착·강화 → 출정 → (던전 자동 플레이) → 귀환 → 분해 → 저장 까지 한 바퀴를 스스로 돌린다
+func _loop() -> void:
+	await _wait(0.8)
+	if Game.loop_phase == 0:
+		Game.loop_phase = 1
+		Game.test("loop", "1 광장 도착 · " + Game.digest())
+		var al := _open_ui("alchemy")
+		await _wait(0.4)
+		await Game.snap("1_alchemy")
+		for t in ["weapon", "armor", "trinket"]:
+			al.target = t
+			al.refresh()
+			await al.craft()
+			await _wait(0.3)
+		await Game.snap("2_crafted")
+		Game.pity = 100.0          # 천장 100% → 신화 확정 경로
+		al.mats = ["heart", "ember", "mana"]
+		al.target = "weapon"
+		al.refresh()
+		await _wait(0.2)
+		await Game.snap("3_pity_full")
+		await al.craft()
+		await _wait(0.7)
+		await Game.snap("4_mythic")
+		await _wait(2.6)
+		al.close()
+		await _wait(0.4)
+		await Game.snap("5_pillar")
+		var inv := _open_ui("inventory")
+		await _wait(0.3)
+		await Game.snap("6_inventory")
+		inv.equip_best()
+		await _wait(0.3)
+		await Game.snap("7_equipped")
+		inv.close()
+		await _wait(0.3)
+		var forge := _open_ui("forge")
+		await _wait(0.2)
+		for i in 3:
+			forge.enhance_selected()
+			await _wait(0.25)
+		await Game.snap("8_forge")
+		forge.set_tab(1)
+		await _wait(0.2)
+		await Game.snap("9_runes")
+		forge.close()
+		await _wait(0.3)
+		Save.save()
+		Game.test("loop", "2 출정 전 · " + Game.digest())
+		_open_map(1)
+		await _wait(0.5)
+		await Game.snap("10_worldmap")
+		Game.start_run(Game.dev.get("loopstage", "a1_s05"), [])
+	else:
+		Game.test("loop", "3 귀환 · " + Game.digest())
+		var fur := _open_ui("furnace")
+		await _wait(0.3)
+		await Game.snap("11_furnace")
+		fur.dismantle_now()
+		await _wait(0.4)
+		await Game.snap("12_dismantled")
+		fur.close()
+		await _wait(0.3)
+		var inv2 := _open_ui("inventory")
+		await _wait(0.3)
+		await Game.snap("13_final")
+		inv2.close()
+		Save.save()
+		print("TEST digest ", Game.digest())
+		print("TEST SUMMARY ", Game.test_count)
+		await _wait(0.5)
+		get_tree().quit()
 
 
 func _draw_overlay(ov: Node2D) -> void:
