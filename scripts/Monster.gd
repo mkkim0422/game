@@ -262,7 +262,7 @@ func _swing(windup: float) -> void:
 	_cd = (1.3 if ai == "swarm" else 1.6) * (0.7 if affix == "swift" else 1.0)
 	_go("windup", windup + 0.15)
 	var reach := hit_radius + 22.0
-	Telegraph.spawn(fx(), {"pos": global_position, "shape": "circle", "radius": reach, "dur": windup, "follow": self,
+	Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "circle", "radius": reach, "dur": windup, "follow": self,
 		"on_fire": func(t: Telegraph) -> void:
 			if hp > 0.0 and not is_disabled() and _alive_player() and t.contains(player.global_position):
 				_hit_player()
@@ -277,7 +277,7 @@ func _charge(to: Vector2) -> void:
 	_dir = to.normalized()
 	_dash_hit = false
 	_go("windup", 0.55)
-	Telegraph.spawn(fx(), {"pos": global_position, "shape": "line", "dir": _dir, "length": 115.0, "width": 18.0, "dur": 0.5,
+	Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "line", "dir": _dir, "length": 115.0, "width": 18.0, "dur": 0.5,
 		"on_fire": func(_t: Telegraph) -> void:
 			if hp > 0.0 and not is_disabled():
 				_go("dash", 0.36)
@@ -286,7 +286,7 @@ func _charge(to: Vector2) -> void:
 
 func _slam(pos: Vector2, radius: float, windup: float, mult: float) -> void:
 	_go("windup", windup + 0.25)
-	Telegraph.spawn(fx(), {"pos": pos, "shape": "circle", "radius": radius, "dur": windup, "color": element_color,
+	Telegraph.spawn(fx(), {"caster": self, "pos": pos, "shape": "circle", "radius": radius, "dur": windup, "color": element_color,
 		"on_fire": func(t: Telegraph) -> void:
 			if hp <= 0.0:
 				return
@@ -301,7 +301,7 @@ func _leap() -> void:
 	var dest: Vector2 = player.global_position
 	dest = dest.clamp(room.position + Vector2(16, 16), room.end - Vector2(16, 16))
 	_go("windup", 1.0)
-	Telegraph.spawn(fx(), {"pos": dest, "shape": "circle", "radius": 32.0, "dur": 0.65, "color": element_color,
+	Telegraph.spawn(fx(), {"caster": self, "pos": dest, "shape": "circle", "radius": 32.0, "dur": 0.65, "color": element_color,
 		"on_fire": func(t: Telegraph) -> void:
 			if hp <= 0.0 or is_disabled():
 				return
@@ -321,7 +321,7 @@ func _on_died() -> void:
 		var p := global_position
 		var dmg := damage
 		var target := player
-		Telegraph.spawn(fx(), {"pos": p, "shape": "circle", "radius": 50.0, "dur": 0.7, "color": Color(1.0, 0.55, 0.2),
+		Telegraph.spawn(fx(), {"caster": self, "pos": p, "shape": "circle", "radius": 50.0, "dur": 0.7, "color": Color(1.0, 0.55, 0.2),
 			"on_fire": func(t: Telegraph) -> void:
 				Sfx.play("boom", 1.0, 0.05)
 				if is_instance_valid(target) and t.contains(target.global_position):

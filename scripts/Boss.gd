@@ -110,12 +110,12 @@ func _run(pattern: String) -> void:
 				if not _alive():
 					break
 				to = (player.global_position - global_position).normalized()
-				Telegraph.spawn(fx(), {"pos": global_position, "shape": "cone", "dir": to, "arc": 100.0, "radius": hit_radius + 75.0,
+				Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "cone", "dir": to, "arc": 100.0, "radius": hit_radius + 75.0,
 					"dur": (0.75 if i == 0 else 0.45) * quick, "color": element_color, "on_fire": _strike.bind(1.0 if pattern == "cone" else 0.7)})
 				await _wait((0.75 if i == 0 else 0.45) * quick + 0.2)
 		"charge":
 			var length := 230.0
-			Telegraph.spawn(fx(), {"pos": global_position, "shape": "line", "dir": to, "length": length, "width": hit_radius * 2.0 + 8.0,
+			Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "line", "dir": to, "length": length, "width": hit_radius * 2.0 + 8.0,
 				"dur": 0.7 * quick, "color": element_color, "on_fire": _strike.bind(1.0)})
 			await _wait(0.7 * quick)
 			if _alive():
@@ -127,20 +127,20 @@ func _run(pattern: String) -> void:
 			for i in (3 if pattern == "slam3" else 1):
 				if not _alive():
 					break
-				Telegraph.spawn(fx(), {"pos": player.global_position, "shape": "circle", "radius": 58.0, "dur": 0.85 * quick,
+				Telegraph.spawn(fx(), {"caster": self, "pos": player.global_position, "shape": "circle", "radius": 58.0, "dur": 0.85 * quick,
 					"color": element_color, "on_fire": _strike.bind(1.0)})
 				await _wait(0.45 if pattern == "slam3" else 0.85 * quick)
 			await _wait(0.6)
 		"lines3":
 			for a in [-0.45, 0.0, 0.45]:
-				Telegraph.spawn(fx(), {"pos": global_position, "shape": "line", "dir": to.rotated(a), "length": 320.0, "width": 22.0,
+				Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "line", "dir": to.rotated(a), "length": 320.0, "width": 22.0,
 					"dur": 0.85 * quick, "color": element_color, "on_fire": _strike.bind(0.9)})
 			await _wait(0.85 * quick + 0.4)
 		"shockwave3":
 			for i in 3:
 				if not _alive():
 					break
-				Telegraph.spawn(fx(), {"pos": global_position, "shape": "ring", "inner": 20.0 + i * 55.0, "radius": 75.0 + i * 55.0,
+				Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "ring", "inner": 20.0 + i * 55.0, "radius": 75.0 + i * 55.0,
 					"dur": 0.7 * quick, "color": Color(0.4, 0.75, 1.0), "on_fire": _strike.bind(0.9)})
 				await _wait(0.5)
 			await _wait(0.5)

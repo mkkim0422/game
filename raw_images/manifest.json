@@ -74,6 +74,24 @@
         { "name": "monster", "box": [0, 700, 2752, 1195], "size": 48, "anchor": "bottom", "out_dir": "assets/sprites/monsters" },
         { "name": "boss", "box": [0, 1195, 2752, 1536], "size": 96, "anchor": "bottom", "out_dir": "assets/sprites/bosses" }
       ]
+    },
+    {
+      "file": "Gemini_Generated_Image_9sndfc9sndfc9snd.png",
+      "role": "타로카드 UI 마스터 시트 — 위: 카드 뒷면 + 프레임 4종, 아래: 아르카나 일러스트 8종. 2번째 석조 프레임과 일러스트 8종만 쓴다(뒷면과 3~5번째 화려한 프레임은 버림)",
+      "action": "crop",
+      "prefix": "tarot",
+      "out_dir": "assets/ui/tarot",
+      "parts": [
+        { "name": "tarot_frame", "box": [590, 90, 1105, 880], "width": 340, "layout": true },
+        { "name": "bl_split_proj", "box": [60, 1085, 404, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_dash_flame", "box": [404, 1085, 739, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_chain_lightning", "box": [739, 1085, 1071, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_vamp_crit", "box": [1071, 1085, 1398, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_element_fusion", "box": [1398, 1085, 1723, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_titan_size", "box": [1723, 1085, 2045, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_berserk_low", "box": [2045, 1085, 2371, 1430], "width": 244, "inset": 12 },
+        { "name": "bl_cd_reset", "box": [2371, 1085, 2710, 1430], "width": 244, "inset": 12 }
+      ]
     }
   ]
 }

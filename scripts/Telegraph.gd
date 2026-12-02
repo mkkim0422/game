@@ -14,9 +14,11 @@ var dur := 0.7
 var color := Color(1.0, 0.25, 0.2)
 var on_fire: Callable
 var follow: Node2D = null
+var caster: Node = null      # 예고를 건 적. 발동 전에 쓰러지면 on_fire를 부르지 않는다
 
 var _t := 0.0
 var _fired := false
+var _has_caster := false
 
 
 static func spawn(parent: Node, params: Dictionary) -> Telegraph:
@@ -25,6 +27,7 @@ static func spawn(parent: Node, params: Dictionary) -> Telegraph:
 		if key != "pos":
 			t.set(key, params[key])
 	t.position = params.get("pos", Vector2.ZERO)
+	t._has_caster = t.caster != null
 	t.z_index = -1
 	parent.add_child(t)
 	return t
@@ -55,6 +58,9 @@ func _process(delta: float) -> void:
 		global_position = follow.global_position
 	if not _fired and _t >= dur:
 		_fired = true
+		if _has_caster and not is_instance_valid(caster):
+			queue_free()
+			return
 		if on_fire.is_valid():
 			on_fire.call(self)
 	if _t >= dur + 0.18:

@@ -3783,5 +3783,147 @@
         ]
       }
     ]
+  },
+  "Gemini_Generated_Image_9sndfc9sndfc9snd.png": {
+    "action": "crop",
+    "watermark_pixels_removed": 3495,
+    "count": 9,
+    "files": [
+      {
+        "file": "assets/ui/tarot/tarot_frame.png",
+        "size": [
+          340,
+          576
+        ],
+        "source_box": [
+          638,
+          120,
+          1065,
+          843
+        ],
+        "layout": {
+          "size": [
+            340,
+            576
+          ],
+          "window": [
+            54,
+            55,
+            287,
+            416
+          ],
+          "plate": [
+            56,
+            450,
+            284,
+            518
+          ]
+        }
+      },
+      {
+        "file": "assets/ui/tarot/bl_split_proj.png",
+        "size": [
+          244,
+          250
+        ],
+        "source_box": [
+          106,
+          1121,
+          371,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_dash_flame.png",
+        "size": [
+          244,
+          250
+        ],
+        "source_box": [
+          439,
+          1121,
+          704,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_chain_lightning.png",
+        "size": [
+          244,
+          251
+        ],
+        "source_box": [
+          773,
+          1121,
+          1036,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_vamp_crit.png",
+        "size": [
+          244,
+          251
+        ],
+        "source_box": [
+          1104,
+          1121,
+          1367,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_element_fusion.png",
+        "size": [
+          244,
+          250
+        ],
+        "source_box": [
+          1427,
+          1121,
+          1691,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_titan_size.png",
+        "size": [
+          244,
+          251
+        ],
+        "source_box": [
+          1749,
+          1121,
+          2012,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_berserk_low.png",
+        "size": [
+          244,
+          250
+        ],
+        "source_box": [
+          2073,
+          1121,
+          2337,
+          1392
+        ]
+      },
+      {
+        "file": "assets/ui/tarot/bl_cd_reset.png",
+        "size": [
+          244,
+          251
+        ],
+        "source_box": [
+          2399,
+          1121,
+          2662,
+          1392
+        ]
+      }
+    ]
   }
 }

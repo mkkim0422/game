@@ -49,6 +49,7 @@ var _boss_fill: ColorRect
 var _boss_l: Label
 var _banner: Label
 var _overlay: Control
+var _bless_ui: BlessingSelectUI
 var _cards: Array = []
 var _offer: Array = []
 var _card_ready := 0.0
@@ -776,68 +777,9 @@ func _open_blessing(room: Dictionary) -> void:
 	player.can_move = false
 	player.velocity = Vector2.ZERO
 	_offer = _roll_blessings(room.get("elite", false))
-	_card_ready = _t + 0.45       # 싸우던 손으로 바로 눌러 버리지 않게 잠깐 막는다
-	_overlay = Control.new()
-	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hud.add_child(_overlay)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0.03, 0.62)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_child(dim)
-	var title := Game.label("에테르의 축복 — 하나를 고르세요", 12, Color(0.6, 0.95, 1.0))
-	title.add_theme_font_override("font", Game.BOLD)
-	title.size = Vector2(640, 16)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 62)
-	_overlay.add_child(title)
-	_cards.clear()
-	var w := 150.0
-	var gap := 10.0
-	var x0 := (640.0 - (_offer.size() * w + (_offer.size() - 1) * gap)) * 0.5
-	for i in _offer.size():
-		var b: Dictionary = _offer[i]
-		var color: Color = RARITY_COLOR[b["rarity"]]
-		var card := Button.new()
-		card.focus_mode = Control.FOCUS_NONE
-		card.position = Vector2(x0 + i * (w + gap), 88)
-		card.size = Vector2(w, 176)
-		for s_name in ["normal", "hover", "pressed"]:
-			var sb := Game.panel_style(color if s_name == "normal" else Color.WHITE, Color(0.07, 0.08, 0.13, 0.97) if s_name == "normal" else Color(0.13, 0.15, 0.24, 0.98))
-			sb.set_border_width_all(2)
-			card.add_theme_stylebox_override(s_name, sb)
-		card.pressed.connect(_pick.bind(i))
-		_overlay.add_child(card)
-		var box := VBoxContainer.new()
-		box.position = Vector2(9, 9)
-		box.size = Vector2(w - 18, 158)
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_theme_constant_override("separation", 5)
-		card.add_child(box)
-		var num := Game.label("%d   %s" % [i + 1, RARITY_NAME[b["rarity"]]], 12, color)
-		box.add_child(num)
-		var name_l := Game.label(b["name"], 12, Color.WHITE)
-		name_l.add_theme_font_override("font", Game.BOLD)
-		box.add_child(name_l)
-		box.add_child(HSeparator.new())
-		var eff := Game.label(b["effect"], 12, Color(0.9, 0.92, 0.98))
-		eff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		eff.custom_minimum_size = Vector2(w - 18, 0)
-		eff.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		box.add_child(eff)
-		var have := int(Game.run["blessings"].get(b["id"], 0))
-		box.add_child(Game.label(("보유 %d → %d" % [have, have + 1]) if have > 0 else "새 축복", 12, Color(0.6, 0.63, 0.72)))
-		card.modulate.a = 0.0
-		card.position.y += 14
-		var tw := card.create_tween()
-		tw.tween_interval(0.08 * i)
-		tw.tween_property(card, "modulate:a", 1.0, 0.18)
-		tw.parallel().tween_property(card, "position:y", 88.0, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_cards.append(card)
-	var hint := Game.label("클릭 또는 숫자 키 1~%d" % _offer.size(), 12, Color(1, 1, 1, 0.6))
-	hint.size = Vector2(640, 16)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.position = Vector2(0, 272)
-	_overlay.add_child(hint)
+	_card_ready = _t + 0.2        # 카드가 다 떠오를 때까지만 막는다(싸우던 클릭이 그대로 선택되지 않게)
+	_bless_ui = BlessingSelectUI.open(hud, _offer)
+	_bless_ui.picked.connect(_pick)
 	Game.snap("bless", 0.6)
 	Game.test("bless_offer", ", ".join(_offer.map(func(b) -> String: return b["name"])))
 
@@ -855,10 +797,9 @@ func _pick(i: int) -> void:
 	player.hp = minf(player.hp, Game.max_hp())
 	if b["stat"].has("heal"):
 		player.heal(float(b["stat"]["heal"]))
-	Sfx.play("bless")
 	Game.test("bless_pick", "%s — %s" % [b["name"], b["effect"]])
-	_overlay.queue_free()
-	_overlay = null
+	_bless_ui.confirm(i)          # 짧게 번쩍이고 사라진다. 게임은 바로 전투로 돌아간다
+	_bless_ui = null
 	state = "play"
 	player.can_move = true
 	for room in rooms:

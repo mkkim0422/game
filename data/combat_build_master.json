@@ -1550,6 +1550,8 @@
       {
         "id": "b_power",
         "name": "날 선 의지",
+        "art": "bl_berserk_low",
+        "short": "피해 +12%",
         "rarity": "common",
         "tags": [
           "attack"
@@ -1562,6 +1564,8 @@
       {
         "id": "b_haste",
         "name": "가벼운 손목",
+        "art": "bl_chain_lightning",
+        "short": "공격 속도 +10%",
         "rarity": "common",
         "tags": [
           "attack"
@@ -1574,6 +1578,8 @@
       {
         "id": "b_vigor",
         "name": "두꺼운 가죽",
+        "art": "bl_titan_size",
+        "short": "최대 체력 +20\n즉시 20 회복",
         "rarity": "common",
         "tags": [
           "defense"
@@ -1587,6 +1593,8 @@
       {
         "id": "b_swift",
         "name": "바람의 발",
+        "art": "bl_dash_flame",
+        "short": "이동 속도 +8%",
         "rarity": "common",
         "tags": [
           "mobility"
@@ -1599,6 +1607,8 @@
       {
         "id": "b_cooldown",
         "name": "맑은 정신",
+        "art": "bl_cd_reset",
+        "short": "스킬 대기 -10%",
         "rarity": "common",
         "tags": [
           "skill"
@@ -1611,6 +1621,8 @@
       {
         "id": "b_dash_cd",
         "name": "잰걸음",
+        "art": "bl_dash_flame",
+        "short": "대시 대기 -15%",
         "rarity": "common",
         "tags": [
           "mobility"
@@ -1623,6 +1635,8 @@
       {
         "id": "b_crit",
         "name": "급소 감각",
+        "art": "bl_vamp_crit",
+        "short": "치명타 확률 +8%",
         "rarity": "common",
         "tags": [
           "attack"
@@ -1635,6 +1649,8 @@
       {
         "id": "b_scavenger",
         "name": "수집가의 눈",
+        "art": "bl_element_fusion",
+        "short": "재료 획득 +15%",
         "rarity": "common",
         "tags": [
           "loot"
@@ -1648,6 +1664,8 @@
       {
         "id": "b_mend",
         "name": "숨 고르기",
+        "art": "bl_vamp_crit",
+        "short": "방 클리어마다\n체력 8 회복",
         "rarity": "common",
         "tags": [
           "defense"
@@ -1660,6 +1678,8 @@
       {
         "id": "b_first_strike",
         "name": "선제 공격",
+        "art": "bl_berserk_low",
+        "short": "체력 가득한 적\n피해 +40%",
         "rarity": "rare",
         "tags": [
           "attack"
@@ -1673,6 +1693,8 @@
       {
         "id": "b_glass",
         "name": "유리 대포",
+        "art": "bl_berserk_low",
+        "short": "피해 +30%\n받는 피해 +20%",
         "rarity": "rare",
         "tags": [
           "attack",
@@ -1688,6 +1710,8 @@
       {
         "id": "b_dash_strike",
         "name": "스쳐 베기",
+        "art": "bl_dash_flame",
+        "short": "대시 후 첫 공격\n피해 +60%",
         "rarity": "rare",
         "tags": [
           "mobility"
@@ -1701,6 +1725,8 @@
       {
         "id": "b_thorns",
         "name": "가시 갑옷",
+        "art": "bl_titan_size",
+        "short": "피격 시\n150% 반사",
         "rarity": "rare",
         "tags": [
           "defense"
@@ -1714,6 +1740,8 @@
       {
         "id": "b_combo_finish",
         "name": "마무리의 미학",
+        "art": "bl_berserk_low",
+        "short": "콤보 막타\n피해 +50%",
         "rarity": "rare",
         "tags": [
           "attack"
@@ -1732,6 +1760,8 @@
       {
         "id": "b_pierce",
         "name": "꿰뚫는 화살",
+        "art": "bl_split_proj",
+        "short": "투사체 관통 +1",
         "rarity": "rare",
         "tags": [
           "attack"
@@ -1749,6 +1779,8 @@
       {
         "id": "b_element_amp",
         "name": "원소 공명",
+        "art": "bl_element_fusion",
+        "short": "상태이상 지속\n+40%",
         "rarity": "rare",
         "tags": [
           "element"
@@ -1764,6 +1796,8 @@
       {
         "id": "b_burn_spread",
         "name": "번지는 불씨",
+        "art": "bl_dash_flame",
+        "short": "화상이 주변으로\n옮겨붙음",
         "rarity": "rare",
         "tags": [
           "element"
@@ -1780,6 +1814,8 @@
       {
         "id": "b_shatter",
         "name": "산산조각",
+        "art": "bl_element_fusion",
+        "short": "빙결된 적\n피해 +80%",
         "rarity": "rare",
         "tags": [
           "element"
@@ -1796,6 +1832,8 @@
       {
         "id": "b_overcharge",
         "name": "과충전",
+        "art": "bl_chain_lightning",
+        "short": "번개 전이 +2\n확률 +10%",
         "rarity": "rare",
         "tags": [
           "element"
@@ -1813,6 +1851,8 @@
       {
         "id": "b_virulent",
         "name": "맹독",
+        "art": "bl_element_fusion",
+        "short": "중독 중첩 +4\n적 둔화 15%",
         "rarity": "rare",
         "tags": [
           "element"
@@ -1830,6 +1870,8 @@
       {
         "id": "b_hex",
         "name": "깊은 저주",
+        "art": "bl_vamp_crit",
+        "short": "저주 되돌림\n30% → 50%",
         "rarity": "rare",
         "tags": [
           "element"
@@ -1846,6 +1888,8 @@
       {
         "id": "b_second_wind",
         "name": "두 번째 숨",
+        "art": "bl_vamp_crit",
+        "short": "죽을 때 한 번\n체력 40%로 버팀",
         "rarity": "epic",
         "tags": [
           "defense"
@@ -1859,6 +1903,8 @@
       {
         "id": "b_double_cast",
         "name": "메아리",
+        "art": "bl_chain_lightning",
+        "short": "스킬이 한 번 더\n50% 위력",
         "rarity": "epic",
         "tags": [
           "skill"
@@ -1872,6 +1918,8 @@
       {
         "id": "b_berserk",
         "name": "벼랑 끝",
+        "art": "bl_berserk_low",
+        "short": "체력 30% 이하\n피해 +70%",
         "rarity": "epic",
         "tags": [
           "attack",
@@ -1887,6 +1935,8 @@
       {
         "id": "b_option_amp",
         "name": "각인 증폭",
+        "art": "bl_element_fusion",
+        "short": "무기 특수 옵션\n수치 +50%",
         "rarity": "epic",
         "tags": [
           "option"
@@ -1901,6 +1951,8 @@
       {
         "id": "b_gambler",
         "name": "도박사의 가호",
+        "art": "bl_cd_reset",
+        "short": "선택지 4개\n최대 체력 -25",
         "rarity": "epic",
         "tags": [
           "loot",
@@ -1916,6 +1968,8 @@
       {
         "id": "b_executioner",
         "name": "집행자",
+        "art": "bl_berserk_low",
+        "short": "정예·보스에게\n피해 +35%",
         "rarity": "epic",
         "tags": [
           "attack"
@@ -1929,6 +1983,8 @@
       {
         "id": "b_aether_tithe",
         "name": "에테르 십일조",
+        "art": "bl_element_fusion",
+        "short": "클리어 시\n천장 게이지 +2",
         "rarity": "epic",
         "tags": [
           "loot"
@@ -1942,6 +1998,8 @@
       {
         "id": "b_split",
         "name": "갈라지는 탄",
+        "art": "bl_split_proj",
+        "short": "투사체가\n2갈래로 분열",
         "rarity": "rare",
         "tags": [
           "attack",
@@ -1960,6 +2018,8 @@
       {
         "id": "b_dash_flame",
         "name": "불타는 발자국",
+        "art": "bl_dash_flame",
+        "short": "대시한 길에\n화염 장판",
         "rarity": "rare",
         "tags": [
           "mobility",
@@ -1974,6 +2034,8 @@
       {
         "id": "b_chain_lightning",
         "name": "연쇄 번개",
+        "art": "bl_chain_lightning",
+        "short": "4타마다 번개가\n3명에게 튐",
         "rarity": "rare",
         "tags": [
           "attack",

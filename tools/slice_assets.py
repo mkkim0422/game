@@ -3,11 +3,14 @@
 keep      : 원본 그대로 복사 (배경 유지)
 reference : 참고용 원본 복사
 slice     : 우하단 워터마크 제거 -> 배경 투명화 -> 여백 병합(Dilation) -> 개별 PNG 분리
+crop      : 우하단 워터마크 제거 -> parts에 적은 조각만 골라 투명 배경 PNG로 저장(나머지는 버림)
 
-사용법: python tools/slice_assets.py
+사용법: python tools/slice_assets.py            (전부 다시 만든다 — sprites/icons/tiles 폴더를 지우고 시작)
+        python tools/slice_assets.py --only=tarot   (prefix가 tarot인 항목 하나만 처리, 다른 에셋은 건드리지 않음)
 """
 import json
 import shutil
+import sys
 from collections import deque
 from pathlib import Path
 
@@ -390,6 +393,93 @@ def slice_sheet(path: Path, prefix: str, groups: list, join=None, exclude=()):
     return {"watermark_pixels_removed": wm_px, "counts": counts, "count": len(written), "excluded": skipped, "files": written}
 
 
+def solid_box(fg: np.ndarray, frac: float = 0.55):
+    """네모난 조각(카드 프레임·정사각 일러스트)의 테두리 상자를 찾는다.
+    조각 밖으로 삐져나온 연기·불똥은 한 줄을 채우지 못하므로 무시된다."""
+    cols = np.nonzero(fg.mean(axis=0) > frac * fg.mean(axis=0).max())[0]
+    x0, x1 = int(cols.min()), int(cols.max()) + 1
+    rows_frac = fg[:, x0:x1].mean(axis=1)
+    rows = np.nonzero(rows_frac > frac * rows_frac.max())[0]
+    return x0, int(rows.min()), x1, int(rows.max()) + 1
+
+
+def edge_flood(passable: np.ndarray) -> np.ndarray:
+    """가장자리와 이어진 passable 픽셀(=바깥 배경). 프레임 안쪽의 어두운 창은 벽에 막혀 남는다."""
+    h, w = passable.shape
+    im = Image.new("L", (w + 2, h + 2), 255)
+    im.paste(Image.fromarray(passable.astype(np.uint8) * 255), (1, 1))
+    ImageDraw.floodfill(im, (0, 0), 128)
+    return np.asarray(im)[1:-1, 1:-1] == 128
+
+
+def region_box(mask: np.ndarray, frac: float = 0.5):
+    """mask가 한 줄의 절반 넘게 채우는 가로·세로 범위 [x0, y0, x1, y1] (프레임 안의 창·명판 위치 재기)."""
+    mask = mask.copy()
+    m = max(2, mask.shape[1] // 25)      # 바깥 외곽선은 재지 않는다
+    mask[:m] = False; mask[-m:] = False; mask[:, :m] = False; mask[:, -m:] = False
+    if not mask.any():
+        return None
+
+    def longest_run(v: np.ndarray):      # 가장 긴 연속 구간 — 창을 두른 얇은 몰딩 선에서 끊긴다
+        best, start = (0, 0), None
+        for i, on in enumerate(list(v) + [False]):
+            if on and start is None:
+                start = i
+            elif not on and start is not None:
+                if i - start > best[1] - best[0]:
+                    best = (start, i)
+                start = None
+        return best
+
+    cols = mask.mean(axis=0)
+    x0, x1 = longest_run(cols > frac * cols.max())
+    rows = mask[:, x0:x1].mean(axis=1)
+    y0, y1 = longest_run(rows > frac * rows.max())
+    return [int(x0), int(y0), int(x1), int(y1)]
+
+
+def crop_parts(path: Path, parts: list, out_dir: str):
+    """parts: [{name, box:[x0,y0,x1,y1](대략적인 탐색 범위), width(저장 가로 px, 없으면 원본), layout(true면 창·명판 위치 기록),
+    inset(테두리를 이만큼 안쪽으로 잘라 내고 네모 전체를 불투명하게 — 정사각 일러스트용)}]"""
+    rgb = np.array(Image.open(path).convert("RGB"))
+    bg = estimate_background(rgb)
+    rgb, wm_px = remove_watermark(rgb, bg)
+    dist = np.linalg.norm(rgb.astype(np.float32) - bg, axis=2)
+    dst = ROOT / out_dir
+    dst.mkdir(parents=True, exist_ok=True)
+    written = []
+    for part in parts:
+        bx0, by0, bx1, by1 = part["box"]
+        d = dist[by0:by1, bx0:bx1]
+        x0, y0, x1, y1 = solid_box(d > NEAR)
+        inset = int(part.get("inset", 0))
+        x0, y0, x1, y1 = x0 + inset, y0 + inset, x1 - inset, y1 - inset
+        d = d[y0:y1, x0:x1]
+        px = rgb[by0 + y0:by0 + y1, bx0 + x0:bx0 + x1]
+        outside = edge_flood(d < NEAR) if inset == 0 else np.zeros(d.shape, dtype=bool)
+        alpha = np.where(outside, 0, 255).astype(np.uint8)
+        im = Image.fromarray(np.dstack([px, alpha]), "RGBA")
+        src_box = [bx0 + x0, by0 + y0, bx0 + x1, by0 + y1]
+        if part.get("width"):
+            wpx = int(part["width"])
+            im = im.resize((wpx, round(im.height * wpx / im.width)), Image.LANCZOS)
+            a = np.asarray(im)[..., 3]
+            im.putalpha(Image.fromarray(np.where(a > 127, 255, 0).astype(np.uint8)))      # 가장자리는 반투명 없이 또렷하게
+        out = dst / f"{part['name']}.png"
+        im.save(out)
+        info = {"file": out.relative_to(ROOT).as_posix(), "size": [im.width, im.height], "source_box": src_box}
+        if part.get("layout"):
+            arr = np.asarray(im).astype(np.int32)
+            r, g, b, a = arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3]
+            window = region_box((a > 0) & (r + g + b < 130))                 # 가운데 어두운 창
+            plate = region_box((a > 0) & (r > 140) & (r - b > 35))          # 아래 황갈색 명판
+            layout = {"size": [im.width, im.height], "window": window, "plate": plate}
+            (dst / "tarot_layout.json").write_text(json.dumps(layout, indent=2), encoding="utf-8")
+            info["layout"] = layout
+        written.append(info)
+    return {"watermark_pixels_removed": wm_px, "count": len(written), "files": written}
+
+
 def normalize(im: Image.Image, size: int, ref: float, anchor: str) -> Image.Image:
     """NEAREST 리샘플링으로 size x size 캔버스에 비율 유지 + 투명 패딩."""
     w, h = im.size
@@ -419,12 +509,28 @@ def contact_sheet(files, out_path: Path, cell: int, zoom: int, cols: int = 16):
 
 def main():
     manifest = json.loads((RAW / "manifest.json").read_text(encoding="utf-8"))
-    for d in ("sprites", "icons", "tiles", "_hires", "_preview"):
-        shutil.rmtree(ROOT / "assets" / d, ignore_errors=True)
-    report, all_files = {}, []
-    for item in manifest["images"]:
+    only = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--only=")), None)
+    report_path = ROOT / "assets" / "slice_report.json"
+    if only:      # 한 항목만: 다른 에셋 폴더는 지우지 않고, 보고서도 그 항목만 고쳐 쓴다
+        report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
+        items = [i for i in manifest["images"] if only in (i.get("prefix"), i["file"])]
+        if not items:
+            sys.exit(f"--only={only}: manifest.json에 그런 prefix나 파일이 없습니다")
+    else:
+        for d in ("sprites", "icons", "tiles", "_hires", "_preview"):
+            shutil.rmtree(ROOT / "assets" / d, ignore_errors=True)
+        report, items = {}, manifest["images"]
+    all_files = []
+    for item in items:
         src = RAW / item["file"]
         act = item["action"]
+        if act == "crop":
+            res = crop_parts(src, item["parts"], item["out_dir"])
+            report[item["file"]] = {"action": act, **res}
+            print(f"[crop] {item['prefix']}: {res['count']}개, 워터마크 픽셀 {res['watermark_pixels_removed']}")
+            for f in res["files"]:
+                print("   ", f["file"], f["size"], "원본 상자", f["source_box"])
+            continue
         if act in ("keep", "reference"):
             dst = ROOT / item["out"]
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -436,7 +542,9 @@ def main():
             report[item["file"]] = {"action": act, **res}
             all_files += res["files"]
             print(f"[slice] {item['prefix']}: {res['count']}개 {res['counts']}, 제외 {res['excluded']}, 워터마크 픽셀 {res['watermark_pixels_removed']}")
-    (ROOT / "assets" / "slice_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, default=int), encoding="utf-8")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=int), encoding="utf-8")
+    if only:
+        return
     for size in (32, 48, 96):
         fs = [f["file"] for f in all_files if f["size"] == [size, size]]
         contact_sheet(fs, PREVIEW / f"normalized_{size}.png", size, 96 // size * 2 if size < 96 else 1, 16 if size < 96 else 12)
