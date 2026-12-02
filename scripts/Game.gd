@@ -24,6 +24,7 @@ var rune_form := ""
 var rune_modifier := ""
 var rune_catalyst := ""
 var shake := 0.0                # 카메라 흔들림 세기(px). ShakeCamera가 읽고 줄인다
+var kick := Vector2.ZERO        # 카메라 방향 반동(px). 공격 방향으로 밀렸다가 ShakeCamera가 되돌린다
 var unlocked: Dictionary = {}   # 마일스톤 해금 id -> true
 # 진행 상황(아직 저장 파일 없음 — 게임을 끄면 초기화)
 var xp := 0
@@ -819,6 +820,11 @@ func hitstop(seconds := 0.04) -> void:
 
 func add_shake(amount: float) -> void:
 	shake = maxf(shake, amount)
+
+
+func add_kick(v: Vector2) -> void:
+	if v.length() > kick.length():
+		kick = v
 
 
 func looks() -> Array:

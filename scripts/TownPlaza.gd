@@ -58,6 +58,7 @@ func _ready() -> void:
 	_build_occluders()
 	_build_lights()
 	_build_props()
+	_build_npcs()
 	_build_hud()
 	player.position = w(cfg["spawn"])
 	_apply_dev_args()
@@ -249,6 +250,44 @@ func _build_props() -> void:
 		var g := _glow(n.position + Vector2(0, -16), Color("#8fe9ff"), 30, 0.35)
 		$Lights.add_child(g)
 		_glows.append({"node": g, "alpha": 0.35, "speed": 1.5, "phase": 0.0})
+
+
+## 마을 주민 생활 모션. 그림은 기존 캐릭터 스프라이트를 색만 바꿔 쓴다(대장장이 = 갑옷 차림, 약초상 = 녹색 두건)
+func _build_npcs() -> void:
+	var by_id: Dictionary = {}
+	for s in cfg["spots"]:
+		by_id[s["id"]] = s
+	var chars := "res://assets/sprites/characters/char_%s.png"
+	var smith := TownNpc.new()
+	smith.role = "smith"
+	smith.frames = [load(chars % "r0_c2")]
+	smith.tint = Color(1.0, 0.82, 0.68)
+	smith.position = _npc_spot(w(by_id["smithy"]["pos"]) + Vector2(-34, -4))
+	var herb := TownNpc.new()
+	herb.role = "herb"
+	herb.frames = [load(chars % "r0_c4"), load(chars % "r1_c4")]
+	var g := w(by_id["greenhouse"]["pos"])
+	herb.a = _npc_spot(g + Vector2(-46, 16))
+	herb.b = _npc_spot(g + Vector2(46, 16))
+	herb.position = herb.a
+	for n in [smith, herb]:
+		n.player = player
+		n.fx = $Fx
+		$Props.add_child(n)
+
+
+## 걸을 수 있는 가장 가까운 자리(주민이 담이나 건물 위에 서지 않게)
+func _npc_spot(p: Vector2) -> Vector2:
+	var g: Dictionary = cfg["grid"]
+	for radius in range(0, 8):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var q := p + Vector2(dx, dy) * _cc
+				if not _blocked(int(q.y / _cc), int((q.x - float(g["offset_x"])) / _cc)):
+					return q
+	return p
 
 
 # ---------------------------------------------------------------- HUD

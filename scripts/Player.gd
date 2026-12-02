@@ -81,12 +81,23 @@ var _orb_t := 0.0
 var _orb_tick := 0.0
 var _orb_def: Dictionary = {}
 var _auto_t := 0.0
+var _dash_real := false       # Space 대시인가(스킬 돌진과 구분: 탄성 연출과 대시 강타는 대시에만)
+var _dash_tw: Tween
+var _strike_t := 0.0          # 대시가 끝난 뒤 '대시 강타'로 나갈 수 있는 남은 시간
+var _atk_id := 0              # 대시 캔슬로 끊긴 공격의 뒤늦은 판정을 버리려고 센다
+var _cape: Line2D
+var _cape_pts: Array = []
+var _biome := -1              # 0 마을, 1~3 던전 지역(발밑 입자 색)
+const CAPE_N := 6
 
 
 func _ready() -> void:
 	refresh_look()
 	refresh_loadout()
 	hp = Game.max_hp()
+	_build_cape()
+	if Game.dev.has("combotest"):
+		_combo_test.call_deferred()
 
 
 func fx_root() -> Node:
@@ -169,6 +180,9 @@ func _physics_process(delta: float) -> void:
 		if _ghost_t <= 0.0:
 			_ghost_t = 0.03
 			_ghost()
+		_smash_circle(global_position + Vector2(0, -6), 14.0)      # 대시로 들이받은 소품은 부서진다
+		if _dash_t <= 0.0:
+			_dash_end()
 	else:
 		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed")) * (1.0 - hazard_slow)
 		if _push_t > 0.0:
@@ -189,6 +203,7 @@ func _physics_process(delta: float) -> void:
 			_skill()
 
 	_update_visual(delta, input)
+	_update_cape(delta)
 	if _impact > 0.0:
 		Game.hitstop(0.04)
 		Game.add_shake(_impact)
@@ -205,6 +220,7 @@ func _tick(delta: float) -> void:
 	_pose_t = maxf(0.0, _pose_t - delta)
 	_kick = move_toward(_kick, 0.0, 40.0 * delta)
 	_post_dash = maxf(0.0, _post_dash - delta)
+	_strike_t = maxf(0.0, _strike_t - delta)
 	_hurt_t = maxf(0.0, _hurt_t - delta)
 	_hurt_inv = maxf(0.0, _hurt_inv - delta)
 	_tick_flames(delta)
@@ -351,19 +367,72 @@ func _update_visual(delta: float, input: Vector2) -> void:
 ## 발밑 먼지 한 줌. 디딘 발 쪽으로 살짝 치우쳐 나온다
 func _dust(left_foot: bool) -> void:
 	var side := Vector2(-4.0 if left_foot else 4.0, 0.0) if facing != "side" else Vector2.ZERO
-	for i in 3:
+	_puff(global_position + side, 3, 1.0)
+
+
+## 발밑 입자. 마을은 흙먼지, 1지역 회색 돌먼지, 2지역 붉은 불티(위로 오른다), 3지역 보라색 에테르 입자(천천히 떠오른다)
+func _puff(at: Vector2, count: int, power: float) -> void:
+	if _biome < 0:
+		var dg := get_tree().get_first_node_in_group("dungeon")
+		_biome = int(dg.st["act"]) if dg != null else 0
+	var color: Color = [Color(0.86, 0.8, 0.68, 0.75), Color(0.66, 0.67, 0.7, 0.8), Color(1.0, 0.42, 0.16, 0.95), Color(0.74, 0.5, 1.0, 0.9)][_biome]
+	var rise: float = [5.0, 5.0, 16.0, 11.0][_biome]
+	var life: float = [0.32, 0.34, 0.5, 0.6][_biome]
+	for i in count:
 		var d := Polygon2D.new()
-		var r := randf_range(1.5, 2.6)
+		var r := randf_range(1.5, 2.6) if _biome < 2 else randf_range(0.9, 1.7)
 		d.polygon = PackedVector2Array([Vector2(-r, 0), Vector2(0, -r), Vector2(r, 0), Vector2(0, r)])
-		d.color = Color(0.86, 0.8, 0.68, 0.75)
-		d.position = global_position + side + Vector2(randf_range(-3, 3), randf_range(-1, 2))
+		d.color = color.lightened(randf() * 0.25) if _biome >= 2 else color
+		d.position = at + Vector2(randf_range(-3, 3), randf_range(-1, 2)) * power
 		fx_root().add_child(d)
-		var drift := -velocity.normalized() * randf_range(4, 9) + Vector2(randf_range(-4, 4), randf_range(-8, -3))
+		var drift := -velocity.normalized() * randf_range(4, 9) * power + Vector2(randf_range(-4, 4) * power, -randf_range(0.5, 1.4) * rise)
 		var tw := d.create_tween().set_parallel()
-		tw.tween_property(d, "position", d.position + drift, 0.32).set_ease(Tween.EASE_OUT)
-		tw.tween_property(d, "scale", Vector2(2.0, 2.0), 0.32)
-		tw.tween_property(d, "modulate:a", 0.0, 0.32)
+		tw.tween_property(d, "position", d.position + drift, life).set_ease(Tween.EASE_OUT)
+		tw.tween_property(d, "scale", Vector2(2.0, 2.0) if _biome < 2 else Vector2(0.4, 0.4), life)
+		tw.tween_property(d, "modulate:a", 0.0, life)
 		tw.chain().tween_callback(d.queue_free)
+
+
+# ---------------------------------------------------------------- 망토 트레일
+## 등 뒤에 매달린 어두운 붉은색 띠. 마디마다 앞 마디를 조금씩 늦게 따라가서, 달리면 뒤로 끌리고 멈추면 관성으로 늦게 내려앉는다
+func _build_cape() -> void:
+	_cape = Line2D.new()
+	_cape.top_level = true
+	_cape.width = 7.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.75))
+	curve.add_point(Vector2(0.6, 1.0))
+	curve.add_point(Vector2(1.0, 0.45))
+	_cape.width_curve = curve
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.5, 0.09, 0.1))
+	grad.set_color(1, Color(0.27, 0.04, 0.07))
+	_cape.gradient = grad
+	_cape.joint_mode = Line2D.LINE_JOINT_ROUND
+	_cape.end_cap_mode = Line2D.LINE_CAP_ROUND
+	_cape.z_index = -1
+	add_child(_cape)
+
+
+func _update_cape(delta: float) -> void:
+	var back := Vector2.ZERO
+	if facing == "side":
+		back = Vector2(4.0 if facing_left else -4.0, 0.0)
+	var anchor := global_position + Vector2(0, -25.0 + spr.position.y) + back
+	if _cape_pts.size() != CAPE_N or _cape_pts[0].distance_to(anchor) > 120.0:      # 처음이거나 순간이동했으면 다시 편다
+		_cape_pts.clear()
+		for i in CAPE_N:
+			_cape_pts.append(anchor + Vector2(0, i * 3.2))
+	_cape_pts[0] = anchor
+	for i in range(1, CAPE_N):
+		var rest: Vector2 = _cape_pts[i - 1] + Vector2(0, 3.2)
+		_cape_pts[i] = _cape_pts[i].lerp(rest, minf(1.0, delta * (24.0 - i * 3.2)))
+		var d: Vector2 = _cape_pts[i] - _cape_pts[i - 1]
+		if d.length() > 6.5:
+			_cape_pts[i] = _cape_pts[i - 1] + d.normalized() * 6.5
+	_cape.points = PackedVector2Array(_cape_pts)
+	_cape.visible = not dead and spr.visible
+	_cape.z_index = 1 if facing == "up" else -1        # 등을 보이고 걸을 때만 몸 앞에 그린다
 
 
 func _start_squash() -> void:
@@ -385,7 +454,11 @@ func _dash(input: Vector2) -> void:
 	if dash_cd > 0.0 or _dash_t > 0.0:
 		return
 	var d: Dictionary = Game.combat["player_base"]["dash"]
+	_cancel_attack()
 	_dash_dir = input.normalized() if input != Vector2.ZERO else aim
+	_dash_real = true
+	_stretch(Vector2(1.35, 0.7) if absf(_dash_dir.x) >= absf(_dash_dir.y) else Vector2(0.7, 1.35))     # 가는 방향으로 길게 늘어난다
+	_puff(global_position, 9, 2.2)
 	_dash_t = float(d["duration"])
 	_dash_speed = float(d["distance"]) / float(d["duration"])
 	_invuln = float(d["invulnerable"])
@@ -398,7 +471,44 @@ func _dash(input: Vector2) -> void:
 		skill_cd += Game.cat("skill_cooldown_on_dash")
 
 
+## 대시 캔슬: 공격 후딜레이를 끊는다. 아직 판정 전이던 공격은 취소된다(스킬 시전 중에는 휘두르기를 건드리지 않는다)
+func _cancel_attack() -> void:
+	if _atk_cd > 0.0:
+		Game.test("dash_cancel", "남은 후딜레이 %.2f초" % _atk_cd)
+	_atk_id += 1
+	_atk_cd = 0.0
+	_pose_t = 0.0
+	_push_t = 0.0
+	if _skill_lock <= 0.0 and not _spin:
+		if _swing_tw != null and _swing_tw.is_valid():
+			_swing_tw.kill()
+		_swing = _rest()
+		_weapon_grow = 1.0
+
+
+func _stretch(s: Vector2) -> void:
+	if _squash != null and _squash.is_valid():
+		_squash.kill()
+	if _dash_tw != null and _dash_tw.is_valid():
+		_dash_tw.kill()
+	spr.scale = s
+
+
+## 대시가 끝난 순간: 반동으로 눌렸다가 탄성으로 돌아오고, 0.4초 동안 대시 강타를 낼 수 있다
+func _dash_end() -> void:
+	if not _dash_real:
+		return
+	_dash_real = false
+	_strike_t = float(Game.combat["player_base"]["dash"]["strike_window"])
+	_stretch(Vector2(0.85, 1.15) if absf(_dash_dir.x) >= absf(_dash_dir.y) else Vector2(1.15, 0.85))
+	_dash_tw = create_tween()
+	_dash_tw.tween_property(spr, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_moving = false          # 한 장짜리 갑옷의 걷기 스쿼시가 다시 시작되게
+	_puff(global_position, 6, 1.6)
+
+
 func _lunge(dir: Vector2, distance: float, time: float, invuln := 0.0) -> void:
+	_dash_real = false
 	_dash_dir = dir
 	_dash_t = time
 	_dash_speed = distance / maxf(time, 0.01)
@@ -504,6 +614,7 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 		"color": Color(1, 0.9, 0.6), "dur": 0.16, "spin": randf() * TAU})
 	_impact = maxf(_impact, float(opts.get("shake", 2.2)) + (2.0 if crit else 0.0))
 	_impact_crit = _impact_crit or crit
+	_react(e, kind, attack)
 	if opts.has("stun"):
 		e.say("기절", Color(1, 0.95, 0.5))
 		e.stun(float(opts["stun"]))
@@ -537,6 +648,76 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 				CombatFx.spawn(fx_root(), "bolt", {"pos": e.center() + Vector2(0, -36), "to": e.center(), "color": Color(1.0, 0.95, 0.4), "dur": 0.2})
 				e.take_hit(attack * Game.bless("chain_lightning"), {"color": Color(1.0, 0.95, 0.4), "text": "번개"})
 			Sfx.play("zap", 1.1, 0.08)
+
+
+## 원소 화학 반응. 이미 걸려 있던 상태이상에 맞는 공격이 들어오면 터진다(이번 타격이 거는 상태이상은 다음 타격부터).
+##   쇄빙: 빙결 + 전투 해머 또는 번개 속성 → 빙결 해제, 최대 체력 비례 피해
+##   맹독 폭발: 중독 + 화염 속성 → 중독 중첩을 터뜨려 주변에 광역 피해
+func _react(e: EnemyBase, kind: String, attack: float, force: Array = []) -> void:
+	if not is_instance_valid(e) or (not e.is_dummy and e.hp <= 0.0):
+		return
+	var elems: Array = [Game.weapon_element]
+	var mod := Game.modifier()
+	if mod.get("element") != null and not mod.get("on_" + kind, {}).is_empty():
+		elems.append(mod["element"])
+	elems.append_array(force)
+	var rules: Dictionary = Game.combat["element_rules"]
+	if e.has_status("frozen") and (Game.weapon_class == "hammer" or elems.has("lightning")):
+		var r: Dictionary = rules["shatter"]
+		e.statuses.erase("frozen")
+		var extra := minf(e.max_hp * float(r["boss_max_hp_ratio" if (e.is_boss or e.is_elite) else "max_hp_ratio"]), attack * float(r["cap_attack_mult"]))
+		var ice := Color(0.55, 0.85, 1.0)
+		CombatFx.shards(fx_root(), e.center(), [ice, Color.WHITE, Color(0.75, 0.93, 1.0)], 14, 1.25)
+		CombatFx.spawn(fx_root(), "ring", {"pos": e.center(), "r0": 6, "r1": 40, "color": ice, "dur": 0.3, "width": 4.0})
+		Sfx.play("freeze", 1.5)
+		Game.add_shake(4.5)
+		e.say("쇄빙!", Color(1.0, 0.9, 0.3))
+		e.take_hit(extra, {"color": ice, "text": "쇄빙"})
+		Game.test("combo_shatter", "%s 추가 피해 %.0f" % [e.display_name, extra])
+	if is_instance_valid(e) and e.has_status("poison") and elems.has("fire"):
+		var t: Dictionary = rules["toxic_blast"]
+		var stacks := int(e.statuses["poison"]["stacks"])
+		e.statuses.erase("poison")
+		var radius := float(t["radius"]) * _area()
+		var dmg := attack * float(t["damage_per_stack"]) * stacks
+		var green := Color(0.55, 0.95, 0.3)
+		var orange := Color(1.0, 0.5, 0.15)
+		CombatFx.spawn(fx_root(), "ring", {"pos": e.center(), "r0": 8, "r1": radius, "color": green, "dur": 0.34, "width": 5.0})
+		CombatFx.spawn(fx_root(), "ring", {"pos": e.center(), "r0": 4, "r1": radius * 0.7, "color": orange, "dur": 0.26, "width": 3.0})
+		CombatFx.shards(fx_root(), e.center(), [green, orange, Color(0.8, 1.0, 0.4)], 12, 1.4)
+		Sfx.play("boom", 1.1)
+		Game.add_shake(5.0)
+		e.say("맹독 폭발!", green)
+		var n := 0
+		for o in _in_circle(e.center(), radius):
+			n += 1
+			o.take_hit(dmg, {"color": orange, "text": "맹독 폭발"})
+			if o != e and is_instance_valid(o):
+				o.apply_status("burn", 1, attack)
+		Game.test("combo_toxic", "%s 중독 %d중첩 → 피해 %.0f, %d명" % [e.display_name, stacks, dmg, n])
+
+
+## --combotest : 가장 가까운 적에게 빙결→번개, 중독→화염을 차례로 넣어 두 반응을 눈으로 확인한다
+func _combo_test() -> void:
+	await _wait(1.2)
+	var e := _nearest_enemy(center(), 400.0)
+	if e == null:
+		return
+	e.statuses["frozen"] = {"t": 5.0, "stacks": 1}
+	await _wait(0.5)
+	_react(e, "basic", Game.attack(), ["lightning"])
+	await _wait(1.0)
+	if is_instance_valid(e):
+		e.apply_status("poison", 3, Game.attack())
+		await _wait(0.5)
+		_react(e, "basic", Game.attack(), ["fire"])
+
+
+## 소품 부수기: 원 안의 파괴 가능한 소품
+func _smash_circle(pos: Vector2, radius: float) -> void:
+	for b in get_tree().get_nodes_in_group("breakables"):
+		if b.center().distance_to(pos) <= radius + b.radius:
+			b.smash()
 
 
 ## 슬롯 2 부여 룬: 기본 공격(on_basic)과 스킬(on_skill)에 공통으로 얹힌다
@@ -723,10 +904,24 @@ func _basic() -> void:
 	var b: Dictionary = Game.weapon()["basic_attack"]
 	var speed := _attack_speed()
 	_since_attack = 0.0
+	# 대시 강타: 대시가 끝나고 0.4초 안의 첫 공격은 짧게 돌진하며 피해 +30%
+	var dd: Dictionary = Game.combat["player_base"]["dash"]
+	var strike := _strike_t > 0.0
+	_strike_t = 0.0
+	var smult := float(dd["strike_damage_mult"]) if strike else 1.0
+	if strike:
+		_say("대시 강타!", Color(1.0, 0.85, 0.4))
+		CombatFx.spawn(fx_root(), "ring", {"pos": global_position, "r0": 6, "r1": 26, "color": Color(1.0, 0.9, 0.6), "dur": 0.2, "width": 3.0})
+		Sfx.play("dash", 1.5)
+		Game.test("dash_strike", "피해 x%.2f" % smult)
+	_atk_id += 1
+	var my_id := _atk_id
 	if b["type"] == "melee_arc":
 		var combo: Array = b["combo"]
 		var hit: Dictionary = combo[_combo % combo.size()].duplicate()
 		hit["finisher"] = _combo % combo.size() == combo.size() - 1
+		hit["damage"] = float(hit["damage"]) * smult
+		Game.add_kick(aim * (8.0 if hit["finisher"] or strike else 6.0))
 		_combo += 1
 		_combo_reset = 0.9
 		_atk_cd = (float(hit["windup"]) + float(hit["recover"])) / speed
@@ -734,11 +929,11 @@ func _basic() -> void:
 		_combo_reset = maxf(0.9, _atk_cd + 0.45)
 		_combo_swing(hit["finisher"], float(hit["range"]) * _area())
 		# 휘두를 때마다 조준 방향으로 몸을 싣는다. 막타는 35px 돌진
-		_step_in(aim, maxf(35.0, float(hit.get("lunge", 0.0))) if hit["finisher"] else 10.0, 0.12 if hit["finisher"] else 0.07)
+		_step_in(aim, maxf(35.0, float(hit.get("lunge", 0.0))) if hit["finisher"] else (float(dd["strike_lunge"]) if strike else 10.0), 0.12 if hit["finisher"] else (0.1 if strike else 0.07))
 		if Game.weapon_class == "daggers":
 			offhand.position.x = 5.0 + (6.0 if _combo % 2 == 0 else 0.0)
 		await _wait(0.08 if hit["finisher"] else 0.04)     # 칼이 호의 한가운데를 지날 때 판정
-		if not is_inside_tree():
+		if not is_inside_tree() or my_id != _atk_id:      # 그 사이 대시로 끊었으면 판정도 없다
 			return
 		_melee(hit)
 	else:
@@ -747,7 +942,10 @@ func _basic() -> void:
 		_atk_cd = float(shot["interval"]) / speed
 		_pose_t = 0.15
 		_kick = 4.0
-		_shoot(float(shot["damage"]), float(shot["speed"]), float(shot["range"]), aim, "basic",
+		Game.add_kick(aim * 6.0)
+		if strike:
+			_step_in(aim, float(dd["strike_lunge"]) * 0.5, 0.08)
+		_shoot(float(shot["damage"]) * smult, float(shot["speed"]), float(shot["range"]), aim, "basic",
 			{"splash": float(b.get("splash_radius", 0.0)), "homing": Game.weapon_class == "staff"})
 
 
@@ -771,6 +969,10 @@ func _melee(hit: Dictionary) -> void:
 	o["finisher"] = hit.get("finisher", false)
 	for e in targets:
 		_deal(e, float(hit["damage"]), "basic", o)
+	for b in get_tree().get_nodes_in_group("breakables"):
+		var to: Vector2 = b.center() - origin
+		if to.length() <= radius + b.radius and (hit.get("finisher", false) or arc >= 360.0 or absf(aim.angle_to(to)) <= deg_to_rad(arc) * 0.5 + 0.2):
+			b.smash()
 
 
 ## 투사체 한 발. opts: splash(착탄 폭발 반경), homing, pierce, texture, size
@@ -846,6 +1048,7 @@ func _aoe(pos: Vector2, radius: float, mult: float, color: Color, opts: Dictiona
 	CombatFx.spawn(fx_root(), "ring", {"pos": pos, "r0": radius * 0.25, "r1": radius, "color": color, "dur": 0.26, "width": 4.0})
 	for e in _in_circle(pos + Vector2(0, -13), radius):
 		_deal(e, mult, "skill", opts)
+	_smash_circle(pos, radius)
 
 
 func _cast(s: Dictionary) -> void:

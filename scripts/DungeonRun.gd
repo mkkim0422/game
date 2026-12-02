@@ -36,6 +36,9 @@ var _bosses: Array = []
 var _wall_cells: Dictionary = {}
 var _cover: Array = []        # 투사체를 막는 엄폐물(기둥) 사각형
 var _props: Dictionary = {}
+var _lights: Array = []       # {"node": PointLight2D, "e": 기본 밝기, "speed", "phase"}
+var _light_tex: GradientTexture2D
+var _light_t := 0.0
 var _tex: Dictionary = {}
 var _used: Dictionary = {}
 var _chest: Sprite2D
@@ -92,6 +95,8 @@ func _ready() -> void:
 		rooms.append(room)
 		if r.has("geo"):
 			_build_geo(room, r["geo"])
+		if r["kind"] == "combat":
+			_place_breakables(room)
 		for h in r["hazards"]:
 			add_hazard(h, room["rect"])
 	rooms[0]["state"] = "cleared"
@@ -110,6 +115,7 @@ func _ready() -> void:
 		add_child(_chest)
 		_solid(_chest, 7.0)
 	_build_hud()
+	_build_atmosphere()
 	if Game.dev.has("droptest"):
 		_drop_test.call_deferred()
 	if Game.dev.has("leaktest"):
@@ -623,6 +629,170 @@ func _draw_props() -> void:
 				tiles.draw_texture_rect(_props["r1_c11"], Rect2(Vector2(c) * CELL + Vector2(24, 30), Vector2(48, 48)), false, Color(1, 1, 1, 0.8))
 
 
+# ---------------------------------------------------------------- 부서지는 소품
+## 전투 방 벽가에 상자·항아리·해골 더미·작은 수정을 놓는다. 충돌이 없고 벽에서 16px 안쪽 가장자리에만 둬서 길을 막지 않는다
+func _place_breakables(room: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Game.run.get("seed", 0)) * 131 + int(room["index"]) * 977 + 5
+	var kinds: Array = [["crate", "jar", "skulls"], ["crate", "jar", "crate"], ["crystal", "jar", "skulls"]][int(st["act"]) - 1]
+	var r: Rect2 = room["rect"]
+	var placed: Array = []
+	var want := rng.randi_range(5, 8)
+	for attempt in 60:
+		if placed.size() >= want:
+			break
+		var p := Vector2.ZERO
+		match rng.randi() % 4:
+			0: p = Vector2(r.position.x + 16, rng.randf_range(r.position.y + 50, r.end.y - 14))
+			1: p = Vector2(r.end.x - 16, rng.randf_range(r.position.y + 50, r.end.y - 14))
+			2: p = Vector2(rng.randf_range(r.position.x + 16, r.end.x - 16), r.end.y - 10)
+			_: p = Vector2(rng.randf_range(r.position.x + 16, r.end.x - 16), r.position.y + 46)
+		if attempt % 3 == 0:      # 셋 중 하나는 모서리로 몰아 무더기를 만든다
+			p = Vector2(r.position.x + 16 + rng.randf() * 26 if rng.randf() < 0.5 else r.end.x - 16 - rng.randf() * 26,
+				r.position.y + 46 + rng.randf() * 22 if rng.randf() < 0.5 else r.end.y - 10 - rng.randf() * 22)
+		p = p.round()
+		var ok := _prop_ok(room, p)
+		for d in room["doors"]:
+			if p.distance_to((Vector2(d) + Vector2(0.5, 0.5)) * CELL) < 105.0:
+				ok = false
+		for q in placed:
+			if p.distance_to(q) < 19.0:
+				ok = false
+		if not ok:
+			continue
+		placed.append(p)
+		var b := Destructible.new()
+		b.kind = kinds[rng.randi() % kinds.size()]
+		b.dungeon = self
+		b.position = p
+		add_child(b)
+
+
+## 소품이 부서졌다: 낮은 확률로 동전 몇 닢이나 작은 회복 구슬
+func on_break(b: Destructible) -> void:
+	var cfg: Dictionary = Game.expedition()["drops"]["breakable"]
+	Game.test("break", b.kind)
+	if state != "play":
+		return
+	var roll := randf()
+	if roll < float(cfg["gold_chance"]):
+		for i in randi_range(int(cfg["gold_coins"][0]), int(cfg["gold_coins"][1])):
+			_drop(b.global_position, {"kind": "gold", "amount": int(Game.expedition()["drops"]["gold_per_coin"])})
+	elif roll < float(cfg["gold_chance"]) + float(cfg["heal_chance"]):
+		_drop(b.global_position, {"kind": "heal", "id": "small"})
+
+
+# ---------------------------------------------------------------- 분위기: 조명·부유 입자
+func _light(pos: Vector2, color: Color, radius: float, energy: float) -> PointLight2D:
+	if _light_tex == null:
+		var grad := Gradient.new()
+		grad.set_color(0, Color(1, 1, 1, 1))
+		grad.set_color(1, Color(0, 0, 0, 1))
+		_light_tex = GradientTexture2D.new()
+		_light_tex.gradient = grad
+		_light_tex.width = 128
+		_light_tex.height = 128
+		_light_tex.fill = GradientTexture2D.FILL_RADIAL
+		_light_tex.fill_from = Vector2(0.5, 0.5)
+		_light_tex.fill_to = Vector2(1.0, 0.5)
+	var l := PointLight2D.new()
+	l.texture = _light_tex
+	l.texture_scale = radius * 2.0 / 128.0
+	l.color = color
+	l.energy = energy
+	l.position = pos
+	l.enabled = false          # 가까운 것만 _update_lights가 켠다(한 그림에 닿는 광원 수 제한)
+	add_child(l)
+	_lights.append({"node": l, "e": energy, "speed": randf_range(2.0, 4.5), "phase": randf() * TAU})
+	return l
+
+
+func _build_atmosphere() -> void:
+	var a := int(st["act"])
+	# 전체를 살짝 어둡게 눌러 광원 주변이 살아나게 한다
+	var cm := CanvasModulate.new()
+	cm.color = [Color(0.8, 0.84, 0.86), Color(0.86, 0.79, 0.77), Color(0.8, 0.78, 0.9)][a - 1]
+	add_child(cm)
+	var hero := _light(Vector2(0, -12), Color(1.0, 0.97, 0.9), 120.0, 0.45)       # 주인공 주변은 원래 밝기로
+	remove_child(hero)
+	player.add_child(hero)
+	hero.enabled = true
+	_lights.pop_back()
+	var warm: Color = [Color(1.0, 0.62, 0.25), Color(1.0, 0.5, 0.18), Color(0.7, 0.45, 1.0)][a - 1]
+	for room in rooms:
+		# 횃불: 북쪽 벽에 두 칸에 하나꼴
+		var cr: Rect2i = room["cells"]
+		for cx in range(cr.position.x, cr.end.x):
+			if (cx - cr.position.x) % 2 == 0 and _wall_cells.has(Vector2i(cx, cr.position.y - 1)):
+				var t := Torch.new()
+				t.color = warm
+				t.position = Vector2(cx + 0.5, cr.position.y) * CELL + Vector2(0, -26)
+				add_child(t)
+				_light(t.position + Vector2(0, 34), warm, 96.0, 0.75)
+		if room.has("geo"):
+			var g: Dictionary = room["geo"]
+			# 해자: 용암 강은 주황빛이 세게, 심연·공허는 옅게 올라온다
+			var glow: Color = [Color(0.35, 0.6, 1.0), Color(1.0, 0.45, 0.12), Color(0.6, 0.3, 1.0)][a - 1]
+			for ch in g["chasm"]:
+				var vertical: bool = ch.size.y > ch.size.x
+				var length: float = ch.size.y if vertical else ch.size.x
+				var n := maxi(2, int(length / (120.0 if a == 2 else 190.0)))
+				for i in n:
+					var k2 := (i + 0.5) / n
+					_light(ch.position + (Vector2(ch.size.x * 0.5, length * k2) if vertical else Vector2(length * k2, ch.size.y * 0.5)), glow,
+						100.0 if a == 2 else 80.0, 0.95 if a == 2 else 0.45)
+			for pd in g["pillars"]:
+				if pd["type"] == "crystal":
+					_light(pd["pos"] + Vector2(0, -22), Color(0.7, 0.45, 1.0), 76.0, 0.75)
+	# 화면 맨 위에 떠다니는 입자: 지하묘지 포자 · 용광로 상승 불티 · 첨탑 빛가루
+	hud.layer = 5
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	var ps := CPUParticles2D.new()
+	ps.position = Vector2(320, 180)
+	ps.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	ps.emission_rect_extents = Vector2(340, 200)
+	ps.amount = [44, 60, 52][a - 1]
+	ps.lifetime = [7.0, 4.5, 6.0][a - 1]
+	ps.preprocess = ps.lifetime
+	ps.direction = Vector2(0.3, -1)
+	ps.spread = [180.0, 25.0, 180.0][a - 1]
+	ps.gravity = [Vector2(2, -3), Vector2(3, -30), Vector2(0, -6)][a - 1]
+	ps.initial_velocity_min = [3.0, 8.0, 2.0][a - 1]
+	ps.initial_velocity_max = [9.0, 20.0, 7.0][a - 1]
+	ps.scale_amount_min = 1.0
+	ps.scale_amount_max = [2.4, 2.0, 2.2][a - 1]
+	ps.color = [Color(0.78, 0.95, 0.7), Color(1.0, 0.55, 0.15), Color(0.85, 0.72, 1.0)][a - 1]
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 0))
+	ramp.add_point(0.25, Color(1, 1, 1, [0.4, 0.85, 0.7][a - 1]))
+	ramp.add_point(0.7, Color(1, 1, 1, [0.3, 0.6, 0.5][a - 1]))
+	ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0))
+	ps.color_ramp = ramp
+	layer.add_child(ps)
+
+
+## 가까운 광원 11개만 켜고 일렁이게 한다
+func _update_lights(delta: float) -> void:
+	_light_t -= delta
+	var p := player.global_position
+	if _light_t <= 0.0:
+		_light_t = 0.25
+		var near: Array = []
+		for L in _lights:
+			var d: float = L["node"].position.distance_to(p)
+			L["node"].enabled = false
+			if d < 470.0:
+				near.append([d, L])
+		near.sort_custom(func(x, y) -> bool: return x[0] < y[0])
+		for i in mini(11, near.size()):
+			near[i][1]["node"].enabled = true
+	for L in _lights:
+		if L["node"].enabled:
+			L["node"].energy = float(L["e"]) * (0.86 + 0.1 * sin(_t * float(L["speed"]) + float(L["phase"])) + 0.05 * sin(_t * 13.0 + float(L["phase"]) * 3.0))
+
+
 func add_hazard(h: Dictionary, _room_rect: Rect2) -> void:
 	var hz := Hazard.new()
 	hz.kind = h["kind"]
@@ -812,7 +982,7 @@ func _collect(d: FieldDrop) -> void:
 	var cfg: Dictionary = Game.expedition()["drops"]
 	match d.kind:
 		"heal":
-			player.heal(Game.max_hp() * float(cfg["heal_ratio"]))
+			player.heal(Game.max_hp() * float(cfg["heal_ratio"]) * (float(cfg["breakable"]["small_heal_mult"]) if d.id == "small" else 1.0))
 			Sfx.play("bless", 1.7)
 			Game.test("orb_heal", "체력 %.0f" % player.hp)
 		"shield":
@@ -1325,6 +1495,7 @@ func _update_hud() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_update_hud()
+	_update_lights(delta)
 	if state == "play":
 		var p := player.global_position
 		for room in rooms:

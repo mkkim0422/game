@@ -75,6 +75,9 @@ func _physics_process(delta: float) -> void:
 		_finish()
 		return
 	# 기둥 같은 엄폐물에 닿으면 거기서 끝난다
+	for b in get_tree().get_nodes_in_group("breakables"):      # 지나가며 소품을 부순다(투사체는 멈추지 않는다)
+		if b.center().distance_to(global_position) <= b.radius + radius:
+			b.smash()
 	var dg := get_tree().get_first_node_in_group("dungeon")
 	if dg != null and dg.shot_blocked(global_position):
 		_finish()

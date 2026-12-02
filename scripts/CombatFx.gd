@@ -101,3 +101,28 @@ func _draw() -> void:
 				var flip := -1.0 if p.get("flip", false) else 1.0
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2(flip, 1.0))
 				draw_texture(tex, off - size * 0.5, Color(color, 0.55 * fade))
+
+
+## 픽셀 파편: 사방으로 튀어 올랐다가 바닥에 떨어져 사라진다(얼음 조각·부서진 상자·모루 불꽃)
+static func shards(parent: Node, pos: Vector2, colors: Array, count: int, power := 1.0) -> void:
+	for i in count:
+		var d := Polygon2D.new()
+		var r := randf_range(1.4, 3.0)
+		d.polygon = PackedVector2Array([Vector2(-r, -r * 0.6), Vector2(r, -r), Vector2(r * 0.7, r), Vector2(-r * 0.8, r * 0.7)])
+		d.color = colors[i % colors.size()]
+		d.position = pos
+		d.rotation = randf() * TAU
+		d.z_index = 8
+		parent.add_child(d)
+		var a := randf() * TAU
+		var v := Vector2(cos(a), sin(a) * 0.6) * randf_range(16.0, 44.0) * power
+		var up := randf_range(10.0, 24.0) * power
+		var land := pos + v + Vector2(0, randf_range(4.0, 10.0))
+		var tw := d.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(d, "position:x", land.x, 0.42).set_ease(Tween.EASE_OUT)
+		tw.tween_property(d, "position:y", pos.y + v.y * 0.4 - up, 0.18).set_ease(Tween.EASE_OUT)
+		tw.tween_property(d, "position:y", land.y, 0.24).set_delay(0.18).set_ease(Tween.EASE_IN)
+		tw.tween_property(d, "rotation", d.rotation + randf_range(-6.0, 6.0), 0.42)
+		tw.tween_property(d, "modulate:a", 0.0, 0.25).set_delay(0.5)
+		tw.chain().tween_callback(d.queue_free)
