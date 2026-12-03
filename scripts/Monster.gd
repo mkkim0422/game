@@ -18,7 +18,10 @@ var ai := "melee_chase"
 var damage := 5.0
 var speed := 55.0
 var player: Node2D = null
-var room := Rect2()           # 이 사각형(픽셀) 안에서만 움직인다
+var room := Rect2()           # 처음 놓인 방(픽셀). 깨어나면 방을 벗어나 복도 너머까지 쫓아간다
+var awake := false            # 던전에서는 플레이어가 다가오거나 맞기 전까지 잠들어 있다
+var _route_t := 0.0
+var _via := Vector2.ZERO
 var dungeon: Node = null      # 하수인 소환·처치 집계를 맡는 DungeonRun
 var affix := ""
 var is_add := false           # 소환된 하수인(보상·분열 없음)
@@ -131,12 +134,12 @@ func _move(dir: Vector2, delta: float, mult := 1.0) -> bool:
 
 ## 방 안이고 절벽 턱에 걸리지 않는 자리인가
 func _free(p: Vector2) -> bool:
-	if not room.grow(-14.0).has_point(p):
-		return false
-	if dungeon == null or not dungeon.is_blocked(room, p):
+	if dungeon == null:
+		return room.grow(-14.0).has_point(p)
+	if not dungeon.walk_solid(p):
 		return true
 	# 밀려서 이미 막힌 곳 안에 들어와 있으면 빠져나올 수 있게 움직임을 허용한다(안 그러면 그 자리에 영영 갇힌다)
-	return dungeon.is_blocked(room, global_position)
+	return dungeon.walk_solid(global_position) and not dungeon.wall_at(p)
 
 
 func _go(state: String, time: float) -> void:
@@ -162,6 +165,15 @@ func stagger(seconds: float, push: Vector2) -> void:
 		global_position = next
 
 
+func wake() -> void:
+	if awake:
+		return
+	awake = true
+	for other in get_tree().get_nodes_in_group("enemies"):
+		if other is Monster and not other.awake and not other.is_boss and other.global_position.distance_to(global_position) < 150.0:
+			other.wake.call_deferred()
+
+
 func _hit_player(mult := 1.0) -> void:
 	if _alive_player():
 		player.take_damage(damage * mult, {"from": self, "melee": true})
@@ -172,7 +184,7 @@ func _shoot(dir: Vector2, mult := 1.0, bullet_speed := 150.0) -> void:
 	b.velocity = dir.normalized() * bullet_speed
 	b.damage = damage * mult
 	b.color = element_color
-	b.bounds = room.grow(40.0)
+	b.bounds = dungeon.bounds() if dungeon != null else room.grow(40.0)
 	b.target = player
 	b.source = self
 	fx().add_child(b)
@@ -190,6 +202,14 @@ func _process(delta: float) -> void:
 		if _st <= 0.0:
 			_go("move", 0.0)
 		return
+	var to0: Vector2 = player.global_position - global_position
+	if not awake:
+		# 잠든 상태: 맞았거나, 플레이어가 가까이서 보이면 깨어나고 옆의 동료도 같이 깨운다
+		var see: bool = to0.length() < 250.0 and (room.has_point(player.global_position) or to0.length() < 90.0 or dungeon.sees(global_position, player.global_position))
+		if dungeon == null or not dungeon.has_method("sees") or hp < max_hp or (not is_boss and see):
+			wake()
+		else:
+			return
 	if is_disabled():
 		return
 	_cd -= delta
@@ -200,7 +220,14 @@ func _process(delta: float) -> void:
 	_aim = to
 	if dungeon != null:
 		_unstick = maxf(0.0, _unstick - delta)
-		var via: Vector2 = dungeon.route(global_position, player.global_position, _unstick > 0.0)
+		# 길찾기는 던전 전체 격자라 매 프레임 돌리지 않고 0.2초마다 새로 구한다(곧장 보이면 플레이어를 그대로 쫓는다)
+		_route_t -= delta
+		if _route_t <= 0.0 or global_position.distance_to(_via) < 6.0:
+			_route_t = randf_range(0.18, 0.26)
+			_via = dungeon.route(global_position, player.global_position, _unstick > 0.0)
+			if _via.distance_to(player.global_position) < 1.0:
+				_via = Vector2.INF
+		var via: Vector2 = player.global_position if _via == Vector2.INF else _via
 		_same_level = via.distance_to(player.global_position) < 1.0
 		if not _same_level:
 			to = via - global_position
@@ -362,7 +389,10 @@ func _slam(pos: Vector2, radius: float, windup: float, mult: float) -> void:
 func _leap() -> void:
 	_cd = 3.4
 	var dest: Vector2 = player.global_position
-	dest = dest.clamp(room.position + Vector2(16, 16), room.end - Vector2(16, 16))
+	if dungeon != null and dungeon.walk_solid(dest):
+		dest = global_position
+	elif dungeon == null:
+		dest = dest.clamp(room.position + Vector2(16, 16), room.end - Vector2(16, 16))
 	_go("windup", 1.0)
 	Telegraph.spawn(fx(), {"caster": self, "pos": dest, "shape": "circle", "radius": 32.0, "dur": 0.65, "color": element_color,
 		"on_fire": func(t: Telegraph) -> void:

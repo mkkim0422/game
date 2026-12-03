@@ -119,7 +119,12 @@ func _run(pattern: String) -> void:
 				"dur": 0.7 * quick, "color": element_color, "on_fire": _strike.bind(1.0)})
 			await _wait(0.7 * quick)
 			if _alive():
-				var dest := (global_position + to * length).clamp(room.position + Vector2(30, 30), room.end - Vector2(30, 30))
+				var dest := global_position
+				for step in range(1, 11):      # 벽·절벽에 닿기 전까지만 돌진한다
+					var cand: Vector2 = global_position + to * length * step / 10.0
+					if dungeon != null and dungeon.walk_solid(cand):
+						break
+					dest = cand
 				Sfx.play("dash", 0.6)
 				create_tween().tween_property(self, "global_position", dest, 0.16)
 			await _wait(0.5)

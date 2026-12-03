@@ -1,7 +1,8 @@
 extends Node2D
-## 던전 한 판. Game.run(월드맵에서 고른 스테이지·위험도 계약)을 읽어
-## 방을 만들고, 방에 들어가면 문을 잠그고 적을 내보내고, 다 잡으면 축복 석상을 세운다.
-## 보스를 잡거나 보상 방의 상자를 열면 정산 후 마을로 돌아간다. 죽어도 마을로 돌아간다.
+## 던전 한 판. Game.run(월드맵에서 고른 막·깊이·위험도 계약)을 읽어 방과 복도가 한 맵에 이어진 던전을 만든다.
+## 몬스터는 처음부터 방마다 서 있다가 플레이어가 다가오면 깨어나 복도를 건너 쫓아온다(문 잠김·방 클리어 팝업 없음).
+## 축복은 측면 방의 타로 제단에서 E로 고른다. T로 귀환 포탈을 열어 마을에 다녀올 수 있다(던전 상태 유지).
+## 맨 끝 보스 방을 비우면 정산 후 마을로 돌아간다. 죽어도 마을로 돌아간다.
 
 const CELL := DungeonGenerator.CELL
 const BG := [Color(0.035, 0.05, 0.05), Color(0.06, 0.035, 0.03), Color(0.04, 0.025, 0.07)]
@@ -12,6 +13,7 @@ const STATUE := preload("res://assets/tiles/biome_prop_r1_c10.png")
 const BRIDGE := preload("res://assets/tiles/biome_prop_r0_c3.png")
 const LAVA := preload("res://assets/tiles/biome_prop_r0_c4.png")
 const NAV := 16               # 길찾기 격자 한 칸(px)
+const MG := 4                 # 이동 가능 격자 한 칸(px)
 # 벽가 장식 소품. 보상 상자(r1_c2)·축복 석상(r1_c10)·계단(r0_c0)과 같은 그림은 헷갈리지 않게 쓰지 않는다
 const PROPS_TALL := {1: ["r1_c1", "rubble", "rubble", "r1_c1", "rubble"], 2: ["r1_c6", "rubble", "r1_c1", "rubble", "r1_c6"], 3: ["r1_c7", "r1_c8", "r1_c9", "r1_c1", "r1_c8"]}
 const PROPS_FLAT := {1: ["r1_c1", "rubble"], 2: ["r1_c6", "rubble"], 3: ["r1_c7", "rubble"]}
@@ -31,7 +33,6 @@ var rooms: Array = []
 var loot: Dictionary = {}
 var state := "play"           # play | bless | result | dead
 var _cur := 0                 # 지금 있는 방
-var _fight: Dictionary = {}   # 전투 중인 방
 var _bosses: Array = []
 var _wall_cells: Dictionary = {}
 var _cover: Array = []        # 투사체를 막는 엄폐물(기둥) 사각형
@@ -47,6 +48,27 @@ var _gold_found := 0          # 주운 동전
 var _end_lines: Array = []    # 주운 열쇠·룬·장비 상자 — 정산 화면에 적는다
 var _last_kill := Vector2.INF
 var _t := 0.0
+var _org := Vector2.ZERO      # 격자 원점(px). 던전 전체를 덮는다
+var _gw := 0
+var _gh := 0
+var _mgrid := PackedByteArray()   # 4px 칸마다 1 = 몬스터가 설 수 없는 곳(벽 12px 이내, 절벽·해자·기둥 6px 이내)
+var _nav: AStarGrid2D             # 던전 전체 16px 길찾기 격자(방과 복도가 한 장으로 이어진다)
+var _shrines: Array = []          # 타로 제단 {"node", "pos", "used", "light"}
+var _shrine: Dictionary = {}      # 지금 열어 본 제단
+var _portal: Node2D               # 귀환 포탈
+var _boss_room: Dictionary = {}
+var _boss_awake := false
+var _map_full: Image              # 지도 전체(16px = 1픽셀)
+var _map_seen: Image              # 그중 밝혀진 부분
+var _map_tex: ImageTexture
+var _map_t := 0.0
+var _minimap: Minimap
+var _prompt_l: Label
+var _near := ""                   # 지금 E로 쓸 수 있는 것: shrine | portal
+var _near_shrine: Dictionary = {}
+var parked := false               # 귀환 포탈로 마을에 가 있는 동안 true
+var _parked_layers: Array = []
+var _auto_portal := false
 
 # HUD
 var _hp_fill: ColorRect
@@ -102,6 +124,20 @@ func _ready() -> void:
 	rooms[0]["state"] = "cleared"
 	player.global_position = rooms[0]["rect"].get_center()
 	player.hp = Game.max_hp()
+	_build_grid()
+	for room in rooms:
+		match room["kind"]:
+			"combat":
+				_populate(room)
+			"boss":
+				_boss_room = room
+				_populate_boss(room)
+			"shrine":
+				_build_shrine(room)
+			_:
+				room["state"] = "cleared"
+	if not _shrines.is_empty():
+		Game.run["picks_left"] = _shrines.size()
 	player.died.connect(_on_player_died)
 	tiles.draw.connect(_draw_tiles)
 	tiles.queue_redraw()
@@ -115,9 +151,19 @@ func _ready() -> void:
 		add_child(_chest)
 		_solid(_chest, 7.0)
 	_build_hud()
+	_build_map()
 	_build_atmosphere()
 	if Game.dev.has("droptest"):
 		_drop_test.call_deferred()
+	if Game.dev.has("mapopen"):     # --mapopen : Tab 전체 지도를 켠 채로 시작(캡처용)
+		_minimap.overlay = true
+	if Game.dev.has("portal"):      # --portal : 시작하자마자 귀환 포탈을 연다(캡처용)
+		_open_portal.call_deferred()
+	if Game.dev.has("portalgo"):    # --portalgo : 포탈을 열고 바로 마을로(캡처용)
+		_open_portal.call_deferred()
+		get_tree().create_timer(1.0).timeout.connect(func() -> void: Game.portal_to_town(self))
+	if Game.dev.has("atshrine") and not _shrines.is_empty():      # --atshrine : 첫 제단 앞에서 시작(캡처용)
+		player.global_position = _shrines[0]["pos"] + Vector2(0, 30)
 	if Game.dev.has("leaktest"):
 		_leak_test()
 	_say_banner("%s  %s" % [_stage_code(), st["name"]], Game.GOLD, 2.2)
@@ -125,16 +171,14 @@ func _ready() -> void:
 	if Game.dev.has("bless"):       # --bless=b_split,b_dash_flame : 축복을 미리 들고 시작(테스트용)
 		for id in Game.dev["bless"].split(","):
 			Game.add_blessing(id)
-	if Game.dev.has("room"):        # --room=3 : 그 방 앞에서 시작(테스트용)
+	if Game.dev.has("room") and String(Game.dev["room"]).is_valid_int():        # --room=3 : 그 방 앞에서 시작(테스트용)
 		var n := clampi(int(Game.dev["room"]), 1, rooms.size() - 1)
-		for i in n:
-			rooms[i]["state"] = "cleared"
 		player.global_position = (Vector2(rooms[n]["doors"][0]) + Vector2(0.5, 0.5)) * CELL
 		_cur = n - 1
 
 
 func _stage_code() -> String:
-	return ("열쇠 던전 %d" % int(st["index"])) if st.has("mode") else ("%d-%d" % [st["act"], st["stage"]])
+	return ("열쇠 던전 %d" % int(st["index"])) if st.has("mode") else ("%d막 깊이 %d" % [st["act"], st["stage"]])
 
 
 # ---------------------------------------------------------------- 지형
@@ -200,20 +244,6 @@ func _build_geo(room: Dictionary, g: Dictionary) -> void:
 		pl.variant = i + room["index"]
 		pl.position = pd["pos"]
 		add_child(pl)
-	# 길찾기 격자: 막힌 곳에서 14px 안쪽 칸은 못 가는 칸. 계단·다리(폭 48px)는 가운데 한 줄 이상이 남는다
-	var rect: Rect2 = room["rect"]
-	var nav := AStarGrid2D.new()
-	nav.region = Rect2i(Vector2i.ZERO, Vector2i(rect.size / NAV))
-	nav.cell_size = Vector2(NAV, NAV)
-	nav.offset = rect.position + Vector2(NAV, NAV) * 0.5
-	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	nav.update()
-	for b in g["blocked"]:
-		var gb: Rect2 = b.grow(14.0)
-		for x in range(maxi(0, ceili((gb.position.x - nav.offset.x) / NAV)), mini(nav.region.size.x - 1, floori((gb.end.x - nav.offset.x) / NAV)) + 1):
-			for y in range(maxi(0, ceili((gb.position.y - nav.offset.y) / NAV)), mini(nav.region.size.y - 1, floori((gb.end.y - nav.offset.y) / NAV)) + 1):
-				nav.set_point_solid(Vector2i(x, y), true)
-	room["nav"] = nav
 
 
 ## 소품(석상·상자)을 통과하지 못하게 발밑에 둥근 콜라이더를 단다. 소품이 사라지면 같이 없어진다
@@ -322,14 +352,82 @@ func _regions(room: Dictionary) -> Dictionary:
 	return {"of": of, "islands": islands, "nodes": nx * ny}
 
 
-## 그 지점이 절벽·구덩이·기둥에 걸리는가 (몬스터 이동용. 플레이어는 콜라이더로 막힌다)
-func is_blocked(room_rect: Rect2, p: Vector2, pad := 6.0) -> bool:
+# ---------------------------------------------------------------- 이동 격자 · 길찾기 (던전 전체 한 장)
+func _fill(r: Rect2, v: int) -> void:
+	var x0 := maxi(0, int(floor((r.position.x - _org.x) / MG)))
+	var y0 := maxi(0, int(floor((r.position.y - _org.y) / MG)))
+	var x1 := mini(_gw, int(ceil((r.end.x - _org.x) / MG)))
+	var y1 := mini(_gh, int(ceil((r.end.y - _org.y) / MG)))
+	for y in range(y0, y1):
+		var row := y * _gw
+		for x in range(x0, x1):
+			_mgrid[row + x] = v
+
+
+## 던전 전체를 덮는 이동 격자(4px)와 길찾기 격자(16px)를 만든다. 방·복도·계단·다리가 모두 한 격자에 들어가
+## 몬스터가 복도를 건너 다른 방까지 쫓아올 수 있다.
+func _build_grid() -> void:
+	var lo := Vector2i(1 << 20, 1 << 20)
+	var hi := Vector2i(-(1 << 20), -(1 << 20))
+	for c in _wall_cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	_org = Vector2(lo) * CELL
+	_gw = (hi.x - lo.x + 1) * CELL / MG
+	_gh = (hi.y - lo.y + 1) * CELL / MG
+	_mgrid.resize(_gw * _gh)
+	_mgrid.fill(1)
+	for c in layout["cells"]:
+		_fill(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), 0)
+	for c in _wall_cells:
+		_fill(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)).grow(12.0), 1)
 	for room in rooms:
-		if room.has("geo") and room["rect"] == room_rect:
+		if room.has("geo"):
 			for b in room["geo"]["blocked"]:
-				if b.grow(pad).has_point(p):
-					return true
+				_fill(b.grow(6.0), 1)
+	_nav = AStarGrid2D.new()
+	_nav.region = Rect2i(0, 0, _gw * MG / NAV, _gh * MG / NAV)
+	_nav.cell_size = Vector2(NAV, NAV)
+	_nav.offset = _org + Vector2(NAV, NAV) * 0.5
+	_nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_nav.update()
+	# 길찾기 칸은 가운데와 사방 8px이 모두 비어 있어야 열린 칸이다(길이 벽·턱에 바짝 붙지 않게)
+	var k := NAV / MG
+	for y in _nav.region.size.y:
+		for x in _nav.region.size.x:
+			var gx := x * k + k / 2
+			var gy := y * k + k / 2
+			if _mgrid[gy * _gw + gx] == 1 or _mgrid[gy * _gw + gx - 2] == 1 or _mgrid[gy * _gw + gx + 2] == 1 \
+					or _mgrid[(gy - 2) * _gw + gx] == 1 or _mgrid[(gy + 2) * _gw + gx] == 1:
+				_nav.set_point_solid(Vector2i(x, y), true)
+
+
+## 몬스터가 설 수 없는 곳인가(벽·절벽·해자·기둥과 그 가장자리, 던전 밖)
+func walk_solid(p: Vector2) -> bool:
+	var gx := int(floor((p.x - _org.x) / MG))
+	var gy := int(floor((p.y - _org.y) / MG))
+	if gx < 0 or gy < 0 or gx >= _gw or gy >= _gh:
+		return true
+	return _mgrid[gy * _gw + gx] == 1
+
+
+## 예전 이름. pad가 크면(스폰 자리 고르기) 주변까지 본다
+func is_blocked(_room_rect: Rect2, p: Vector2, pad := 6.0) -> bool:
+	if walk_solid(p):
+		return true
+	if pad > 8.0:
+		var e := pad - 6.0
+		return walk_solid(p + Vector2(e, 0)) or walk_solid(p - Vector2(e, 0)) or walk_solid(p + Vector2(0, e)) or walk_solid(p - Vector2(0, e))
 	return false
+
+
+## 바닥이 아닌 곳(벽 속·던전 밖)인가 — 적 투사체가 여기서 사라진다
+func wall_at(p: Vector2) -> bool:
+	return not layout["cells"].has(Vector2i((p / CELL).floor()))
+
+
+func bounds() -> Rect2:
+	return Rect2(_org, Vector2(_gw, _gh) * MG)
 
 
 ## 그 지점이 엄폐물(기둥)에 가려지는가 — 플레이어·적 투사체가 여기서 터진다. 기둥은 위로 솟아 있어 윗쪽으로 조금 넓게 본다
@@ -340,98 +438,85 @@ func shot_blocked(p: Vector2) -> bool:
 	return false
 
 
-func _nav_cell(room: Dictionary, p: Vector2) -> Vector2i:
-	var nav: AStarGrid2D = room["nav"]
-	var c := Vector2i(((p - room["rect"].position) / NAV).floor())
-	return c.clamp(Vector2i.ZERO, nav.region.size - Vector2i.ONE)
-
-
-## 못 가는 칸이면 가장 가까운 갈 수 있는 칸
-func _nav_open(nav: AStarGrid2D, c: Vector2i) -> Vector2i:
-	if not nav.is_point_solid(c):
-		return c
-	for r in range(1, 7):
-		var best := c
-		var best_d := INF
-		for x in range(c.x - r, c.x + r + 1):
-			for y in range(c.y - r, c.y + r + 1):
-				var q := Vector2i(x, y)
-				if (absi(x - c.x) == r or absi(y - c.y) == r) and nav.is_in_boundsv(q) and not nav.is_point_solid(q):
-					var d := Vector2(q - c).length()
-					if d < best_d:
-						best_d = d
-						best = q
-		if best_d < INF:
-			return best
-	return c
+func _nav_cell(p: Vector2) -> Vector2i:
+	var c := Vector2i(((p - _org) / NAV).floor())
+	return c.clamp(Vector2i.ZERO, _nav.region.size - Vector2i.ONE)
 
 
 ## p에서 실제로 걸어서 닿는 가장 가까운 길찾기 칸. 벽이나 턱 가까이(길찾기로는 못 가는 칸)에 서 있을 때,
 ## 그냥 가까운 칸을 고르면 턱 너머(다른 층)의 칸이 잡혀 몬스터가 턱 밑에서 제자리걸음을 한다.
-func _nav_near(room: Dictionary, p: Vector2) -> Vector2i:
-	var nav: AStarGrid2D = room["nav"]
-	var c := _nav_cell(room, p)
-	if not nav.is_point_solid(c):
+func _nav_near(p: Vector2) -> Vector2i:
+	var c := _nav_cell(p)
+	if not _nav.is_point_solid(c):
 		return c
 	var best := c
 	var best_d := INF
-	for r in range(1, 5):
+	var loose := c
+	var loose_d := INF
+	for r in range(1, 6):
 		for x in range(c.x - r, c.x + r + 1):
 			for y in range(c.y - r, c.y + r + 1):
 				var q := Vector2i(x, y)
-				if (absi(x - c.x) == r or absi(y - c.y) == r) and nav.is_in_boundsv(q) and not nav.is_point_solid(q):
-					var center := nav.get_point_position(q)
-					var d := center.distance_to(p)
-					if d < best_d and _nav_clear(room, p, center):
-						best_d = d
+				if (absi(x - c.x) == r or absi(y - c.y) == r) and _nav.is_in_boundsv(q) and not _nav.is_point_solid(q):
+					var center := _nav.get_point_position(q)
+					var dd := center.distance_to(p)
+					if dd < loose_d:
+						loose_d = dd
+						loose = q
+					if dd < best_d and _nav_clear(p, center):
+						best_d = dd
 						best = q
 		if best_d < INF:
 			return best
-	return _nav_open(nav, c)
+	return loose
 
 
-## a에서 b까지 곧장 걸어갈 수 있는가 (8px마다 격자 칸을 본다. 방 밖은 열린 것으로 친다)
-func _nav_clear(room: Dictionary, a: Vector2, b: Vector2) -> bool:
-	# 길찾기 칸(16px)이 아니라 몬스터가 실제로 움직일 때 쓰는 규칙(막힌 곳에서 6px 이내는 못 감)으로 4px마다 본다.
-	# 칸으로 보면 벽 가까이(6~14px)에 선 몬스터는 어디로도 '곧장 못 간다'고 나와 모서리에서 제자리걸음을 했다.
+## a에서 b까지 곧장 걸어갈 수 있는가. 몬스터가 실제로 움직일 때 쓰는 이동 격자를 4px마다 본다(출발점은 보지 않는다)
+func _nav_clear(a: Vector2, b: Vector2) -> bool:
 	var steps := int(a.distance_to(b) / 4.0) + 1
 	for i in range(1, steps + 1):
-		var p := a.lerp(b, float(i) / steps)
-		for blk in room["geo"]["blocked"]:
-			if blk.grow(7.5).has_point(p):
-				return false
+		if walk_solid(a.lerp(b, float(i) / steps)):
+			return false
 	return true
 
 
+func sees(a: Vector2, b: Vector2) -> bool:
+	return _nav_clear(a, b)
+
+
 ## from에서 to로 가려면 지금 어디를 향해 걸어야 하는가. 곧장 갈 수 있으면 to 그대로,
-## 절벽·해자·기둥이 가로막으면 계단·다리·모서리를 도는 길의 다음 지점을 돌려준다.
+## 벽·절벽·해자·기둥이 가로막으면 복도·계단·다리·모서리를 도는 길의 다음 지점을 돌려준다.
 ## plain이면 질러가지 않고 길찾기 칸을 한 칸씩 따라간다(끼었을 때 빠져나오는 용도).
 func route(from: Vector2, to: Vector2, plain := false) -> Vector2:
+	if _nav == null:
+		return to
+	if not plain and _nav_clear(from, to):
+		return to
+	var a := _nav_near(from)
+	var b := _nav_near(to)
+	var path := _nav.get_point_path(a, b, true)
+	if path.size() <= 1:
+		return to
+	if plain:
+		return path[0] if from.distance_to(path[0]) > 3.0 else path[1]
+	# 곧장 보이는 가장 먼 지점까지 질러간다
+	for i2 in range(mini(path.size(), 16) - 1, 0, -1):
+		if _nav_clear(from, path[i2]):
+			return path[i2]
+	return path[0] if from.distance_to(path[0]) > 5.0 else path[1]
+
+
+func _room_at(p: Vector2) -> Dictionary:
+	var best: Dictionary = rooms[0]
+	var best_d := INF
 	for room in rooms:
-		if room.has("nav") and room["rect"].grow(8.0).has_point(from):
-			# 몬스터는 방 벽에서 14px 안쪽까지만 갈 수 있다. 벽에 붙은 플레이어나 가장자리 칸의 중심을 그대로 목표로 주면
-			# 닿지 못할 점을 향해 벽에 대고 제자리걸음을 하므로, 목표와 경유점을 모두 갈 수 있는 범위 안으로 당겨 준다.
-			var inner: Rect2 = room["rect"].grow(-15.0)
-			var goal := to.clamp(inner.position, inner.end)
-			if not plain and _nav_clear(room, from, goal):
-				return to
-			var nav: AStarGrid2D = room["nav"]
-			var a := _nav_near(room, from)
-			var b := _nav_near(room, goal)
-			var path := nav.get_point_path(a, b, true)
-			if path.size() <= 1:
-				return goal
-			if plain:
-				var p0: Vector2 = path[0].clamp(inner.position, inner.end)
-				return p0 if from.distance_to(p0) > 3.0 else path[1].clamp(inner.position, inner.end)
-			# 곧장 보이는 가장 먼 지점까지 질러간다
-			for i in range(mini(path.size(), 16) - 1, 0, -1):
-				var pi: Vector2 = path[i].clamp(inner.position, inner.end)
-				if _nav_clear(room, from, pi):
-					return pi
-			var q0: Vector2 = path[0].clamp(inner.position, inner.end)
-			return q0 if from.distance_to(q0) > 5.0 else path[1].clamp(inner.position, inner.end)
-	return to
+		if room["rect"].has_point(p):
+			return room
+		var dd: float = room["rect"].get_center().distance_to(p)
+		if dd < best_d:
+			best_d = dd
+			best = room
+	return best
 
 
 # ---------------------------------------------------------------- 입체 방 그리기
@@ -874,15 +959,17 @@ func _add_monster(m: Monster, pos: Vector2, room: Dictionary) -> void:
 	m.room = room["rect"]
 	m.dungeon = self
 	m.position = pos.clamp(room["rect"].position + Vector2(20, 20), room["rect"].end - Vector2(20, 20))
+	m.set_meta("room", room["index"])
 	enemies.add_child(m)
 	m.died.connect(_on_kill.bind(m))
 
 
 ## 보스·사제·분열 엘리트가 부른다. 하수인은 약하고 보상에 세지 않는다
 func spawn_add(id: String, pos: Vector2, hp_mult := 0.5) -> Monster:
-	var room: Dictionary = _fight if not _fight.is_empty() else rooms[_cur]
+	var room: Dictionary = _room_at(pos)
 	var m := spawn(id, pos, room, false, hp_mult)
 	m.is_add = true
+	m.awake = true
 	return m
 
 
@@ -910,6 +997,13 @@ func _on_kill(m: Monster) -> void:
 	if not m.is_add:
 		Game.bounty_kill(String(m.get_meta("mid", "")))
 	_drop_kill(m)
+	# 그 방에 원래 있던 몬스터를 다 잡았으면 방을 비운 것으로 친다(어디로 끌고 가서 잡았든 상관없다)
+	var ri := int(m.get_meta("room", -1))
+	if ri >= 0 and not m.is_add and rooms[ri]["state"] != "cleared":
+		for o in _alive():
+			if o != m and not o.is_add and int(o.get_meta("room", -1)) == ri:
+				return
+		_clear(rooms[ri])
 
 
 # ---------------------------------------------------------------- 필드 드랍
@@ -1054,55 +1148,9 @@ func _collect(d: FieldDrop) -> void:
 			Game.test("pickup_chest", Game.item_name(it))
 
 
-func _enter(room: Dictionary) -> void:
-	_cur = room["index"]
-	if room["kind"] == "trap" or room["kind"] == "reward":
-		room["state"] = "cleared"
-		return
-	room["state"] = "fight"
-	_fight = room
-	_auto_path.clear()
-	Sfx.play("door")
-	for d in room["doors"]:
-		var body := StaticBody2D.new()
-		body.position = Vector2(d) * CELL
-		var col := CollisionShape2D.new()
-		var shape := RectangleShape2D.new()
-		shape.size = Vector2(CELL, CELL)
-		col.shape = shape
-		col.position = Vector2(CELL, CELL) * 0.5
-		body.add_child(col)
-		var spr := Sprite2D.new()
-		spr.texture = _tex["wall"]
-		spr.centered = false
-		spr.region_enabled = true
-		spr.region_rect = _used["wall"]
-		spr.scale = Vector2(CELL, CELL) / _used["wall"].size
-		spr.modulate = Color(1.0, 0.55, 0.5, 0.0)
-		body.add_child(spr)
-		add_child(body)
-		create_tween().tween_property(spr, "modulate:a", 0.95, 0.25)
-		room["door_nodes"].append(body)
-
+## 전투 방에 몬스터를 미리 세워 둔다. 플레이어가 다가오기 전까지는 잠들어 있다
+func _populate(room: Dictionary, extra_elite := false) -> void:
 	var rect: Rect2 = room["rect"]
-	if room["kind"] == "boss":
-		var b: Dictionary = st["boss"]
-		var count := int(b.get("count", 1))
-		var base: Dictionary = _monster_def(String(b.get("base", "")))
-		if not b.has("base"):
-			base = {"id": "", "name": b["name"], "ai": "melee_chase", "speed": 60, "hp": 1, "damage": 1}
-		for i in count:
-			var boss := Boss.new()
-			boss.configure_boss(b, float(b["hp"]) / count * (1.0 + Game.contract("enemy_hp")), float(b["damage"]) * (1.0 + Game.contract("enemy_damage")), base)
-			_add_monster(boss, rect.get_center() + Vector2((i - (count - 1) * 0.5) * 80.0, -30), room)
-			_bosses.append(boss)
-		_boss_l.text = b["name"]
-		_boss_box.visible = true
-		_say_banner(b["name"], Color(1.0, 0.4, 0.3), 2.0)
-		Game.test("boss_spawn", "%s 체력 %d 피해 %.1f" % [b["name"], int(b["hp"]), float(b["damage"])])
-		Game.snap("boss", 4.0)
-		Game.snap("boss2", 9.0)
-		return
 	var pool: Array = st.get("enemy_pool", st.get("enemies", []))
 	var per: Array = st.get("enemies_per_room", [5, 8])
 	var n := int(round(randi_range(int(per[0]), int(per[1])) * (1.0 + Game.contract("enemy_count"))))
@@ -1111,35 +1159,66 @@ func _enter(room: Dictionary) -> void:
 		elites = 1
 	elif int(st.get("order", 9)) >= 3 and randf() < 0.18:
 		elites = 1
-	if Game.dev.has("elite"):
+	if Game.dev.has("elite") or extra_elite:
 		elites = 1
 	room["elite"] = elites > 0
+	room["state"] = "fight"
 	for i in n:
 		var pos := rect.get_center()
-		for attempt in 20:
+		for attempt in 30:
 			pos = Vector2(randf_range(rect.position.x + 40, rect.end.x - 40), randf_range(rect.position.y + 40, rect.end.y - 40))
-			if pos.distance_to(player.global_position) > 130.0 and not is_blocked(rect, pos, 14.0):
+			if not is_blocked(rect, pos, 14.0):
 				break
-		spawn(pool[randi() % pool.size()], pos, room, i < elites)
-	Game.test("room_enter", "방 %d: 적 %d마리 (엘리트 %d)" % [room["index"], n, elites])
-	Game.snap("fight", 2.5)
+		spawn(pool[randi() % pool.size()], pos, room, i < elites, 2.2 if extra_elite and i < elites else 1.0)
+	Game.test("room_spawn", "방 %d: 적 %d마리 (엘리트 %d)" % [room["index"], n, elites])
 
 
+## 맨 끝 방: 보스가 있는 깊이면 보스, 아니면 정예 수문장 무리
+func _populate_boss(room: Dictionary) -> void:
+	var rect: Rect2 = room["rect"]
+	room["state"] = "fight"
+	if not st.has("boss"):
+		_populate(room, true)
+		return
+	var b: Dictionary = st["boss"]
+	var count := int(b.get("count", 1))
+	var base: Dictionary = _monster_def(String(b.get("base", "")))
+	if not b.has("base"):
+		base = {"id": "", "name": b["name"], "ai": "melee_chase", "speed": 60, "hp": 1, "damage": 1}
+	for i in count:
+		var boss := Boss.new()
+		boss.configure_boss(b, float(b["hp"]) / count * (1.0 + Game.contract("enemy_hp")), float(b["damage"]) * (1.0 + Game.contract("enemy_damage")), base)
+		_add_monster(boss, rect.get_center() + Vector2((i - (count - 1) * 0.5) * 80.0, -30), room)
+		_bosses.append(boss)
+	Game.test("boss_spawn", "%s 체력 %d 피해 %.1f" % [b["name"], int(b["hp"]), float(b["damage"])])
+
+
+## 보스 방에 들어서면 보스가 깨어난다(문은 잠기지 않는다)
+func _wake_boss() -> void:
+	_boss_awake = true
+	for m in _alive():
+		if int(m.get_meta("room", -1)) == int(_boss_room["index"]):
+			m.awake = true
+	if st.has("boss"):
+		_boss_l.text = st["boss"]["name"]
+		_boss_box.visible = true
+		_say_banner(st["boss"]["name"], Color(1.0, 0.4, 0.3), 2.0)
+	else:
+		_say_banner("수문장", Color(1.0, 0.55, 0.35), 1.6)
+	Sfx.play("door")
+	Game.test("boss_wake", "")
+	Game.snap("boss", 4.0)
+	Game.snap("boss2", 9.0)
+
+
+## 방 하나의 몬스터를 다 잡았다: 팝업 없이 재료만 떨어진다. 보스 방이면 정산으로
 func _clear(room: Dictionary) -> void:
 	room["state"] = "cleared"
-	_fight = {}
-	for d in room["door_nodes"]:
-		d.queue_free()
-	room["door_nodes"].clear()
-	for b in enemies.get_children():
-		if b is EnemyBullet:
-			b.queue_free()
-	Sfx.play("door", 1.4)
 	Game.test("room_clear", "방 %d" % room["index"])
 	if Game.bless("heal_on_room_clear") > 0.0:
 		player.heal(Game.bless("heal_on_room_clear"))
 	# 방마다 재료를 굴려 마지막에 쓰러진 적 자리에서 바닥에 뿌린다(주워야 정산에 들어간다)
-	var at: Vector2 = _last_kill if _last_kill != Vector2.INF and room["rect"].has_point(_last_kill) else room["rect"].get_center()
+	var at: Vector2 = _last_kill if _last_kill != Vector2.INF else room["rect"].get_center()
 	for id in st.get("drops", {}):
 		var range_: Array = st["drops"][id]
 		var got := int(round(randi_range(int(range_[0]), int(range_[1])) * _drop_rate()))
@@ -1147,29 +1226,87 @@ func _clear(room: Dictionary) -> void:
 			_drop_material(at, id, got)
 	if room["kind"] == "boss":
 		_boss_box.visible = false
-		_say_banner("보스 처치!", Game.GOLD, 2.0)
+		for o in _alive():      # 남은 하수인은 함께 쓰러진다
+			if o.is_add:
+				o.take_hit(o.max_hp * 10.0, {})
+		_say_banner("보스 처치!" if st.has("boss") else "수문장 처치!", Game.GOLD, 2.0)
 		_drop_final(at)
 		await get_tree().create_timer(3.3).timeout
 		_finish()
+
+
+# ---------------------------------------------------------------- 타로 제단
+func _build_shrine(room: Dictionary) -> void:
+	room["state"] = "cleared"
+	var pos: Vector2 = room["rect"].get_center()
+	var s := Sprite2D.new()
+	s.texture = STATUE
+	s.scale = Vector2(1.8, 1.8)
+	s.offset = Vector2(0, -12)
+	s.position = pos
+	s.modulate = Color(1.25, 1.12, 0.8)
+	add_child(s)
+	_solid(s, 5.0)
+	var l := _light(pos + Vector2(0, -14), Color(1.0, 0.85, 0.45), 110.0, 1.1)
+	_shrines.append({"node": s, "pos": pos, "used": false, "light": l, "room": room["index"]})
+
+
+func _use_shrine(sh: Dictionary) -> void:
+	if sh["used"] or state != "play":
 		return
-	# 방을 비우면 남은 전리품이 한꺼번에 날아온다
-	get_tree().call_group("drops", "pull_all")
-	Game.snap("scatter", 0.3)
-	Game.snap("magnet", 0.75)
-	_say_banner("방 클리어!", Color(0.6, 1.0, 0.7), 1.2)
-	if int(Game.run["picks_left"]) > 0:
-		var s := Sprite2D.new()
-		s.texture = STATUE
-		s.scale = Vector2(0.2, 0.2)
-		s.offset = Vector2(0, -12)
-		s.position = room["spot"]
-		add_child(s)
-		create_tween().tween_property(s, "scale", Vector2(1.8, 1.8), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		CombatFx.spawn($Fx, "ring", {"pos": s.position, "r0": 6, "r1": 70, "color": Color(0.5, 0.95, 1.0), "dur": 0.6, "width": 4.0})
-		Sfx.play("bless")
-		room["statue"] = s
-		room["statue_t"] = _t + 0.7
-		_solid(s, 5.0)
+	_shrine = sh
+	Sfx.play("bless")
+	CombatFx.spawn($Fx, "ring", {"pos": sh["pos"], "r0": 6, "r1": 70, "color": Color(1.0, 0.88, 0.5), "dur": 0.6, "width": 4.0})
+	Game.test("shrine_open", "제단 방 %d" % sh["room"])
+	_open_blessing(sh)
+
+
+# ---------------------------------------------------------------- 귀환 포탈
+func _open_portal() -> void:
+	if state != "play" or parked:
+		return
+	if _portal != null and is_instance_valid(_portal):
+		_portal.queue_free()
+	_portal = Portal.new()
+	_portal.position = player.global_position
+	add_child(_portal)
+	Sfx.play("skill")
+	_say_banner("귀환 포탈", Color(0.5, 0.8, 1.0), 1.0)
+	Game.test("portal_open", "(%.0f, %.0f)" % [_portal.position.x, _portal.position.y])
+
+
+func portal_pos() -> Vector2:
+	return _portal.position if _portal != null and is_instance_valid(_portal) else Vector2.INF
+
+
+## 마을에 다녀오는 동안 던전을 통째로 멈춰 둔다(노드는 그대로 살아 있어 몬스터·지도·제단 상태가 유지된다)
+func set_parked(on: bool) -> void:
+	parked = on
+	if on:
+		_parked_layers.clear()
+		for n in find_children("*", "CanvasLayer", true, false):
+			if n.visible:
+				_parked_layers.append(n)
+				n.visible = false
+		visible = false
+		process_mode = Node.PROCESS_MODE_DISABLED
+		RenderingServer.set_default_clear_color(Color.BLACK)
+	else:
+		process_mode = Node.PROCESS_MODE_INHERIT
+		visible = true
+		for n in _parked_layers:
+			if is_instance_valid(n):
+				n.visible = true
+		_parked_layers.clear()
+		RenderingServer.set_default_clear_color(BG[int(st["act"]) - 1])
+		$Player/Camera.make_current()
+		player.can_move = true
+		player.refresh_loadout()
+		if _portal != null and is_instance_valid(_portal):
+			_portal.queue_free()      # 돌아오면 포탈은 닫힌다
+		_portal = null
+		_say_banner("던전으로 복귀", Color(0.5, 0.8, 1.0), 1.2)
+		Game.test("portal_return", "살아 있는 적 %d · 쓴 제단 %d" % [_alive().size(), _shrines.filter(func(s) -> bool: return s["used"]).size()])
 
 
 # ---------------------------------------------------------------- 축복 3지선다
@@ -1253,13 +1390,13 @@ func _pick(i: int) -> void:
 	_bless_ui = null
 	state = "play"
 	player.can_move = true
-	for room in rooms:
-		if room["statue"] != null:
-			var s: Sprite2D = room["statue"]
-			room["statue"] = null
-			var tw := s.create_tween()
-			tw.tween_property(s, "modulate:a", 0.0, 0.4)
-			tw.tween_callback(s.queue_free)
+	if not _shrine.is_empty():
+		_shrine["used"] = true
+		_shrine["node"].modulate = Color(0.45, 0.45, 0.5)      # 쓴 제단은 빛을 잃는다
+		for li in _lights:
+			if li["node"] == _shrine["light"]:
+				li["e"] = 0.0
+		_shrine = {}
 	CombatFx.spawn($Fx, "ring", {"pos": player.global_position, "r0": 8, "r1": 60, "color": RARITY_COLOR[b["rarity"]], "dur": 0.5, "width": 4.0})
 	_say_banner(b["name"], RARITY_COLOR[b["rarity"]], 1.4)
 	_refresh_bless_list()
@@ -1426,7 +1563,7 @@ func _build_hud() -> void:
 	hud.add_child(_hp_l)
 
 	_bless_l = Game.label("", 12, Color(0.6, 0.95, 1.0))
-	_bless_l.position = Vector2(440, 5)
+	_bless_l.position = Vector2(440, 116)
 	_bless_l.size = Vector2(192, 0)
 	_bless_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(_bless_l)
@@ -1465,6 +1602,16 @@ func _build_hud() -> void:
 	_boss_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_l.position = Vector2(210, 6)
 	_boss_box.add_child(_boss_l)
+
+	_prompt_l = Game.label("", 12, Color(1.0, 0.95, 0.7))
+	_prompt_l.size = Vector2(640, 16)
+	_prompt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_l.position = Vector2(0, 262)
+	_prompt_l.visible = false
+	hud.add_child(_prompt_l)
+	var keys := Game.label("T 귀환 포탈 · Tab 지도", 12, Color(1, 1, 1, 0.55))
+	keys.position = Vector2(500, 340)
+	hud.add_child(keys)
 
 	_banner = Game.label("", 16, Color.WHITE)
 	_banner.add_theme_font_override("font", Game.BOLD)
@@ -1507,7 +1654,7 @@ func _update_hud() -> void:
 			total += 1
 			if room["state"] == "cleared":
 				done += 1
-	_info_l.text = "방 %d/%d · 처치 %d · 남은 축복 %d" % [done, total, Game.run["kills"], Game.run["picks_left"]]
+	_info_l.text = "구역 %d/%d · 처치 %d · 남은 제단 %d" % [done, total, Game.run["kills"], _shrines.filter(func(s) -> bool: return not s["used"]).size()]
 	_slot_l[0].text = "좌클릭 " + Game.weapon()["basic_attack"]["name"]
 	var skill := Game.skill_def()
 	if player.skill_charges > 0:
@@ -1533,21 +1680,118 @@ func _process(delta: float) -> void:
 	_t += delta
 	_update_hud()
 	_update_lights(delta)
+	_near = ""
 	if state == "play":
 		var p := player.global_position
 		for room in rooms:
-			if room["state"] == "idle" and room["rect"].grow(-30.0).has_point(p):
-				_enter(room)
-			elif room["rect"].has_point(p):
+			if room["rect"].has_point(p):
 				_cur = room["index"]
-			if room["statue"] != null and _t > float(room["statue_t"]) and p.distance_to(room["statue"].position) < 30.0:
-				_open_blessing(room)
-				break
-		if not _fight.is_empty() and _fight["state"] == "fight" and _alive().is_empty():
-			_clear(_fight)
+		for sh in _shrines:
+			if not sh["used"] and p.distance_to(sh["pos"]) < 40.0:
+				_near = "shrine"
+				_near_shrine = sh
+		if _near == "" and _portal != null and is_instance_valid(_portal) and p.distance_to(_portal.position) < 30.0:
+			_near = "portal"
+		if not _boss_awake and not _boss_room.is_empty() and _boss_room["state"] == "fight":
+			var hurt := false
+			for b in _bosses:
+				if is_instance_valid(b) and b.hp < b.max_hp:
+					hurt = true
+			if hurt or _boss_room["rect"].grow(-24.0).has_point(p):
+				_wake_boss()
 		if _chest != null and not _chest_open and state == "play" and p.distance_to(_chest.position) < 26.0:
 			_open_chest()
+		_map_t -= delta
+		if _map_t <= 0.0:
+			_map_t = 0.12
+			_reveal(p)
+	_prompt_l.visible = _near != ""
+	if _near == "shrine":
+		_prompt_l.text = "[E] 타로 제단 — 축복을 고른다"
+	elif _near == "portal":
+		_prompt_l.text = "[E] 귀환 포탈 — 에테르 광장으로 (던전은 그대로 남는다)"
 	_auto(delta)
+
+
+# ---------------------------------------------------------------- 지도 (미니맵·Tab 전체 지도가 같이 쓴다)
+## 16px = 1픽셀 지도를 만든다. _map_full은 전체, _map_seen은 플레이어가 지나가며 밝힌 부분
+func _build_map() -> void:
+	var w := _nav.region.size.x
+	var h := _nav.region.size.y
+	_map_full = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	_map_seen = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var floor_c := Color(0.62, 0.57, 0.46)
+	var hall_c := Color(0.5, 0.47, 0.4)
+	var block_c := Color(0.3, 0.27, 0.24)
+	var wall_c := Color(0.16, 0.14, 0.13)
+	var corridor: Dictionary = layout.get("corridor", {})
+	for y in h:
+		for x in w:
+			var wp := _org + (Vector2(x, y) + Vector2(0.5, 0.5)) * NAV
+			var c := Vector2i((wp / CELL).floor())
+			if layout["cells"].has(c):
+				var blocked := false
+				if not corridor.has(c):
+					var gx := int((wp.x - _org.x) / MG)
+					var gy := int((wp.y - _org.y) / MG)
+					blocked = _mgrid[gy * _gw + gx] == 1 and not _near_wall(wp)
+				_map_full.set_pixel(x, y, block_c if blocked else (hall_c if corridor.has(c) else floor_c))
+			elif _wall_cells.has(c):
+				# 바닥과 맞닿은 벽 테두리 한 줄만 그린다
+				for o in [Vector2(NAV, 0), Vector2(-NAV, 0), Vector2(0, NAV), Vector2(0, -NAV)]:
+					if layout["cells"].has(Vector2i(((wp + o) / CELL).floor())):
+						_map_full.set_pixel(x, y, wall_c)
+						break
+	if Game.dev.has("revealall"):
+		_map_seen.copy_from(_map_full)
+	_map_tex = ImageTexture.create_from_image(_map_seen)
+	_minimap = Minimap.new()
+	_minimap.dungeon = self
+	hud.add_child(_minimap)
+
+
+func _near_wall(wp: Vector2) -> bool:
+	for o in [Vector2(14, 0), Vector2(-14, 0), Vector2(0, 14), Vector2(0, -14)]:
+		if wall_at(wp + o):
+			return true
+	return false
+
+
+## 플레이어 주변 시야 반경만큼 안개를 걷는다
+func _reveal(p: Vector2) -> void:
+	var c := Vector2i(((p - _org) / NAV).floor())
+	var r := 11
+	var changed := false
+	for y in range(maxi(0, c.y - r), mini(_map_full.get_height(), c.y + r + 1)):
+		for x in range(maxi(0, c.x - r), mini(_map_full.get_width(), c.x + r + 1)):
+			if (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) <= r * r and _map_seen.get_pixel(x, y).a == 0.0:
+				var col := _map_full.get_pixel(x, y)
+				if col.a > 0.0:
+					_map_seen.set_pixel(x, y, col)
+					changed = true
+	if changed:
+		_map_tex.update(_map_seen)
+
+
+func map_px(world: Vector2) -> Vector2:
+	return (world - _org) / NAV
+
+
+func map_seen(world: Vector2) -> bool:
+	var c := Vector2i(map_px(world).floor())
+	return c.x >= 0 and c.y >= 0 and c.x < _map_seen.get_width() and c.y < _map_seen.get_height() and _map_seen.get_pixel(c.x, c.y).a > 0.0
+
+
+func seen_ratio() -> float:
+	var total := 0
+	var seen := 0
+	for y in _map_full.get_height():
+		for x in _map_full.get_width():
+			if _map_full.get_pixel(x, y).a > 0.0:
+				total += 1
+				if _map_seen.get_pixel(x, y).a > 0.0:
+					seen += 1
+	return float(seen) / maxf(1.0, total)
 
 
 ## 보물 상자: 열쇠·룬·장비 상자가 튀어나오고, 다 빨려 들어온 뒤 정산한다
@@ -1565,6 +1809,8 @@ func _open_chest() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if parked:
+		return
 	if state == "bless" and e is InputEventKey and e.pressed and not e.echo:
 		var i: int = e.physical_keycode - KEY_1
 		if i >= 0 and i < _offer.size():
@@ -1574,11 +1820,23 @@ func _unhandled_input(e: InputEvent) -> void:
 		var enter: bool = e is InputEventKey and e.pressed and (e.physical_keycode == KEY_ENTER or e.physical_keycode == KEY_KP_ENTER)
 		if click or enter or e.is_action_pressed("interact"):
 			_leave()
+	elif state == "play":
+		if e.is_action_pressed("interact"):
+			if _near == "shrine":
+				_use_shrine(_near_shrine)
+			elif _near == "portal":
+				Game.portal_to_town(self)
+		elif e is InputEventKey and e.pressed and not e.echo:
+			if e.physical_keycode == KEY_T:
+				_open_portal()
+			elif e.physical_keycode == KEY_TAB:
+				_minimap.overlay = not _minimap.overlay
+				Sfx.play("ui")
 
 
 # ---------------------------------------------------------------- 자동 테스트(--autoplay): 스스로 싸우고 다음 방으로 간다
 func _auto(delta: float) -> void:
-	if not Game.dev.has("autoplay"):
+	if not Game.dev.has("autoplay") or parked:
 		return
 	player.auto_move = Vector2.ZERO
 	var p := player.global_position
@@ -1587,7 +1845,7 @@ func _auto(delta: float) -> void:
 			_pick(int(Game.dev.get("pick", "0")) % _offer.size())
 		return
 	if state == "result" or state == "dead":
-		if _overlay != null and _t > _card_ready + 2.5:
+		if _t > _card_ready + 1.0:
 			_leave()
 		return
 	# 예고 장판 피하기 (--nododge 면 서서 맞는다)
@@ -1602,44 +1860,48 @@ func _auto(delta: float) -> void:
 					away = Vector2.RIGHT
 				player.auto_move = away.normalized()
 				return
+	# 싸울 상대: 깨어난 적이 먼저, 없으면 보스 방 밖의 가장 가까운 적
 	var target: Monster = null
 	var best := INF
+	var awake_n := 0
+	var boss_i := -1 if _boss_room.is_empty() else int(_boss_room["index"])
 	for m in _alive():
-		var d: float = m.global_position.distance_to(p)
-		if d < best:
-			best = d
+		var dm: float = m.global_position.distance_to(p)
+		if m.awake:
+			awake_n += 1
+			dm -= 100000.0
+		elif int(m.get_meta("room", -1)) == boss_i:
+			dm += 100000.0      # 보스 방은 제단을 다 쓴 뒤 마지막에
+		if dm < best:
+			best = dm
 			target = m
-	if target != null:
+	# --portaltest : 한 번, 주변이 조용할 때 포탈을 열어 마을에 다녀온다
+	if Game.dev.has("portaltest") and not _auto_portal and awake_n == 0 and _t > 5.0 and int(Game.run["kills"]) >= 3:
+		_auto_portal = true
+		_open_portal()
+		Game.test("portal_before", "살아 있는 적 %d · 쓴 제단 %d · 지도 %.3f" % [_alive().size(), _shrines.filter(func(s) -> bool: return s["used"]).size(), seen_ratio()])
+		Game.portal_to_town(self)
+		return
+	var goal := Vector2.INF
+	if awake_n == 0:
+		for sh in _shrines:      # 조용하면 안 쓴 제단부터 들른다
+			if not sh["used"] and (goal == Vector2.INF or p.distance_to(sh["pos"]) < p.distance_to(goal)):
+				goal = sh["pos"] + Vector2(0, 26)
+				if p.distance_to(sh["pos"]) < 38.0:
+					_use_shrine(sh)
+					return
+	if goal == Vector2.INF and target != null:
+		var real: float = target.global_position.distance_to(p)
 		var to: Vector2 = route(p, target.global_position) - p
 		if Game.weapon_class == "bow" or Game.weapon_class == "staff":
-			if best > 150.0:
+			if real > 150.0 or not _nav_clear(p, target.global_position):
 				player.auto_move = to.normalized()
-			elif best < 90.0:
+			elif real < 90.0:
 				player.auto_move = (-to).rotated(0.6).normalized()
-		elif best > target.hit_radius + 18.0:
+		elif real > target.hit_radius + 18.0:
 			player.auto_move = to.normalized()
 		return
-	# 싸울 적이 없다: 석상 → 상자 → 다음 방
-	var goal := Vector2.INF
-	for room in rooms:
-		if room["statue"] != null:
-			goal = room["statue"].position
-	if goal == Vector2.INF and _chest != null and rooms[-1]["rect"].has_point(p):
+	if goal == Vector2.INF and _chest != null:
 		goal = _chest.position
-	if goal == Vector2.INF:
-		if _auto_path.is_empty() and _cur + 1 < rooms.size():
-			var a: Dictionary = rooms[_cur]
-			var b: Dictionary = rooms[_cur + 1]
-			var out_door: Vector2 = (Vector2(a["doors"][-1]) + Vector2(0.5, 0.5)) * CELL
-			var in_door: Vector2 = (Vector2(b["doors"][0]) + Vector2(0.5, 0.5)) * CELL
-			_auto_path = [out_door.clamp(a["rect"].position + Vector2(48, 48), a["rect"].end - Vector2(48, 48)), out_door, in_door,
-				in_door.clamp(b["rect"].position + Vector2(48, 48), b["rect"].end - Vector2(48, 48)), b["spot"]]
-			_auto_wait = 0.0
-		if not _auto_path.is_empty():
-			goal = _auto_path[0]
-			_auto_wait += delta
-			if p.distance_to(goal) < 10.0 or _auto_wait > 6.0:
-				_auto_path.pop_front()
-				_auto_wait = 0.0
 	if goal != Vector2.INF and p.distance_to(goal) > 4.0:
 		player.auto_move = (route(p, goal) - p).normalized()

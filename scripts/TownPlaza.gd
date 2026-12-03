@@ -771,7 +771,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("interact") and near != null:
 		Sfx.play("ui")
-		if near["kind"] == "worldmap" or (near["kind"] == "pillar" and not _is_locked(near)):
+		if near["kind"] == "portal":
+			Game.portal_return()
+		elif near["kind"] == "worldmap" or (near["kind"] == "pillar" and not _is_locked(near)):
 			_open_map(int(near.get("act", 1)))
 		elif SPOT_UI.has(near["id"]) and not _is_locked(near):
 			_open_ui(SPOT_UI[near["id"]])
@@ -783,7 +785,25 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 # ---------------------------------------------------------------- 개발용
+## 귀환 포탈로 왔으면 도착 지점 옆에 던전으로 돌아가는 포탈이 열려 있다
+func _build_return_portal() -> void:
+	cfg["spots"] = cfg["spots"].filter(func(s) -> bool: return s["id"] != "return_portal")
+	if Game.parked == null:
+		return
+	var at: Vector2 = player.position + Vector2(0, 34)
+	var portal := Portal.new()
+	portal.position = at
+	add_child(portal)
+	portal.z_index = 0          # 마을 배경 그림(z 0) 바로 위, 캐릭터 아래에 깔리게 한다
+	move_child(portal, $Map.get_index() + 1)
+	cfg["spots"].append({"id": "return_portal", "kind": "portal", "name": "귀환 포탈", "role": "아까 그 던전으로 돌아간다",
+		"pos": [at.x / k, at.y / k], "radius": 34.0 / k})
+	if Game.dev.has("portaltest") and not Game.dev.has("portalstay"):
+		get_tree().create_timer(2.0).timeout.connect(Game.portal_return)
+
+
 func _apply_dev_args() -> void:
+	_build_return_portal()
 	var dev := Game.dev
 	if dev.has("map"):
 		_open_map.call_deferred(int(dev["map"]))

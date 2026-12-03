@@ -46,7 +46,7 @@ ELITES = {
 }
 
 ACTS = [
-    {"id": "act1", "index": 1, "name": "가라앉은 지하묘지", "name_en": "Sunken Catacombs", "boss": "drowned_king",
+    {"id": "act1", "index": 1, "name": "잊혀진 지하묘지", "name_en": "Sunken Catacombs", "boss": "drowned_king",
      "tiles": {"floor": T + "r0_c0.png", "wall": T + "r0_c1.png", "wall_broken": T + "r0_c2.png"},
      "primary_material": "scrap", "secondary_material": "mana", "key": "catacomb_key",
      "pool": ["skeleton_sword", "skeleton_bare", "goblin_knife", "goblin_thrower"],
@@ -54,7 +54,7 @@ ACTS = [
                "잠긴 예배당", "뼈의 수로", "썩은 나무다리", "고블린 굴", "도굴단 본거지",
                "가라앉은 서고", "물안개 묘역", "기사들의 안치소", "촛불 없는 지하도", "뼈무덤",
                "왕가의 계단", "침수된 보물고", "왕의 근위 묘실", "옥좌로 가는 수문", "가라앉은 옥좌"]},
-    {"id": "act2", "index": 2, "name": "잿빛 용광로", "name_en": "Ashen Foundry", "boss": "forge_warden",
+    {"id": "act2", "index": 2, "name": "불타는 용광로", "name_en": "Ashen Foundry", "boss": "forge_warden",
      "tiles": {"floor": T + "r0_c3.png", "wall": T + "r0_c4.png"},
      "primary_material": "ember", "secondary_material": "mana", "key": "foundry_key",
      "pool": ["ember_imp", "furnace_golem"],

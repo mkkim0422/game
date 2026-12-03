@@ -479,7 +479,7 @@
     {
       "id": "act1",
       "index": 1,
-      "name": "가라앉은 지하묘지",
+      "name": "잊혀진 지하묘지",
       "name_en": "Sunken Catacombs",
       "tiles": {
         "floor": "res://assets/tiles/biome_block_r0_c0.png",
@@ -523,7 +523,7 @@
     {
       "id": "act2",
       "index": 2,
-      "name": "잿빛 용광로",
+      "name": "불타는 용광로",
       "name_en": "Ashen Foundry",
       "tiles": {
         "floor": "res://assets/tiles/biome_block_r0_c3.png",

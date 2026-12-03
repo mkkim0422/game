@@ -91,7 +91,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_E], "dash": [KEY_SPACE], "cancel": [KEY_ESCAPE], "inventory": [KEY_I, KEY_TAB],
+		"interact": [KEY_E], "dash": [KEY_SPACE], "cancel": [KEY_ESCAPE], "inventory": [KEY_I],
 	}
 	for action in ["attack", "skill"]:
 		InputMap.add_action(action)
@@ -698,7 +698,7 @@ func stage_lock_reason(st: Dictionary) -> String:
 	if st.has("mode"):      # 열쇠 던전
 		var need: Dictionary = stage(st["requires_stage"])
 		if not cleared.has(st["requires_stage"]):
-			return "%d-%d '%s' 클리어 필요" % [need["act"], need["stage"], need["name"]]
+			return "%d막 깊이 %d '%s' 클리어 필요" % [need["act"], need["stage"], need["name"]]
 		for key in st["entry_cost"]:
 			if int(materials.get(key, 0)) < int(st["entry_cost"][key]):
 				return "%s %d개 필요 (보유 %d)" % [stages["keys"][key]["name"], st["entry_cost"][key], materials.get(key, 0)]
@@ -706,10 +706,77 @@ func stage_lock_reason(st: Dictionary) -> String:
 	if OPEN_FROM_START.has(st["id"]) or st["requires"] == null or cleared.has(st["requires"]):
 		return ""
 	var prev: Dictionary = stage(st["requires"])
-	return "%d-%d '%s' 클리어 필요" % [prev["act"], prev["stage"], prev["name"]]
+	return "%d막 깊이 %d '%s' 클리어 필요" % [prev["act"], prev["stage"], prev["name"]]
+
+
+## 귀환 포탈로 마을에 와 있는 동안 멈춰 둔 던전(DungeonRun 노드). 없으면 null
+var parked: Node = null
+
+
+## 귀환 포탈: 던전을 통째로 멈춰 둔 채(몬스터·지도·제단 상태 유지) 마을 광장을 연다
+func portal_to_town(dungeon: Node) -> void:
+	if _busy or parked != null:
+		return
+	_busy = true
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.3)
+	await t.finished
+	parked = dungeon
+	dungeon.set_parked(true)
+	var town: Node = load(TOWN).instantiate()
+	get_tree().root.add_child(town)
+	get_tree().current_scene = town
+	var cam := town.get_node_or_null("Player/Camera")
+	if cam != null:
+		cam.make_current()
+	Save.save()
+	test("portal_to_town")
+	t = create_tween()
+	t.tween_property(_fade, "color:a", 0.0, 0.4)
+	await t.finished
+	_busy = false
+
+
+## 마을의 귀환 포탈을 타고 아까 그 던전, 그 자리로 돌아간다
+func portal_return() -> void:
+	if _busy or parked == null or not is_instance_valid(parked):
+		return
+	_busy = true
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.3)
+	await t.finished
+	var town := get_tree().current_scene
+	get_tree().root.remove_child(town)
+	town.queue_free()
+	var d := parked
+	parked = null
+	get_tree().current_scene = d
+	d.set_parked(false)
+	t = create_tween()
+	t.tween_property(_fade, "color:a", 0.0, 0.4)
+	await t.finished
+	_busy = false
+
+
+## 멈춰 둔 던전을 버린다(새 원정을 떠나면 열려 있던 귀환 포탈은 닫힌다)
+func drop_parked() -> void:
+	if parked != null and is_instance_valid(parked):
+		parked.queue_free()
+	parked = null
+
+
+## 그 막에서 지금 들어갈 수 있는 깊이들(스테이지 사전). 맨 뒤가 가장 깊다
+func act_depths(act_index: int) -> Array:
+	var out: Array = []
+	for id in stages["acts"][act_index - 1]["stages"]:
+		var s := stage(id)
+		if stage_lock_reason(s) == "":
+			out.append(s)
+	return out
 
 
 func start_run(id: String, contracts: Array) -> void:
+	drop_parked()
 	var st := stage(id)
 	if st.has("entry_cost") and not dev.has("unlockall"):
 		for key in st["entry_cost"]:

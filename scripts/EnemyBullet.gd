@@ -37,7 +37,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	var dg := get_tree().get_first_node_in_group("dungeon")
-	if dg != null and dg.shot_blocked(global_position):      # 기둥 뒤에 숨으면 탄이 기둥에서 터진다
+	if dg != null and (dg.shot_blocked(global_position) or dg.wall_at(global_position)):      # 기둥 뒤에 숨으면 탄이 기둥에서 터진다. 벽도 뚫지 못한다
 		CombatFx.spawn(get_parent(), "burst", {"pos": global_position, "radius": 8.0, "count": 4, "color": color, "dur": 0.12})
 		queue_free()
 		return

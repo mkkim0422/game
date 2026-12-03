@@ -1,6 +1,8 @@
 extends CanvasLayer
-## 양피지 월드맵: 액트 탭, 스테이지 20개 + 열쇠 던전 5개 노드, 전투력 비교, 위험도 계약, 출정.
-## 마우스로 누르거나 키보드(A/D·W/S 노드, Tab 액트, 1~5 계약, Enter 출정, Esc 닫기)로 쓴다.
+## 양피지 월드맵: 3대 막(지역) 입구, 전투력 비교, 위험도 계약, 출정. 지역을 고르면 그 막의 연결 던전으로 바로 들어간다.
+## 세부 스테이지 버튼은 없다. 대신 막마다 '깊이'가 있어, 끝 방의 보스(수문장)를 잡을 때마다 한 단계 더 깊은 곳이 열린다.
+## 기본은 가장 깊은 곳이고, 버거우면 A/D로 얕은 깊이를 골라 재료를 모을 수 있다.
+## 마우스로 누르거나 키보드(W/S·Tab 지역, A/D 깊이, 1~5 계약, Enter 출정, Esc 닫기)로 쓴다.
 
 signal closed
 
@@ -15,8 +17,10 @@ const ACT_COLOR := [Color(0.35, 0.9, 0.82), Color(1.0, 0.5, 0.25), Color(0.7, 0.
 var start_act := 1
 
 var _act := 0                 # 0~2
-var _nodes: Array = []        # 현재 탭의 스테이지 사전 (정규 20 + 열쇠 5)
-var _sel := 0
+var _nodes: Array = []        # 고른 막에서 지금 들어갈 수 있는 깊이들(스테이지 사전)
+var _sel := 0                 # 고른 깊이
+var _cards: Array = []        # 지역 카드 버튼 3개
+var _card_l: Array = []       # 카드마다 [이름, 상태] 라벨
 var _chosen: Array = []       # 고른 위험도 계약 id
 var _tabs: Array = []
 var _storm_l: Label
@@ -54,25 +58,10 @@ func _ready() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
 
-	# 위: 액트 탭
-	for i in 3:
-		var act: Dictionary = Game.stages["acts"][i]
-		var b := _button("%d. %s" % [i + 1, act["name"]], Vector2(8 + i * 154, 6), Vector2(152, 22))
-		b.pressed.connect(_set_act.bind(i))
-		root.add_child(b)
-		_tabs.append(b)
-		if i + 1 == Game.storm_act():      # 오늘의 에테르 폭풍 배지
-			var badge := Panel.new()
-			badge.add_theme_stylebox_override("panel", Game.panel_style(Color(0.45, 0.85, 1.0), Color(0.05, 0.16, 0.26, 0.97)))
-			badge.position = Vector2(118, -4)
-			badge.size = Vector2(34, 12)
-			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.add_child(badge)
-			var bl := Game.label("폭풍", 12, Color(0.6, 0.95, 1.0))
-			bl.position = Vector2(0, -1)
-			bl.size = Vector2(34, 14)
-			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			badge.add_child(bl)
+	var head := Game.label("원정 지도 — 지역을 골라 출정", 12, Game.GOLD)
+	head.add_theme_font_override("font", Game.BOLD)
+	head.position = Vector2(12, 9)
+	root.add_child(head)
 	_power_l = Game.label("", 12, Game.GOLD)
 	_power_l.position = Vector2(476, 9)
 	root.add_child(_power_l)
@@ -87,38 +76,56 @@ func _ready() -> void:
 	left.add_theme_stylebox_override("panel", Game.panel_style(Game.GOLD, PAPER))
 	left.clip_contents = true
 	root.add_child(left)
-	# 고른 액트의 지역을 양피지 지도에서 확대해 노드 밑에 깐다
-	_region = TextureRect.new()
-	_region.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_region.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_region.stretch_mode = TextureRect.STRETCH_SCALE
-	_region.position = Vector2(1, 1)
-	_region.size = Vector2(328, 316)
-	_region.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(_region)
-	var veil := ColorRect.new()
-	veil.color = Color(0.1, 0.07, 0.04, 0.38)
-	veil.position = Vector2(1, 1)
-	veil.size = Vector2(328, 316)
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(veil)
-	_act_title = Game.label("", 12, Game.GOLD)
-	_act_title.add_theme_font_override("font", Game.BOLD)
-	_act_title.position = Vector2(10, 7)
-	left.add_child(_act_title)
-	_storm_l = Game.label("폭풍 · 드랍률 +%d%%" % int(Game.expedition()["storm"]["drop_bonus"] * 100.0), 12, Color(0.55, 0.92, 1.0))
-	_storm_l.position = Vector2(180, 7)
-	left.add_child(_storm_l)
-	_node_box = Control.new()
-	_node_box.position = Vector2(10, 30)
-	left.add_child(_node_box)
-	var legend := HBoxContainer.new()
-	legend.position = Vector2(10, 278)
-	legend.add_theme_constant_override("separation", 8)
-	left.add_child(legend)
-	for item in [["normal", "일반"], ["elite", "정예"], ["mid_boss", "중간 보스"], ["act_boss", "액트 보스"], ["hidden", "열쇠"]]:
-		legend.add_child(Game.label("■" + item[1], 12, TYPE_COLOR[item[0]]))
-	var keys := Game.label("A/D·W/S 선택  Tab 액트  1~5 계약  Enter 출정  Esc", 12, Color(1, 1, 1, 0.75))
+	# 지역 입구 카드 3장: 양피지 지도에서 그 지역을 잘라 깔고 이름·깊이·폭풍을 적는다
+	for i in 3:
+		var act: Dictionary = Game.stages["acts"][i]
+		var b := _button("", Vector2(6, 6 + i * 96), Vector2(318, 90))
+		b.clip_contents = true
+		b.pressed.connect(_set_act.bind(i))
+		left.add_child(b)
+		_cards.append(b)
+		var art := TextureRect.new()
+		var atlas := AtlasTexture.new()
+		atlas.atlas = MAP
+		atlas.region = Rect2(REGION[i].position + Vector2(0, REGION[i].size.y * 0.3), Vector2(REGION[i].size.x, REGION[i].size.x * 86.0 / 314.0))
+		art.texture = atlas
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_SCALE
+		art.position = Vector2(2, 2)
+		art.size = Vector2(314, 86)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(art)
+		var veil := ColorRect.new()
+		veil.color = Color(0.08, 0.05, 0.03, 0.5)
+		veil.position = Vector2(2, 2)
+		veil.size = Vector2(314, 86)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(veil)
+		var name_l := Game.label("%d막: %s" % [i + 1, act["name"]], 16, ACT_COLOR[i])
+		name_l.add_theme_font_override("font", Game.BOLD)
+		name_l.position = Vector2(12, 10)
+		b.add_child(name_l)
+		var state_l := Game.label("", 12, Color(0.95, 0.92, 0.85))
+		state_l.position = Vector2(12, 38)
+		b.add_child(state_l)
+		var hint := Game.label(String(act.get("name_en", "")), 12, Color(1, 1, 1, 0.45))
+		hint.position = Vector2(12, 64)
+		b.add_child(hint)
+		_card_l.append([name_l, state_l])
+		if i + 1 == Game.storm_act():      # 오늘의 에테르 폭풍
+			var badge := Panel.new()
+			badge.add_theme_stylebox_override("panel", Game.panel_style(Color(0.45, 0.85, 1.0), Color(0.05, 0.16, 0.26, 0.97)))
+			badge.position = Vector2(146, 8)
+			badge.size = Vector2(164, 20)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(badge)
+			var bl := Game.label("에테르 폭풍 · 드랍 +%d%%" % int(Game.expedition()["storm"]["drop_bonus"] * 100.0), 12, Color(0.6, 0.95, 1.0))
+			bl.position = Vector2(0, 2)
+			bl.size = Vector2(164, 14)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.add_child(bl)
+	var keys := Game.label("W/S 지역  A/D 깊이  1~5 계약  Enter 출정  Esc", 12, Color(1, 1, 1, 0.75))
 	keys.position = Vector2(10, 296)
 	left.add_child(keys)
 
@@ -187,61 +194,16 @@ func _style(b: Button, border: Color, bg: Color, width := 1) -> void:
 # ---------------------------------------------------------------- 액트·노드
 func _set_act(i: int) -> void:
 	_act = i
-	_sel = 0
-	var act: Dictionary = Game.stages["acts"][i]
-	var atlas := AtlasTexture.new()
-	atlas.atlas = MAP
-	atlas.region = REGION[i]
-	_region.texture = atlas
-	_nodes.clear()
-	for id in act["stages"]:
-		_nodes.append(Game.stage(id))
-	for id in act["hidden_dungeons"]:
-		_nodes.append(Game.stage(id))
-	# 처음에는 아직 안 깬 열린 스테이지 중 가장 앞의 것을 고른다
-	for n in 20:
-		if Game.stage_lock_reason(_nodes[n]) == "" and not Game.cleared.has(_nodes[n]["id"]):
-			_sel = n
-			break
-	for c in _node_box.get_children():
-		_node_box.remove_child(c)
-		c.queue_free()
-	_node_btns.clear()
-	# 정규 20개: 5개씩 4줄, 지그재그 길
-	for n in 20:
-		var row := n / 5
-		var c := n % 5
-		if row % 2 == 1:
-			c = 4 - c
-		var pos := Vector2(8 + c * 62, row * 44)
-		if n < 19:
-			var link := ColorRect.new()
-			link.color = Color(0.85, 0.75, 0.5, 0.45)
-			if (n + 1) % 5 == 0:
-				link.position = pos + Vector2(21, 26)
-				link.size = Vector2(2, 18)
-			else:
-				link.position = Vector2(8 + mini(c, c + (1 if row % 2 == 0 else -1)) * 62 + 44, row * 44 + 12)
-				link.size = Vector2(18, 2)
-			_node_box.add_child(link)
-		_add_node(n, pos, Vector2(44, 26), "%d-%d" % [i + 1, n + 1])
-	var hl := Game.label("열쇠 던전", 12, TYPE_COLOR["hidden"])
-	hl.position = Vector2(0, 184)
-	_node_box.add_child(hl)
-	for h in 5:
-		_add_node(20 + h, Vector2(8 + h * 62, 202), Vector2(44, 26), "열쇠%d" % (h + 1))
+	_nodes = Game.act_depths(i + 1)
+	if _nodes.is_empty():      # 아직 잠긴 막: 첫 깊이를 보여 주고 잠김 이유를 띄운다
+		_nodes = [Game.stage(Game.stages["acts"][i]["stages"][0])]
+	_sel = _nodes.size() - 1      # 기본은 가장 깊은 곳
+	Sfx.play("ui")
 	_refresh()
 
 
-func _add_node(index: int, pos: Vector2, size: Vector2, text: String) -> void:
-	var b := _button(text, pos, size)
-	b.pressed.connect(_select.bind(index))
-	_node_box.add_child(b)
-	_node_btns.append(b)
-
-
 func _select(i: int) -> void:
-	_sel = i
+	_sel = clampi(i, 0, _nodes.size() - 1)
 	Sfx.play("ui")
 	_refresh()
 
@@ -269,32 +231,22 @@ func _line(text: String, color := Color(0.92, 0.9, 0.84), wrap := false) -> Labe
 
 
 func _refresh() -> void:
-	if _act_title == null or _nodes.is_empty():
+	if _detail == null or _go == null or _nodes.is_empty():
 		return
-	var act: Dictionary = Game.stages["acts"][_act]
-	_act_title.text = "Act %d · %s" % [_act + 1, act["name"]]
-	_act_title.add_theme_color_override("font_color", ACT_COLOR[_act])
-	_storm_l.visible = _act + 1 == Game.storm_act()
 	_power_l.text = "Lv.%d  전투력 %d" % [Game.level, Game.combat_power()]
 	for i in 3:
 		var on := i == _act
-		_style(_tabs[i], ACT_COLOR[i] if on else Color(0.4, 0.34, 0.24), Color(0.26, 0.19, 0.11, 0.97) if on else Color(0.12, 0.09, 0.07, 0.9), 2 if on else 1)
-		_tabs[i].add_theme_color_override("font_color", Color.WHITE if on else Color(0.7, 0.66, 0.58))
-
-	for i in _nodes.size():
-		var st: Dictionary = _nodes[i]
-		var b: Button = _node_btns[i]
-		var locked := Game.stage_lock_reason(st) != ""
-		var done := Game.cleared.has(st["id"])
-		var color: Color = TYPE_COLOR[_node_type(st)]
-		var bg := Color(0.2, 0.15, 0.1, 0.95)
-		if locked:
-			bg = Color(0.08, 0.07, 0.06, 0.95)
-		elif done:
-			bg = Color(0.12, 0.26, 0.16, 0.95)
-		_style(b, Color.WHITE if i == _sel else (color.darkened(0.45) if locked else color), bg, 2 if i == _sel else 1)
-		b.add_theme_color_override("font_color", Color(0.45, 0.43, 0.4) if locked else (Color(0.6, 1.0, 0.7) if done else color.lightened(0.35)))
-		b.add_theme_color_override("font_hover_color", Color.WHITE)
+		var open: Array = Game.act_depths(i + 1)
+		var total: int = Game.stages["acts"][i]["stages"].size()
+		_style(_cards[i], ACT_COLOR[i] if on else Color(0.4, 0.34, 0.24), Color(0.12, 0.09, 0.07, 0.95), 2 if on else 1)
+		_card_l[i][0].modulate = Color.WHITE if not open.is_empty() else Color(0.6, 0.6, 0.6)
+		if open.is_empty():
+			_card_l[i][1].text = "잠김 — " + Game.stage_lock_reason(Game.stage(Game.stages["acts"][i]["stages"][0]))
+			_card_l[i][1].add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+		else:
+			var cleared_all: bool = Game.cleared.has(Game.stages["acts"][i]["stages"][-1])
+			_card_l[i][1].text = "도달한 깊이 %d / %d%s" % [open.size(), total, "  · 정복" if cleared_all else ""]
+			_card_l[i][1].add_theme_color_override("font_color", Color(0.95, 0.92, 0.85))
 
 	# 상세
 	for c in _detail.get_children():
@@ -302,8 +254,10 @@ func _refresh() -> void:
 		c.queue_free()
 	var st: Dictionary = _nodes[_sel]
 	var hidden := st.has("mode")
-	var head := ("열쇠 던전 %d" % int(st["index"])) if hidden else ("%d-%d" % [st["act"], st["stage"]])
+	var head := ("열쇠 던전 %d" % int(st["index"])) if hidden else ("%d막 깊이 %d" % [st["act"], st["stage"]])
 	var title := _line("%s  %s" % [head, st["name"]], Game.GOLD)
+	if _nodes.size() > 1:
+		_line("◀ A   깊이 %d / %d   D ▶" % [_sel + 1, _nodes.size()], Color(0.8, 0.9, 1.0))
 	title.add_theme_font_override("font", Game.BOLD)
 	_line("%s%s" % [Game.type_name(st), "  · 클리어함" if Game.cleared.has(st["id"]) else ""], TYPE_COLOR[_node_type(st)])
 
@@ -324,9 +278,15 @@ func _refresh() -> void:
 		for id in st["enemy_pool"]:
 			names.append(Game.stages["monsters"][id]["name"])
 		_line("적: " + ", ".join(names), Color(0.92, 0.9, 0.84), true)
-		_line("전투 방 %d · 축복 %d회 · 방당 적 %d~%d" % [st["rooms"], st["blessing_picks"], st["enemies_per_room"][0], st["enemies_per_room"][1]])
+		_line("이어진 방 6~8개 · 타로 제단 2~3곳 · 방당 적 %d~%d" % [st["enemies_per_room"][0], st["enemies_per_room"][1]])
 		if st.has("boss"):
-			_line("보스: %s — %s" % [st["boss"]["name"], ", ".join(st["boss"]["patterns"])], Color(1.0, 0.7, 0.55), true)
+			_line("끝 방 보스: %s — %s" % [st["boss"]["name"], ", ".join(st["boss"]["patterns"])], Color(1.0, 0.7, 0.55), true)
+		else:
+			_line("끝 방: 정예 수문장 무리", Color(1.0, 0.7, 0.55))
+	if Game.parked != null:
+		_line("출정하면 열어 둔 귀환 포탈(이전 던전)은 닫힙니다", Color(1.0, 0.6, 0.5), true)
+	if _act + 1 == Game.storm_act():
+		_line("오늘의 에테르 폭풍 — 이 막 전체 드랍률 +%d%%" % int(Game.expedition()["storm"]["drop_bonus"] * 100.0), Color(0.55, 0.92, 1.0))
 	var drops: Array = []
 	var src: Dictionary = st.get("drops", st.get("reward", {}))
 	for id in src:
@@ -386,17 +346,16 @@ func _input(e: InputEvent) -> void:
 		_depart()
 	elif code == KEY_TAB:
 		_set_act((_act + 1) % 3)
-		Sfx.play("ui")
 	elif code >= KEY_1 and code <= KEY_5:
 		_toggle_contract(Game.contracts()[code - KEY_1]["id"])
 	elif e.is_action_pressed("move_right"):
-		_select((_sel + 1) % _nodes.size())
+		_select(_sel + 1)
 	elif e.is_action_pressed("move_left"):
-		_select((_sel - 1 + _nodes.size()) % _nodes.size())
+		_select(_sel - 1)
 	elif e.is_action_pressed("move_down"):
-		_select(mini(_sel + 5, _nodes.size() - 1))
+		_set_act((_act + 1) % 3)
 	elif e.is_action_pressed("move_up"):
-		_select(maxi(_sel - 5, 0))
+		_set_act((_act + 2) % 3)
 	else:
 		used = false
 	if used:

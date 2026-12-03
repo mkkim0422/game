@@ -26,9 +26,11 @@ static func generate(st: Dictionary, seed_value: int) -> Dictionary:
 	var act := int(st["act"])
 	var treasure: bool = st.get("mode", "") == "treasure"
 	var kinds: Array = ["start"]
-	for i in int(st["rooms"]):
+	# 연결 던전: 전투 방 4~5개(입체 방 4종 + 평지 방)와 맨 끝 보스 방. 열쇠 던전(보물 방)은 예전 구조 그대로
+	var n_rooms := int(st["rooms"]) if st.has("mode") else rng.randi_range(4, 5)
+	for i in n_rooms:
 		kinds.append("trap" if treasure else "combat")
-	kinds.append("boss" if st.has("boss") else "reward")
+	kinds.append("boss" if st.has("boss") or not st.has("mode") else "reward")
 
 	var cells: Dictionary = {}
 	var corridor: Dictionary = {}
@@ -70,6 +72,38 @@ static func generate(st: Dictionary, seed_value: int) -> Dictionary:
 			rooms[-1]["doors"].append(path[0])
 		rooms.append(room)
 
+	# 측면 방: 본길의 전투 방에서 위·아래로 갈라져 나온 작은 방에 타로 제단이 선다
+	if not st.has("mode"):
+		var want := int(Game.dev.get("shrines", str(rng.randi_range(2, 3))))
+		var main_n := rooms.size()
+		var hosts: Array = []
+		for i in range(1, main_n - 1):
+			hosts.append(i)
+		for i in range(hosts.size() - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var tmp = hosts[i]
+			hosts[i] = hosts[j]
+			hosts[j] = tmp
+		var made := 0
+		for attempt in 60:
+			if made >= want or hosts.is_empty():
+				break
+			var host: int = hosts[attempt % hosts.size()]
+			var cand := _place(rooms[host]["rect"], Vector2i(3, 3), "up" if rng.randf() < 0.5 else "down", rng)
+			if not _is_free(cand["rect"], cand["path"], rooms, corridor, host):
+				continue
+			for c in cand["path"]:
+				corridor[c] = true
+				cells[c] = true
+			var sr: Rect2i = cand["rect"]
+			for x in range(sr.position.x, sr.end.x):
+				for y in range(sr.position.y, sr.end.y):
+					cells[Vector2i(x, y)] = true
+			rooms.append({"kind": "shrine", "rect": sr, "doors": [cand["path"][-1]], "hazards": [], "parent": host})
+			rooms[host]["doors"].append(cand["path"][0])
+			hosts.erase(host)
+			made += 1
+
 	# 방 구조는 문 위치가 다 정해진 뒤에 고른다(해자가 문 앞을 가로막지 않게)
 	var forced: String = Game.dev.get("room", Game.dev.get("terrace", ""))      # --room=dais|moat|gallery|pillars|flat (테스트용)
 	forced = {"pit": "gallery", "none": "flat"}.get(forced, forced)
@@ -92,7 +126,7 @@ static func generate(st: Dictionary, seed_value: int) -> Dictionary:
 				room["geo"] = _geo(pick, room, act, rng)
 		if room["kind"] == "combat" or room["kind"] == "trap" or room["kind"] == "boss":
 			room["hazards"] = _hazards(room, act, treasure, rng)
-	return {"cells": cells, "rooms": rooms, "act": act}
+	return {"cells": cells, "rooms": rooms, "act": act, "corridor": corridor}
 
 
 static func _room_size(kind: String, rng: RandomNumberGenerator) -> Vector2i:
@@ -131,20 +165,25 @@ static func _place(prev: Rect2i, size: Vector2i, dir: String, rng: RandomNumberG
 
 
 ## 새 방과 복도가 기존 방·복도와 한 칸 이상 떨어져 있는가
-static func _is_free(rect: Rect2i, path: Array, rooms: Array, corridor: Dictionary) -> bool:
+static func _is_free(rect: Rect2i, path: Array, rooms: Array, corridor: Dictionary, from := -1) -> bool:
 	var grown := rect.grow(1)
+	if from < 0:
+		from = rooms.size() - 1
 	for i in rooms.size():
 		var other: Rect2i = rooms[i]["rect"]
 		if grown.intersects(other):
 			return false
-		# 복도는 바로 앞 방(출발점)을 빼고는 어떤 방 옆도 스치면 안 된다
-		if i < rooms.size() - 1:
+		# 복도는 출발한 방을 빼고는 어떤 방 옆도 스치면 안 된다
+		if i != from:
 			for c in path:
 				if other.grow(1).has_point(c):
 					return false
 	for c in corridor:
 		if grown.has_point(c):
 			return false
+		for pc in path:      # 새 복도가 기존 복도와 나란히 붙어도 안 된다
+			if absi(pc.x - c.x) <= 1 and absi(pc.y - c.y) <= 1:
+				return false
 	return true
 
 
