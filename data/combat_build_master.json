@@ -42,7 +42,9 @@
     "hp": 100,
     "move_speed": 110,
     "dash": {
-      "strike_window": 0.4, "strike_damage_mult": 1.3, "strike_lunge": 34,
+      "strike_window": 0.4,
+      "strike_damage_mult": 1.3,
+      "strike_lunge": 34,
       "distance": 70,
       "duration": 0.18,
       "cooldown": 1.2,
@@ -659,24 +661,26 @@
         ]
       },
       "skill": {
-        "id": "gs_whirlwind",
-        "name": "회전 베기",
+        "id": "gs_sword_wave",
+        "name": "검기 파동",
         "input": "right_click",
-        "type": "channel_spin",
+        "type": "sword_wave",
         "cooldown": 7.0,
-        "damage": 0.7,
-        "ticks": 5,
-        "duration": 1.2,
-        "radius": 56,
-        "move_speed_mult": 0.6,
-        "note": "시전 중 경직 면역"
+        "damage": 1.8,
+        "arc": 150,
+        "range": 56,
+        "wave_damage": 1.7,
+        "wave_range": 230,
+        "wave_width": 60,
+        "wave_speed": 330,
+        "note": "조준 방향으로 한 번 크게 내려찍고(전방 부채꼴) 초승달 검기를 날려 먼 적까지 벤다. 검기는 관통하며, 내려찍기에 맞은 적은 검기에 또 맞지 않는다"
       },
       "basic_dps_mult": 2.603,
       "form_runes": [
         {
           "id": "gs_form_execution",
           "name": "처형의 룬",
-          "effect": "회전 대신 한 번의 일격. 체력 30% 이하 적에게 2배 피해",
+          "effect": "검기 대신 한 번의 강한 일격. 체력 30% 이하 적에게 2배 피해",
           "change": {
             "type": "melee_arc",
             "damage": 3.2,
@@ -702,14 +706,15 @@
         {
           "id": "gs_form_vortex",
           "name": "소용돌이의 룬",
-          "effect": "제자리에서 1.8초 회전하며 적을 끌어당기고 끝에 폭발",
+          "effect": "검을 앞에 내리꽂아 1.8초 동안 적을 끌어당기는 소용돌이를 남기고 끝에 폭발",
           "change": {
-            "type": "channel_pull",
+            "type": "pull_slam",
             "damage": 0.5,
             "ticks": 6,
             "duration": 1.8,
             "radius": 70,
             "pull": 40,
+            "reach": 30,
             "finisher_damage": 1.6
           }
         }
@@ -1439,8 +1444,17 @@
     "weak_mult": 0.75,
     "boss_status_duration_mult": 0.5,
     "buildup_per_hit": 1,
-    "shatter": {"max_hp_ratio": 0.12, "boss_max_hp_ratio": 0.04, "cap_attack_mult": 8.0, "note": "빙결된 적을 전투 해머나 번개 속성으로 치면 빙결이 풀리며 최대 체력 비례 피해(정예·보스는 낮은 비율, 공격력 배수 상한)"},
-    "toxic_blast": {"damage_per_stack": 0.45, "radius": 62, "note": "중독된 적을 화염 속성으로 치면 중독 중첩을 터뜨려 주변에 중첩당 공격력 배수 피해 + 화상 1중첩"},
+    "shatter": {
+      "max_hp_ratio": 0.12,
+      "boss_max_hp_ratio": 0.04,
+      "cap_attack_mult": 8.0,
+      "note": "빙결된 적을 전투 해머나 번개 속성으로 치면 빙결이 풀리며 최대 체력 비례 피해(정예·보스는 낮은 비율, 공격력 배수 상한)"
+    },
+    "toxic_blast": {
+      "damage_per_stack": 0.45,
+      "radius": 62,
+      "note": "중독된 적을 화염 속성으로 치면 중독 중첩을 터뜨려 주변에 중첩당 공격력 배수 피해 + 화상 1중첩"
+    },
     "note": "희귀 이상 무기에만 원소가 붙는다. 원소 상성은 monsters id 기준."
   },
   "special_options": {
@@ -2104,51 +2118,252 @@
   },
   "alchemy": {
     "note": "연금 마법진·분해 용광로·대장간 규칙. 재료 3칸의 점수 합(30~300)이 높을수록 높은 등급 확률이 오른다. 수치는 플레이테스트 전 초안.",
-    "slot_cost": {"scrap": 4, "mana": 3, "ember": 2, "heart": 1},
-    "score_range": [30, 300],
-    "weights_low": {"common": 70, "uncommon": 24, "rare": 5, "legendary": 0.9, "mythic": 0.1},
-    "weights_high": {"common": 5, "uncommon": 25, "rare": 40, "legendary": 24, "mythic": 6},
-    "rune_high_grade_mult": 1.25,
-    "pity_per_craft": [1, 10],
-    "dismantle": {
-      "common": {"scrap": 3, "pity": 1},
-      "uncommon": {"scrap": 6, "mana": 1, "pity": 2},
-      "rare": {"scrap": 12, "mana": 3, "pity": 5},
-      "legendary": {"scrap": 25, "mana": 6, "ember": 2, "pity": 12},
-      "mythic": {"scrap": 60, "mana": 15, "ember": 5, "heart": 1, "pity": 30}
+    "slot_cost": {
+      "scrap": 4,
+      "mana": 3,
+      "ember": 2,
+      "heart": 1
     },
-    "enhance_cost": {"scrap_per_step": 4, "mana_from_step": 5, "gold_per_step": 15},
-    "mythic_blessing": {"name": "광장의 축복", "runs": 3, "attack_mult": 0.1},
-    "trinket": {"name": "반지", "crit_chance": {"common": 0.02, "uncommon": 0.04, "rare": 0.07, "legendary": 0.11, "mythic": 0.16}},
-    "starter": {"materials": {"scrap": 24, "mana": 6}, "weapons": ["greatsword", "bow", "daggers", "staff", "hammer"]}
+    "score_range": [
+      30,
+      300
+    ],
+    "weights_low": {
+      "common": 70,
+      "uncommon": 24,
+      "rare": 5,
+      "legendary": 0.9,
+      "mythic": 0.1
+    },
+    "weights_high": {
+      "common": 5,
+      "uncommon": 25,
+      "rare": 40,
+      "legendary": 24,
+      "mythic": 6
+    },
+    "rune_high_grade_mult": 1.25,
+    "pity_per_craft": [
+      1,
+      10
+    ],
+    "dismantle": {
+      "common": {
+        "scrap": 3,
+        "pity": 1
+      },
+      "uncommon": {
+        "scrap": 6,
+        "mana": 1,
+        "pity": 2
+      },
+      "rare": {
+        "scrap": 12,
+        "mana": 3,
+        "pity": 5
+      },
+      "legendary": {
+        "scrap": 25,
+        "mana": 6,
+        "ember": 2,
+        "pity": 12
+      },
+      "mythic": {
+        "scrap": 60,
+        "mana": 15,
+        "ember": 5,
+        "heart": 1,
+        "pity": 30
+      }
+    },
+    "enhance_cost": {
+      "scrap_per_step": 4,
+      "mana_from_step": 5,
+      "gold_per_step": 15
+    },
+    "mythic_blessing": {
+      "name": "광장의 축복",
+      "runs": 3,
+      "attack_mult": 0.1
+    },
+    "trinket": {
+      "name": "반지",
+      "crit_chance": {
+        "common": 0.02,
+        "uncommon": 0.04,
+        "rare": 0.07,
+        "legendary": 0.11,
+        "mythic": 0.16
+      }
+    },
+    "starter": {
+      "materials": {
+        "scrap": 24,
+        "mana": 6
+      },
+      "weapons": [
+        "greatsword",
+        "bow",
+        "daggers",
+        "staff",
+        "hammer"
+      ]
+    }
   },
   "expedition": {
     "_note": "원정 일차 보급(던전 클리어 귀환 1회 = 1일), 현상수배 의뢰 3슬롯, 오늘의 에테르 폭풍, 필드 드랍 확률",
     "supply": [
-      {"name": "골드와 고철 조각", "reward": {"gold": 80, "materials": {"scrap": 12}}},
-      {"name": "대장장이의 룬", "reward": {"rune": "catalyst", "fallback": {"mana": 8}}},
-      {"name": "강화석 묶음", "reward": {"materials": {"scrap": 30, "mana": 10}}},
-      {"name": "화염·빙결 룬", "reward": {"rune": ["mod_ember", "mod_rime"], "fallback": {"mana": 10}}},
-      {"name": "희귀 장비 상자", "reward": {"item": "rare"}},
-      {"name": "히든 던전 열쇠", "reward": {"key": 1}},
-      {"name": "신화 연금 촉매", "reward": {"pity": 35, "materials": {"heart": 1}}}
+      {
+        "name": "골드와 고철 조각",
+        "reward": {
+          "gold": 80,
+          "materials": {
+            "scrap": 12
+          }
+        }
+      },
+      {
+        "name": "대장장이의 룬",
+        "reward": {
+          "rune": "catalyst",
+          "fallback": {
+            "mana": 8
+          }
+        }
+      },
+      {
+        "name": "강화석 묶음",
+        "reward": {
+          "materials": {
+            "scrap": 30,
+            "mana": 10
+          }
+        }
+      },
+      {
+        "name": "화염·빙결 룬",
+        "reward": {
+          "rune": [
+            "mod_ember",
+            "mod_rime"
+          ],
+          "fallback": {
+            "mana": 10
+          }
+        }
+      },
+      {
+        "name": "희귀 장비 상자",
+        "reward": {
+          "item": "rare"
+        }
+      },
+      {
+        "name": "히든 던전 열쇠",
+        "reward": {
+          "key": 1
+        }
+      },
+      {
+        "name": "신화 연금 촉매",
+        "reward": {
+          "pity": 35,
+          "materials": {
+            "heart": 1
+          }
+        }
+      }
     ],
     "bounty": {
-      "kill": {"need": [8, 14], "reward": {"gold": 60, "materials": {"scrap": 10, "mana": 3}}},
-      "weapon_clear": {"reward": {"rune": "any", "fallback": {"mana": 6}, "materials": {"scrap": 8, "mana": 2}}},
-      "low_hit": {"limit": [3, 6], "reward": {"rune": "any", "fallback": {"mana": 6}, "materials": {"mana": 5, "ember": 1}}}
+      "kill": {
+        "need": [
+          8,
+          14
+        ],
+        "reward": {
+          "gold": 60,
+          "materials": {
+            "scrap": 10,
+            "mana": 3
+          }
+        }
+      },
+      "weapon_clear": {
+        "reward": {
+          "rune": "any",
+          "fallback": {
+            "mana": 6
+          },
+          "materials": {
+            "scrap": 8,
+            "mana": 2
+          }
+        }
+      },
+      "low_hit": {
+        "limit": [
+          3,
+          6
+        ],
+        "reward": {
+          "rune": "any",
+          "fallback": {
+            "mana": 6
+          },
+          "materials": {
+            "mana": 5,
+            "ember": 1
+          }
+        }
+      }
     },
-    "storm": {"name": "오늘의 에테르 폭풍", "drop_bonus": 0.25},
+    "storm": {
+      "name": "오늘의 에테르 폭풍",
+      "drop_bonus": 0.25
+    },
     "drops": {
-      "gold_coins_per_kill": [1, 3], "gold_per_coin": 1, "elite_coin_mult": 3,
-      "heal_orb_chance": 0.1, "heal_ratio": 0.1,
-      "breakable": {"gold_chance": 0.3, "gold_coins": [1, 3], "heal_chance": 0.08, "small_heal_mult": 0.5},
-      "shield_shard_chance": 0.07, "shield_ratio": 0.15, "shield_cap_ratio": 0.45,
+      "gold_coins_per_kill": [
+        1,
+        3
+      ],
+      "gold_per_coin": 1,
+      "elite_coin_mult": 3,
+      "heal_orb_chance": 0.1,
+      "heal_ratio": 0.1,
+      "breakable": {
+        "gold_chance": 0.3,
+        "gold_coins": [
+          1,
+          3
+        ],
+        "heal_chance": 0.08,
+        "small_heal_mult": 0.5
+      },
+      "shield_shard_chance": 0.07,
+      "shield_ratio": 0.15,
+      "shield_cap_ratio": 0.45,
       "material_chance_per_kill": 0.2,
-      "gear_chest_chance": {"boss": 1.0, "elite": 0.4, "normal": 0.15},
-      "gear_chest_weights": {"common": 45, "uncommon": 32, "rare": 17, "legendary": 5.5, "mythic": 0.5},
-      "gear_slot_weights": {"weapon": 50, "armor": 30, "trinket": 20},
-      "material_grade": {"ember": "rare", "heart": "legendary"}
+      "gear_chest_chance": {
+        "boss": 1.0,
+        "elite": 0.4,
+        "normal": 0.15
+      },
+      "gear_chest_weights": {
+        "common": 45,
+        "uncommon": 32,
+        "rare": 17,
+        "legendary": 5.5,
+        "mythic": 0.5
+      },
+      "gear_slot_weights": {
+        "weapon": 50,
+        "armor": 30,
+        "trinket": 20
+      },
+      "material_grade": {
+        "ember": "rare",
+        "heart": "legendary"
+      }
     }
   }
 }

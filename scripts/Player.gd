@@ -53,7 +53,6 @@ var _combo := 0
 var _combo_reset := 0.0
 var _swing := 0.0             # 무기 휘두르기 각도(조준 기준)
 var _swing_dir := 1.0
-var _spin := false
 var _rest_side := -1.0        # 무기를 쥔 쪽: -1이면 조준각 -115도(어깨 뒤), +1이면 +115도
 var _swing_tw: Tween
 var _weapon_grow := 1.0       # 3타 회전 베기 때 무기가 커진다
@@ -85,17 +84,13 @@ var _dash_real := false       # Space 대시인가(스킬 돌진과 구분: 탄�
 var _dash_tw: Tween
 var _strike_t := 0.0          # 대시가 끝난 뒤 '대시 강타'로 나갈 수 있는 남은 시간
 var _atk_id := 0              # 대시 캔슬로 끊긴 공격의 뒤늦은 판정을 버리려고 센다
-var _cape: Line2D
-var _cape_pts: Array = []
 var _biome := -1              # 0 마을, 1~3 던전 지역(발밑 입자 색)
-const CAPE_N := 6
 
 
 func _ready() -> void:
 	refresh_look()
 	refresh_loadout()
 	hp = Game.max_hp()
-	_build_cape()
 	if Game.dev.has("combotest"):
 		_combo_test.call_deferred()
 
@@ -203,7 +198,6 @@ func _physics_process(delta: float) -> void:
 			_skill()
 
 	_update_visual(delta, input)
-	_update_cape(delta)
 	if _impact > 0.0:
 		Game.hitstop(0.04)
 		Game.add_shake(_impact)
@@ -227,7 +221,7 @@ func _tick(delta: float) -> void:
 	_since_attack += delta
 	_combo_reset -= delta
 	if _combo_reset <= 0.0:
-		if _combo != 0 or (_rest_side > 0.0 and _atk_cd <= 0.0 and not _spin and _skill_lock <= 0.0):
+		if _combo != 0 or (_rest_side > 0.0 and _atk_cd <= 0.0 and _skill_lock <= 0.0):
 			_combo = 0
 			if _rest_side > 0.0 and _melee_class():
 				_rest_side = -1.0
@@ -281,6 +275,9 @@ func _update_visual(delta: float, input: Vector2) -> void:
 			facing = "down" if look.y > 0.0 else "up"
 		if ax > 0.05:
 			facing_left = look.x < 0.0
+	if Game.dev.has("face") and _since_attack >= 0.8:      # --face=up|down|side|left : 대기 자세 캡처용
+		facing = "side" if Game.dev["face"] == "left" else Game.dev["face"]
+		facing_left = Game.dev["face"] == "left"
 
 	var moving := input != Vector2.ZERO and _dash_t <= 0.0
 	_walk_t = _walk_t + delta if moving else 0.0
@@ -319,24 +316,27 @@ func _update_visual(delta: float, input: Vector2) -> void:
 	_moving = moving
 
 	# 무기: 조준 방향 + 휘두르기 각도. 왼쪽을 볼 때는 뒤집어 날이 위로 오게 한다
-	if _spin:
-		_swing += 26.0 * delta
 	weapon_spr.scale = Vector2(0.72, 0.72) * _weapon_grow
 	# 전투 중(방금 공격·스킬 시전·활/지팡이)에는 조준 방향으로 든다. 평소 근접 무기는 보는 방향 기준으로 손에 쥐고 어깨에 걸친다
-	var fighting := _since_attack < 0.8 or _spin or _skill_lock > 0.0 or not _melee_class()
+	var fighting := _since_attack < 0.8 or _skill_lock > 0.0 or not _melee_class()
 	var hold := aim
 	var ang := _swing
 	var hand := Vector2(0, -12) + Vector2(aim.x * 6.0, aim.y * 4.0)      # 손: 몸 중심에서 조준 쪽으로 뻗은 자리
 	if not fighting:
+		# 근접 무기는 허리 손에서 칼끝이 땅 쪽 바깥 대각선을 보게 내려 쥔다(하늘로 세우지 않는다)
 		if facing == "side":
 			hold = Vector2(-1.0 if facing_left else 1.0, 0.0)
-			ang = deg_to_rad(32.0)
-			hand = Vector2(3.0 * hold.x, -8.0)
-		else:
-			# 정면·뒷면: 화면 오른쪽 손에 쥐고 칼끝이 어깨 위 바깥을 향한다
+			ang = deg_to_rad(50.0)
+			hand = Vector2(-8.0 * hold.x, -15.0)
+		elif facing == "up":
+			# 뒷모습: 몸 뒤에 그리고, 허리 아래로 더 가파르게 내려 머리 옆으로 날이 나오지 않게 한다
 			hold = Vector2.RIGHT
-			ang = deg_to_rad(-68.0)
-			hand = Vector2(8.0, -9.0)
+			ang = deg_to_rad(55.0)
+			hand = Vector2(1.0, -13.0)
+		else:
+			hold = Vector2.RIGHT
+			ang = deg_to_rad(48.0)
+			hand = Vector2(2.0, -14.0)
 	var flip := -1.0 if hold.x < 0.0 else 1.0
 	var rot := hold.angle() + ang * flip
 	if fighting:
@@ -393,48 +393,6 @@ func _puff(at: Vector2, count: int, power: float) -> void:
 		tw.chain().tween_callback(d.queue_free)
 
 
-# ---------------------------------------------------------------- 망토 트레일
-## 등 뒤에 매달린 어두운 붉은색 띠. 마디마다 앞 마디를 조금씩 늦게 따라가서, 달리면 뒤로 끌리고 멈추면 관성으로 늦게 내려앉는다
-func _build_cape() -> void:
-	_cape = Line2D.new()
-	_cape.top_level = true
-	_cape.width = 7.0
-	var curve := Curve.new()
-	curve.add_point(Vector2(0.0, 0.75))
-	curve.add_point(Vector2(0.6, 1.0))
-	curve.add_point(Vector2(1.0, 0.45))
-	_cape.width_curve = curve
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.5, 0.09, 0.1))
-	grad.set_color(1, Color(0.27, 0.04, 0.07))
-	_cape.gradient = grad
-	_cape.joint_mode = Line2D.LINE_JOINT_ROUND
-	_cape.end_cap_mode = Line2D.LINE_CAP_ROUND
-	_cape.z_index = -1
-	add_child(_cape)
-
-
-func _update_cape(delta: float) -> void:
-	var back := Vector2.ZERO
-	if facing == "side":
-		back = Vector2(4.0 if facing_left else -4.0, 0.0)
-	var anchor := global_position + Vector2(0, -25.0 + spr.position.y) + back
-	if _cape_pts.size() != CAPE_N or _cape_pts[0].distance_to(anchor) > 120.0:      # 처음이거나 순간이동했으면 다시 편다
-		_cape_pts.clear()
-		for i in CAPE_N:
-			_cape_pts.append(anchor + Vector2(0, i * 3.2))
-	_cape_pts[0] = anchor
-	for i in range(1, CAPE_N):
-		var rest: Vector2 = _cape_pts[i - 1] + Vector2(0, 3.2)
-		_cape_pts[i] = _cape_pts[i].lerp(rest, minf(1.0, delta * (24.0 - i * 3.2)))
-		var d: Vector2 = _cape_pts[i] - _cape_pts[i - 1]
-		if d.length() > 6.5:
-			_cape_pts[i] = _cape_pts[i - 1] + d.normalized() * 6.5
-	_cape.points = PackedVector2Array(_cape_pts)
-	_cape.visible = not dead and spr.visible
-	_cape.z_index = 1 if facing == "up" else -1        # 등을 보이고 걸을 때만 몸 앞에 그린다
-
-
 func _start_squash() -> void:
 	_stop_squash()
 	_squash = create_tween().set_loops()
@@ -479,7 +437,7 @@ func _cancel_attack() -> void:
 	_atk_cd = 0.0
 	_pose_t = 0.0
 	_push_t = 0.0
-	if _skill_lock <= 0.0 and not _spin:
+	if _skill_lock <= 0.0:
 		if _swing_tw != null and _swing_tw.is_valid():
 			_swing_tw.kill()
 		_swing = _rest()
@@ -1056,23 +1014,69 @@ func _cast(s: Dictionary) -> void:
 	var area := _area()
 	var dur_mult := 1.0 + Game.cat("skill_duration")
 	match String(s["type"]):
-		"channel_spin", "channel_pull":
-			var dur := float(s["duration"]) * dur_mult
-			var ticks := int(s["ticks"])
-			_skill_lock = dur
-			_speed_mult = float(s.get("move_speed_mult", 0.25))
-			_spin = true
-			for i in ticks:
-				_aoe(global_position, float(s["radius"]) * area, float(s["damage"]), color, {"shake": 1.6})
+		"sword_wave":
+			# 대검: 조준 방향으로 크게 한 번 내려찍고 초승달 검기를 날린다(회전 없음)
+			var wdir := aim
+			_skill_lock = 0.42
+			_pose_t = 0.42
+			_weapon_grow = 1.3
+			_swing_anim(float(s.get("arc", 150.0)), 0.15)
+			await _wait(0.15)
+			if not is_inside_tree():
+				return
+			var wr := float(s["range"]) * area
+			CombatFx.spawn(fx_root(), "arc", {"pos": center(), "radius": wr, "angle": wdir.angle(), "arc": float(s.get("arc", 150.0)), "dir": _swing_dir,
+				"color": color, "dur": 0.24})
+			Sfx.play("hammer", 1.2)
+			Sfx.play("swing", 0.8)
+			Game.add_kick(wdir * 8.0)
+			Game.add_shake(4.0)
+			_step_in(wdir, 12.0, 0.08)
+			var wave := SwordWave.new()
+			wave.dir = wdir
+			wave.speed = float(s.get("wave_speed", 330.0))
+			wave.max_range = float(s["wave_range"]) * area
+			wave.half_width = float(s["wave_width"]) * area * 0.5
+			wave.color = color
+			var wave_mult := float(s["wave_damage"])
+			wave.on_hit = func(e: EnemyBase) -> void:
+				_deal(e, wave_mult, "skill", {"shake": 2.5})
+			for e in _in_arc(center(), wdir, wr, float(s.get("arc", 150.0))):
+				wave.seen[e.get_instance_id()] = true          # 내려찍기에 맞은 적은 검기에 또 맞지 않는다
+				_deal(e, float(s["damage"]), "skill", {"shake": 6.0})
+			_smash_circle(center() + wdir * wr * 0.55, wr * 0.55)
+			fx_root().add_child(wave)
+			wave.global_position = center() + wdir * 16.0
+			Game.test("sword_wave", "사거리 %.0f" % wave.max_range)
+			await _wait(0.2)
+			_weapon_grow = 1.0
+		"pull_slam":
+			# 검을 앞에 내리꽂아 소용돌이를 남긴다: 주변 적을 끌어당기며 피해를 주고 끝에 폭발(캐릭터는 한 번만 내려찍는다)
+			var pdir := aim
+			var ppos := global_position + pdir * float(s.get("reach", 30.0))
+			var pr := float(s["radius"]) * area
+			var pdur := float(s["duration"]) * dur_mult
+			var pticks := int(s["ticks"])
+			_skill_lock = 0.4
+			_pose_t = 0.4
+			_swing_anim(150.0, 0.15)
+			await _wait(0.15)
+			if not is_inside_tree():
+				return
+			Sfx.play("hammer", 1.0)
+			Game.add_kick(pdir * 7.0)
+			CombatFx.spawn(fx_root(), "zone", {"pos": ppos, "radius": pr, "color": color, "dur": pdur + 0.1})
+			for i in pticks:
+				for e in _in_circle(ppos + Vector2(0, -13), pr):
+					if not e.is_boss:
+						e.global_position = e.global_position.move_toward(ppos, float(s.get("pull", 40.0)) / pticks * 2.0)
+				_aoe(ppos, pr, float(s["damage"]), color, {"shake": 1.6})
 				Sfx.play("swing", 1.2)
-				await _wait(dur / ticks)
+				await _wait(pdur / pticks)
 				if not is_inside_tree():
 					return
-			_spin = false
-			_swing = _rest()
-			_speed_mult = 1.0
 			if s.has("finisher_damage"):
-				_aoe(global_position, float(s["radius"]) * area * 1.25, float(s["finisher_damage"]), Color.WHITE, {"shake": 5.0})
+				_aoe(ppos, pr * 1.25, float(s["finisher_damage"]), Color.WHITE, {"shake": 5.0})
 				Sfx.play("boom")
 		"self_aoe":
 			_skill_lock = float(s.get("windup", 0.3)) + 0.1
@@ -1430,7 +1434,6 @@ func _die() -> void:
 	hp = 0.0
 	velocity = Vector2.ZERO
 	guarding = false
-	_spin = false
 	pivot.visible = false
 	Sfx.play("boom", 0.6)
 	Game.add_shake(7.0)
