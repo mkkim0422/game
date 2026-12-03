@@ -8,7 +8,7 @@
 1. `git clone https://github.com/mkkim0422/game.git C:\game` (다른 폴더여도 된다. 이미 받아 둔 PC라면 `git pull`)
 2. Godot 4.7.2 Windows 64비트 표준판(.NET 아님)을 https://godotengine.org/download/archive/ 에서 받아 `C:\tools\godot\`에 압축을 푼다. 약 150MB. `Godot_v4.7.2-stable_win64.exe`와 `..._console.exe` 두 파일이 그 폴더에 있어야 한다.
 3. 저장소 폴더의 `에테르의_광장_실행.bat`을 더블클릭한다. 처음 한 번은 에셋을 불러오느라 수십 초 걸릴 수 있다(화면이 깨지면 `<godot_console> --headless --path C:\game --import`를 한 번 돌린 뒤 다시 실행).
-4. 세이브는 저장소의 `backup/savegame.json`에 사본이 있다(2026-12-03 기준, Lv.4). `restore_save.bat`을 더블클릭하면 `%APPDATA%\Godotpp_userdata\Aether Plaza\savegame.json`으로 복사된다(이미 세이브가 있으면 덮어쓰지 않는다). 예전 형식(버전 1)이지만 게임이 불러올 때 새 형식으로 바꾼다. 사본을 갱신하려면 그 파일을 `backup/`에 다시 복사해 커밋한다.
+4. 세이브는 저장소의 `backup/savegame.json`에 사본이 있다(2026-12-03 기준, Lv.4). `restore_save.bat`을 더블클릭하면 `%APPDATA%\Godot\app_userdata\Aether Plaza\savegame.json`으로 복사된다(이미 세이브가 있으면 덮어쓰지 않는다). 예전 형식(버전 1)이지만 게임이 불러올 때 새 형식으로 바꾼다. 사본을 갱신하려면 그 파일을 `backup/`에 다시 복사해 커밋한다.
 5. 에셋을 다시 자를 때만 Python 3 + `pip install pillow numpy`가 필요하다. 게임 실행에는 필요 없다.
 6. 클로드 코드의 기억 파일은 PC마다 따로다. 새 PC의 클로드 코드에는 "docs/HANDOFF.md를 읽고 이어서 하자"로 시작한다.
 7. 이전 작업 PC의 제약(새 PC에서는 다를 수 있으니 확인): scipy는 애플리케이션 제어 정책에 막혀 numpy + Pillow만 썼고, node가 없었고, Godot는 winget 설치라 PATH에 없었다. 헤드리스 검증은 `<godot_console> --headless --path . -- <플래그>`로 돌리고 `grep -ac "SCRIPT ERROR"`로 오류를 센다.

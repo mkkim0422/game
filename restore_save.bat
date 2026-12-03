@@ -1,6 +1,6 @@
 @echo off
 rem Copies backup\savegame.json into the Godot user folder. Does nothing if a save already exists there.
-set "DST=%APPDATA%\Godotpp_userdata\Aether Plaza"
+set "DST=%APPDATA%\Godot\app_userdata\Aether Plaza"
 if exist "%DST%\savegame.json" (
   echo A save already exists: %DST%\savegame.json  -- not overwritten.
   pause
