@@ -14,6 +14,20 @@ var _t := 0.0
 
 func _ready() -> void:
 	z_index = 12
+	add_to_group("enemy_bullets")
+
+
+## 근접 무기로 베어 낼 수 있는 탄인가(보스가 쏜 탄은 벨 수 없다)
+func sliceable() -> bool:
+	return not (is_instance_valid(source) and source.get("is_boss") == true)
+
+
+## 근접 휘두르기에 베였다: 불꽃을 튀기며 사라진다
+func slice() -> void:
+	CombatFx.spawn(get_parent(), "burst", {"pos": global_position, "radius": 9.0, "count": 6, "color": Color(1.0, 0.85, 0.45), "dur": 0.16, "spin": randf() * TAU})
+	Sfx.play("clang", 1.0, 0.12)
+	Game.test("bullet_sliced", "")
+	queue_free()
 
 
 func _physics_process(delta: float) -> void:

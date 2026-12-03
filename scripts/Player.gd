@@ -593,6 +593,11 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 		"color": Color(1, 0.9, 0.6), "dur": 0.16, "spin": randf() * TAU})
 	_impact = maxf(_impact, float(opts.get("shake", 2.2)) + (2.0 if crit else 0.0))
 	_impact_crit = _impact_crit or crit
+	# 근접 무기: 콤보 막타를 맞히거나 적을 처치하면 대시를 바로 다시 쓸 수 있다
+	if _melee_class() and dash_cd > 0.0 and ((kind == "basic" and opts.get("finisher", false)) or (not e.is_dummy and e.hp <= 0.0)):
+		dash_cd = 0.0
+		Game.test("dash_reset", "막타" if e.hp > 0.0 else "처치")
+		CombatFx.spawn(fx_root(), "ring", {"pos": global_position, "r0": 4, "r1": 16, "color": Color(0.6, 0.9, 1.0), "dur": 0.18, "width": 2.0})
 	_react(e, kind, attack)
 	if kind == "basic" and is_instance_valid(e):
 		if _pas("stagger") > 0.0 and e.has_method("stagger"):
@@ -1024,7 +1029,21 @@ func _basic() -> void:
 		var hit_at := _combo_swing(style, float(hit["range"]) * _area(), cycle)
 		Game.test("swing", "%s %d타 %s 사이클 %.2f초" % [Game.weapon_class, idx + 1, style, cycle])
 		# 휘두를 때마다 조준 방향으로 몸을 싣는다. 막타는 전방으로 스텝
-		_step_in(aim, maxf(35.0, float(hit.get("lunge", 0.0))) if hit["finisher"] else (float(dd["strike_lunge"]) if strike else 10.0), 0.12 if hit["finisher"] else (0.1 if strike else 0.07))
+		var step := maxf(35.0, float(hit.get("lunge", 0.0))) if hit["finisher"] else (float(dd["strike_lunge"]) if strike else 10.0)
+		# 자동 전진: 조준 방향 부채꼴 75px 안에 적이 있으면 그 적 앞 24px까지(최대 24px, 막타는 원래 스텝까지) 미끄러져 붙는다.
+		# 이동은 velocity에 실려 move_and_slide로 처리되므로 해자·절벽·벽은 넘지 못한다.
+		var lt: EnemyBase = null
+		var ld := 75.0
+		for e in _in_circle(global_position, 75.0):
+			var te: Vector2 = e.global_position - global_position
+			if te.length() < ld and absf(aim.angle_to(te)) <= deg_to_rad(50.0):
+				ld = te.length()
+				lt = e
+		if lt != null:
+			step = clampf(ld - 24.0, 0.0, maxf(24.0, step))
+			if step >= 6.0:
+				Game.test("auto_lunge", "%.0fpx (적까지 %.0f)" % [step, ld])
+		_step_in(aim, step, 0.12 if hit["finisher"] else (0.1 if strike or lt != null else 0.07))
 		if Game.weapon_class == "daggers":
 			offhand.position.x = 5.0 + (6.0 if _combo % 2 == 0 else 0.0)
 		await _wait(hit_at)     # 칼이 호의 한가운데를 지날 때 판정
@@ -1069,6 +1088,11 @@ func _melee(hit: Dictionary) -> void:
 	o["finisher"] = hit.get("finisher", false)
 	for e in targets:
 		_deal(e, float(hit["damage"]), "basic", o)
+	# 휘두르기 범위에 든 적 투사체(보스 탄 제외)를 베어 없앤다
+	for bl in get_tree().get_nodes_in_group("enemy_bullets"):
+		var tb: Vector2 = bl.global_position - origin
+		if bl.sliceable() and not bl.is_queued_for_deletion() and tb.length() <= radius + 8.0 and (arc >= 360.0 or absf(aim.angle_to(tb)) <= deg_to_rad(arc) * 0.5 + 0.2):
+			bl.slice()
 	for b in get_tree().get_nodes_in_group("breakables"):
 		var to: Vector2 = b.center() - origin
 		if to.length() <= radius + b.radius and (arc >= 360.0 or absf(aim.angle_to(to)) <= deg_to_rad(arc) * 0.5 + 0.2):
