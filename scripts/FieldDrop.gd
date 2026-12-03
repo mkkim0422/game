@@ -2,7 +2,7 @@ class_name FieldDrop
 extends Node2D
 ## 던전 바닥에 떨어지는 전리품 한 개. 포물선으로 튕겨 나와 바닥에 떨어지고,
 ## 0.35초 뒤부터 플레이어가 72px 안에 들어오면 가속하며 빨려 들어간다. pull_all()이면 거리와 상관없이 날아간다.
-##   kind: heal(생명 구슬) | shield(에테르 조각) | gold | material | rune | key | chest(장비 상자)
+##   kind: heal(생명 구슬) | shield(에테르 조각) | gold | material | rune | key | chest(장비 상자) | potion(물약: 주우면 바로 마신다)
 ##   grade: rare | legendary | mythic 이면 바닥에서 등급 색 픽셀 빛기둥이 오른다
 
 const SCENE := "res://scenes/FieldDrop.tscn"
@@ -179,6 +179,16 @@ func _draw() -> void:
 			draw_rect(Rect2(at + Vector2(-4, -5), Vector2(8, 10)), Color(0.93, 0.87, 0.7))
 			draw_rect(Rect2(at + Vector2(-2, -3), Vector2(4, 2)), sc)
 			draw_rect(Rect2(at + Vector2(-2, 1), Vector2(4, 2)), sc)
+		"potion":
+			# 초록 물약 병: 둥근 몸통 + 목 + 코르크
+			var pc := Color(String(Game.combat["gear"]["potions"].get(id, {}).get("color", "#55e07a")))
+			draw_rect(Rect2(at + Vector2(-5, -2), Vector2(10, 9)), Color(0.05, 0.12, 0.07))
+			draw_rect(Rect2(at + Vector2(-4, -1), Vector2(8, 7)), pc)
+			draw_rect(Rect2(at + Vector2(-4, -1), Vector2(8, 2)), pc.lightened(0.55))
+			draw_rect(Rect2(at + Vector2(-2, -6), Vector2(4, 5)), Color(0.8, 0.9, 0.85))
+			draw_rect(Rect2(at + Vector2(-2, -8), Vector2(4, 2)), Color(0.55, 0.36, 0.18))
+			draw_rect(Rect2(at + Vector2(-3, 1), Vector2(1, 3)), Color(1, 1, 1, 0.75))
+			draw_arc(at + Vector2(0, 1), 8.0 + sin(_t * 6.0), 0, TAU, 14, Color(pc, 0.45), 1.0)
 		"cosmetic":
 			if _tex != null:
 				draw_texture_rect(_tex, Rect2(at - Vector2(10, 10), Vector2(20, 16)), false)

@@ -8,7 +8,7 @@ extends Monster
 ##   shockwave3     보스 중심에서 바깥으로 번지는 고리 3단
 ##   fan / barrage  조준 부채 탄 / 전방위 탄막
 ##   summon         하수인 소환
-##   lava           바닥에 용암 지대를 새로 만든다
+##   lava           바닥에 용암 지대를 새로 만든다(0.9초 예고 뒤 피해, 8초 뒤 사라진다)
 ## 체력이 줄면 페이즈가 올라가 패턴이 빨라지고 2페이즈 전용 패턴이 섞인다.
 
 const PATTERNS := {
@@ -198,8 +198,10 @@ func _run(pattern: String) -> void:
 			say("과열", Color(1.0, 0.5, 0.2))
 			if dungeon != null:
 				for i in 2:
+					# 보스가 만든 용암은 0.9초 동안 깜빡이며 달아오른 뒤에야 피해를 주고(발밑에 생겨도 피할 틈), 8초 뒤 식어 사라진다.
+					# 전에는 예고 없이 곧바로 피해를 주고 끝까지 남아 쌓여서 싸울 자리가 없어졌다
 					dungeon.add_hazard({"kind": "lava", "rect": Rect2(-64, -16, 128, 32) if i == 0 else Rect2(-16, -64, 32, 128),
-						"pos": player.global_position + Vector2.from_angle(randf() * TAU) * 50.0}, room)
+						"pos": player.global_position + Vector2.from_angle(randf() * TAU) * 50.0, "life": 8.0, "warm": 0.9, "ratio": 0.035}, room)
 			await _wait(0.8)
 	_busy = false
 	_cd = randf_range(1.0, 1.5) * quick

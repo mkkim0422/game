@@ -971,6 +971,9 @@ func add_hazard(h: Dictionary, _room_rect: Rect2) -> void:
 	hz.kind = h["kind"]
 	hz.radius = float(h.get("radius", 30.0))
 	hz.rect = h.get("rect", Rect2())
+	hz.life = float(h.get("life", -1.0))
+	hz.warm = float(h.get("warm", 0.0))
+	hz.ratio = float(h.get("ratio", 0.0))
 	hz.position = h["pos"]
 	hz.target = player
 	hazards.add_child(hz)
@@ -1098,6 +1101,12 @@ func _drop_cosmetic(pos: Vector2, id: String, special := false) -> void:
 	Game.test("cosmetic_drop", id)
 
 
+## 물약: 주우면 그 자리에서 마신다(가방에 쌓이지 않는다)
+func _drop_potion(pos: Vector2, id: String) -> void:
+	_drop(pos, {"kind": "potion", "id": id, "grade": "rare", "label": Game.combat["gear"]["potions"][id]["name"], "burst": 1.2})
+	Game.test("potion_drop", id)
+
+
 func _dye_ids(special: bool) -> Array:
 	var out: Array = []
 	for id in Game.combat["gear"]["dyes"]:
@@ -1108,7 +1117,7 @@ func _dye_ids(special: bool) -> Array:
 
 ## 아직 없는 것을 먼저 고른다
 func _pick_new(ids: Array) -> String:
-	var fresh: Array = ids.filter(func(id) -> bool: return not Game.dyes_owned.has(id) and not Game.hats_owned.has(id))
+	var fresh: Array = ids.filter(func(id) -> bool: return not Game.dyes_owned.has(id) and not Game.hats_owned.has(id) and int(Game.materials.get(id, 0)) == 0)
 	var from: Array = fresh if not fresh.is_empty() else ids
 	return from[randi() % from.size()]
 
@@ -1172,6 +1181,8 @@ func _drop_kill(m: Monster) -> void:
 			_drop_cosmetic(pos, _pick_new(_dye_ids(false)))
 		if randf() < float(d["hat_chance"]) * rate:
 			_drop_cosmetic(pos, _pick_new(["hat_hood", "hat_wizard", "hat_feather"]))
+		if kind == "normal" and not ranch and (randf() < float(d["potion_chance"]["normal"]) * rate or Game.dev.has("potiondrop")):
+			_drop_potion(pos, "swift")
 	if randf() < float(d["heal_orb_chance"]) * rate:
 		_drop(pos, {"kind": "heal"})
 	if randf() < float(d["shield_shard_chance"]) * rate:
@@ -1204,7 +1215,7 @@ func _drop_final(pos: Vector2) -> void:
 	# 3층 보스는 전설 이상 장비를 반드시 하나 떨어뜨린다(장비 상자는 없어졌다)
 	var gd: Dictionary = Game.combat["gear"]["drops"]
 	_drop_item(pos, Game.make_drop_item("mythic" if randf() < float(gd["boss_mythic"]) else "legendary", int(st["act"])))
-	if randf() < 0.5:
+	if randf() < float(gd["boss_blessed_scroll"]):
 		_drop_scroll(pos, "scroll_blessed")
 	if randf() < float(gd["hidden_key_boss"]) or Game.dev.has("keydrop"):
 		_drop(pos, {"kind": "key", "id": "hidden_key", "grade": "legendary", "burst": 1.3})
@@ -1261,6 +1272,12 @@ func _collect(d: FieldDrop) -> void:
 			_gold_found += d.amount
 			Sfx.play("coin", 1.2 + randf() * 0.4)
 			Game.test("pickup_gold")
+		"potion":
+			var pd: Dictionary = Game.combat["gear"]["potions"][d.id]
+			Game.run["buffs"][d.id] = float(pd["time"])      # 다시 마시면 시간이 처음부터 다시 흐른다(겹치지 않는다)
+			_say_pick("%s — 이동 +%d%% 공속 +%d%%" % [pd["name"], int(round(float(pd["move_speed"]) * 100.0)), int(round(float(pd["attack_speed"]) * 100.0))], Color(String(pd["color"])))
+			Sfx.play("bless", 1.6)
+			Game.test("potion_drink", "%s %d초" % [d.id, int(pd["time"])])
 		"material":
 			loot[d.id] = int(loot.get(d.id, 0)) + d.amount
 			Sfx.play("coin", 0.9)
@@ -1291,7 +1308,13 @@ func _collect(d: FieldDrop) -> void:
 			Sfx.play("coin", 0.8)
 			Game.test("pickup_scroll", d.id)
 		"cosmetic":
-			if Game.unlock_cosmetic(d.id):
+			if Game.combat["gear"]["dyes"].has(d.id):
+				# 염색약은 가방에 실물로 쌓인다(같은 색은 수량이 는다). 가방(I)의 염색약 탭에서 써야 옷장에 해금된다
+				Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + 1
+				_end_lines.append(["염색약   %s +1" % Game.material_name(d.id), Color(1.0, 0.7, 0.9)])
+				_say_pick("가방에 추가: %s" % Game.material_name(d.id), Color(1.0, 0.7, 0.9))
+				Sfx.play("bless", 1.4)
+			elif Game.unlock_cosmetic(d.id):
 				_end_lines.append(["외형 해금   %s" % Game.material_name(d.id), Color(1.0, 0.7, 0.9)])
 				_say_pick("옷장에 추가: %s" % Game.material_name(d.id), Color(1.0, 0.7, 0.9))
 				Sfx.play("bless", 1.4)
@@ -1352,16 +1375,21 @@ func _make_boss(b: Dictionary, room: Dictionary, pos: Vector2, hp_value: float) 
 	return boss
 
 
-## 3층 맨 끝 방의 보스. 보스가 있는 깊이면 그 보스, 아니면 이 막 최종 보스의 '그림자'(약화판)
+## 3층 맨 끝 방의 보스. 보스가 있는 깊이면 그 보스, 아니면 이 막의 진짜 최종 보스(이름·패턴·페이즈 그대로, 수치는 지금 깊이의 적 배율)
 func _populate_boss(room: Dictionary) -> void:
 	var rect: Rect2 = room["rect"]
 	room["state"] = "fight"
 	if st.has("boss"):
 		_boss = st["boss"]
 	else:
+		# 이 막의 진짜 최종 보스. 체력·피해는 stages_master가 이 깊이의 기대 장비 기준으로 미리 계산해 둔 값(floor3_boss)을 쓴다
 		var gd: Dictionary = Game.combat["gear"]["drops"]
-		_boss = _act_boss_scaled(float(gd["boss_shadow_hp"]), float(gd["boss_shadow_damage"]))
-		_boss["name"] = "%s의 그림자" % _boss["name"]
+		_boss = Game.stage(act["stages"][-1])["boss"].duplicate(true)
+		if st.has("floor3_boss"):
+			_boss["hp"] = float(st["floor3_boss"]["hp"]) * float(gd["floor3_boss_hp"])
+			_boss["damage"] = float(st["floor3_boss"]["damage"]) * float(gd["floor3_boss_damage"])
+		else:      # 황금 목장처럼 스테이지 표에 없는 곳: 적 배율로 줄인다
+			_boss = _act_boss_scaled(float(gd["floor3_boss_hp"]), float(gd["floor3_boss_damage"]))
 	var count := int(_boss.get("count", 1))
 	for i in count:
 		_bosses.append(_make_boss(_boss, room, rect.get_center() + Vector2((i - (count - 1) * 0.5) * 80.0, -30), float(_boss["hp"]) / count))
@@ -1520,6 +1548,8 @@ func _use_spot(s: DungeonSpot) -> void:
 			_drop_item(pos + Vector2(0, 26), Game.make_drop_item(Game.roll_chest_grade(), int(st["act"])))
 			if randf() < 0.6:
 				_drop_scroll(pos, "scroll_normal" if randf() < 0.75 else "scroll_blessed")
+			if randf() < float(dd["potion_chance"]["treasure"]) or Game.dev.has("potiondrop"):
+				_drop_potion(pos + Vector2(0, -20), "swift")
 			Game.test("treasure_open", "")
 		"blood":
 			s.used = true
@@ -2071,7 +2101,7 @@ func _update_hud() -> void:
 			buffs.erase(id)
 			Game.test("buff_end", id)
 		else:
-			on.append("%s %d초" % [Game.combat["gear"]["shrines"][id]["name"], int(ceil(float(buffs[id])))])
+			on.append("%s %d초" % [Game.buff_def(id).get("name", id), int(ceil(float(buffs[id])))])
 	if _buff_l == null:
 		_buff_l = Game.label("", 12, Color(1.0, 0.9, 0.55))
 		_buff_l.position = Vector2(8, 52)
@@ -2085,7 +2115,7 @@ func _update_hud() -> void:
 	else:
 		_slot_l[1].text = "우클릭 %s  %.1f" % [skill["name"], player.skill_cd]
 		_slot_l[1].modulate = Color(0.55, 0.55, 0.62)
-	_slot_l[2].text = "Space 대시" + ("  %.1f" % player.dash_cd if player.dash_cd > 0.0 else "")
+	_slot_l[2].text = "Space 대시" + ("  %.1f" % player.dash_cd if player.dash_cd > 0.0 else "") + ("  ·  질주" if player.sprinting else "")
 	_slot_l[2].modulate = Color(0.55, 0.55, 0.62) if player.dash_cd > 0.0 else Color(0.6, 0.95, 1.0)
 	if _boss_box.visible:
 		var hp := 0.0
@@ -2149,6 +2179,7 @@ func _process(delta: float) -> void:
 	elif _near == "portal":
 		_prompt_l.text = "[E] 귀환 포탈 — 에테르 광장으로 (던전은 그대로 남는다)"
 	_auto(delta)
+	_auto_avoid()
 
 
 # ---------------------------------------------------------------- 지도 (미니맵·Tab 전체 지도가 같이 쓴다)
@@ -2281,6 +2312,29 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 # ---------------------------------------------------------------- 자동 테스트(--autoplay): 스스로 싸우고 다음 방으로 간다
+## 봇이 고른 방향으로 한 걸음 가면 독·용암에 들어가게 될 때, 좌우로 비켜 가는 방향으로 바꾸거나 멈춘다(지금 장판 밖에 있을 때만).
+## 사람은 장판을 보고 돌아가지만 봇의 길찾기는 장판을 모른다. --nododge 면 끈다
+func _auto_avoid() -> void:
+	if not Game.dev.has("autoplay") or Game.dev.has("nododge") or player.auto_move == Vector2.ZERO:
+		return
+	var p := player.global_position
+	if _in_hazard(p):
+		return      # 이미 안에 있으면 _auto가 빠져나오는 방향을 줬다
+	for turn in [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]:
+		var dir: Vector2 = player.auto_move.rotated(turn)
+		if not _in_hazard(p + dir * 14.0) and not _in_hazard(p + dir * 28.0):
+			player.auto_move = dir
+			return
+	player.auto_move = Vector2.ZERO
+
+
+func _in_hazard(p: Vector2) -> bool:
+	for hz in hazards.get_children():
+		if hz is Hazard and hz.escape_dir(p) != Vector2.ZERO:
+			return true
+	return false
+
+
 func _auto(delta: float) -> void:
 	if not Game.dev.has("autoplay") or parked:
 		return
@@ -2308,6 +2362,14 @@ func _auto(delta: float) -> void:
 					away = Vector2.RIGHT
 				player.auto_move = away.normalized()
 				return
+	# 독 웅덩이·용암 위에 서 있으면 먼저 걸어 나온다(사람이라면 보고 피한다. --nododge 면 그대로 서 있는다)
+	if not Game.dev.has("nododge"):
+		for hz in hazards.get_children():
+			if hz is Hazard:
+				var out: Vector2 = hz.escape_dir(p)
+				if out != Vector2.ZERO:
+					player.auto_move = out
+					return
 	# 싸울 상대: 깨어난 적이 먼저, 없으면 보스 방 밖의 가장 가까운 적
 	var target: Monster = null
 	var best := INF

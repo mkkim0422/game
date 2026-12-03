@@ -21,28 +21,28 @@ MONSTERS = {
 }
 
 BOSSES = {
-    "drowned_king": {"name": "가라앉은 왕", "act": 1, "base_hp_kind": "act_boss", "damage": 13, "phases": 2,
+    "drowned_king": {"name": "가라앉은 왕", "act": 1, "base_hp_kind": "act_boss", "phases": 2,
                      "patterns": ["대검 내려찍기(부채꼴 예고)", "돌진 베기", "해골 떼 소환", "2페이즈: 물결 충격파 3연속"],
                      "sprites": [B + f"r0_c{i}.png" for i in range(4)]},
-    "forge_warden": {"name": "용광로의 감시자", "act": 2, "base_hp_kind": "act_boss", "damage": 26, "phases": 2, "element": "fire",
+    "forge_warden": {"name": "용광로의 감시자", "act": 2, "base_hp_kind": "act_boss", "phases": 2, "element": "fire",
                      "patterns": ["망치 지면 강타(원형 예고)", "용암 균열 직선", "잿불 임프 소환", "2페이즈: 과열 — 바닥 용암 지대 확장"],
                      "sprites": [B + f"r0_c{i}.png" for i in range(4, 7)]},
-    "spire_eye": {"name": "첨탑의 눈", "act": 3, "base_hp_kind": "final_boss", "damage": 38, "phases": 3, "element": "dark",
+    "spire_eye": {"name": "첨탑의 눈", "act": 3, "base_hp_kind": "final_boss", "phases": 3, "element": "dark",
                   "patterns": ["응시 광선(회전)", "촉수 내려치기", "공허 구체 탄막", "2페이즈: 암흑 장막(시야 축소)", "3페이즈: 광선 2줄 + 추적자 소환"],
                   "sprites": [B + f"r0_c{i}.png" for i in range(7, 10)]},
 }
 
 # 중간 보스는 전용 그림이 없어 일반 몬스터를 키우고 색을 입혀서 쓴다.
 ELITES = {
-    "a1_s05": {"id": "elite_grave_captain", "name": "묘지기 대장", "base": "skeleton_sword", "tint": "#9fd0ff", "damage_mult": 1.8, "patterns": ["3연속 베기", "방패 돌진"]},
-    "a1_s10": {"id": "elite_goblin_chief", "name": "도굴단 두목", "base": "goblin_knife", "tint": "#ffd27a", "damage_mult": 2.0, "patterns": ["연막 후 기습", "단검 부채 투척", "부하 호출"]},
-    "a1_s15": {"id": "elite_bone_colossus", "name": "뼈무덤 거상", "base": "skeleton_bare", "tint": "#c9b8ff", "damage_mult": 2.6, "patterns": ["뼈 파편 방사", "지면 강타"]},
-    "a2_s05": {"id": "elite_bellows_imp", "name": "풀무 임프장", "base": "ember_imp", "tint": "#ffe08a", "damage_mult": 1.8, "patterns": ["화염구 3갈래", "순간이동 폭발"]},
-    "a2_s10": {"id": "elite_slag_golem", "name": "슬래그 골렘", "base": "furnace_golem", "tint": "#ff9a6b", "damage_mult": 2.0, "patterns": ["용암 웅덩이 생성", "돌진 박치기", "과열 폭발"]},
-    "a2_s15": {"id": "elite_twin_stokers", "name": "쌍둥이 화부", "base": "furnace_golem", "tint": "#8fd3ff", "damage_mult": 2.2, "count": 2, "patterns": ["교대 강타", "한쪽이 쓰러지면 남은 쪽 광폭화"]},
-    "a3_s05": {"id": "elite_void_prior", "name": "공허 수도원장", "base": "void_cultist", "tint": "#ff8ad8", "damage_mult": 1.9, "patterns": ["암흑 탄막 나선", "추적자 소환"]},
-    "a3_s10": {"id": "elite_alpha_stalker", "name": "우두머리 추적자", "base": "abyss_stalker", "tint": "#9affc7", "damage_mult": 2.1, "patterns": ["그림자 잠행 후 도약", "3연속 할퀴기", "분신"]},
-    "a3_s15": {"id": "elite_choir", "name": "심연의 성가대", "base": "void_cultist", "tint": "#b0a0ff", "damage_mult": 2.0, "count": 3, "patterns": ["합창 광선(셋을 잇는 삼각형)", "한 명씩 부활 — 동시에 처치해야 함"]},
+    "a1_s05": {"id": "elite_grave_captain", "name": "묘지기 대장", "base": "skeleton_sword", "tint": "#9fd0ff", "patterns": ["3연속 베기", "방패 돌진"]},
+    "a1_s10": {"id": "elite_goblin_chief", "name": "도굴단 두목", "base": "goblin_knife", "tint": "#ffd27a", "patterns": ["연막 후 기습", "단검 부채 투척", "부하 호출"]},
+    "a1_s15": {"id": "elite_bone_colossus", "name": "뼈무덤 거상", "base": "skeleton_bare", "tint": "#c9b8ff", "patterns": ["뼈 파편 방사", "지면 강타"]},
+    "a2_s05": {"id": "elite_bellows_imp", "name": "풀무 임프장", "base": "ember_imp", "tint": "#ffe08a", "patterns": ["화염구 3갈래", "순간이동 폭발"]},
+    "a2_s10": {"id": "elite_slag_golem", "name": "슬래그 골렘", "base": "furnace_golem", "tint": "#ff9a6b", "patterns": ["용암 웅덩이 생성", "돌진 박치기", "과열 폭발"]},
+    "a2_s15": {"id": "elite_twin_stokers", "name": "쌍둥이 화부", "base": "furnace_golem", "tint": "#8fd3ff", "count": 2, "patterns": ["교대 강타", "한쪽이 쓰러지면 남은 쪽 광폭화"]},
+    "a3_s05": {"id": "elite_void_prior", "name": "공허 수도원장", "base": "void_cultist", "tint": "#ff8ad8", "patterns": ["암흑 탄막 나선", "추적자 소환"]},
+    "a3_s10": {"id": "elite_alpha_stalker", "name": "우두머리 추적자", "base": "abyss_stalker", "tint": "#9affc7", "patterns": ["그림자 잠행 후 도약", "3연속 할퀴기", "분신"]},
+    "a3_s15": {"id": "elite_choir", "name": "심연의 성가대", "base": "void_cultist", "tint": "#b0a0ff", "count": 3, "patterns": ["합창 광선(셋을 잇는 삼각형)", "한 명씩 부활 — 동시에 처치해야 함"]},
 }
 
 ACTS = [
@@ -124,8 +124,23 @@ HIDDEN = {
 COMBAT = json.loads((ROOT / "data" / "combat_build_master.json").read_text(encoding="utf-8"))
 PROG = COMBAT["player_progression"]
 GRADE = {k: v["power_mult"] for k, v in COMBAT["grades"].items()}
-BOSS_BASE = PROG["boss_base_hp"]
+TARGET = PROG["boss_targets"]
 HP_GROWTH, DMG_GROWTH = PROG["enemy_growth"]["hp_per_stage"], PROG["enemy_growth"]["damage_per_stage"]
+LATE_FROM = PROG["enemy_growth"]["late_from_order"]
+HP_LATE, DMG_LATE = PROG["enemy_growth"]["hp_per_stage_late"], PROG["enemy_growth"]["damage_per_stage_late"]
+ENH_CAP = PROG["expected_build"]["enhance_cap"]
+
+
+def hp_scale(n):
+    """적 체력 배율. n = 성장 횟수(일반 몹은 순번-1, 보스 체력은 순번). 순번 21 뒤로는 완만한 성장률을 쓴다(안전 강화 기준)."""
+    k = LATE_FROM - 1
+    return HP_GROWTH ** min(n, k) * HP_LATE ** max(0, n - k)
+
+
+def dmg_scale(n):
+    k = LATE_FROM - 1
+    return DMG_GROWTH ** min(n, k) * DMG_LATE ** max(0, n - k)
+
 REF_DPS = sum(w["base_attack"] * w["basic_dps_mult"] for w in COMBAT["weapon_classes"].values()) / len(COMBAT["weapon_classes"])
 CRIT = 1 + PROG["crit"]["base_chance"] * (PROG["crit"]["base_mult"] - 1)
 # 중간 보스 9종 공통 연출: 전용 그림 없이 기존 몬스터를 1.4배로 키우고 틴트 + 오라
@@ -148,7 +163,7 @@ TREASURE_OBJECTS = {
 def expected_build(g):
     """전체 순번 g(1~60)에서 기대하는 플레이어 장비 — recommended_power의 기준."""
     grade = next(name for limit, name in PROG["expected_build"]["grade_by_order"] if g <= limit)
-    return {"level": g, "grade": grade, "enhance": min(15, (g - 1) // 4)}
+    return {"level": g, "grade": grade, "enhance": min(ENH_CAP, (g - 1) // 4)}
 
 
 def player_stats(level, grade, enhance):
@@ -161,12 +176,15 @@ def player_stats(level, grade, enhance):
             "combat_power": int(dps * 2.5 + max_hp * 0.4 + armor * 3.0)}
 
 
-def boss_base(kind, sid):
-    return BOSS_BASE["overrides"].get(sid, BOSS_BASE[kind])
+def boss_seconds(kind, sid):
+    return TARGET["seconds_to_kill"]["overrides"].get(sid, TARGET["seconds_to_kill"][kind])
 
 
-def boss_hp(kind, g, sid):
-    return int(round(boss_base(kind, sid) * HP_GROWTH ** g))
+def boss_numbers(g, seconds, hits):
+    """기대 장비로 seconds초 만에 잡히고 hits대 맞으면 쓰러지는 보스의 (체력, 한 방 피해)."""
+    p = player_stats(**expected_build(g))
+    red = min(0.6, p["armor_value"] / (p["armor_value"] + 60 * dmg_scale(g - 1)))
+    return int(round(seconds * p["effective_dps"])), round(p["max_hp"] / hits / (1 - red), 1)
 
 
 def xp_to_next(lv):
@@ -212,7 +230,7 @@ def build():
                 "id": sid, "act": a, "stage": s, "order": g, "name": act["names"][s - 1], "type": kind,
                 "requires": None if g == 1 else (f"a{a}_s{s - 1:02d}" if s > 1 else f"a{a - 1}_s20"),
                 "recommended_power": int(round(player_stats(**expected_build(g))["combat_power"], -1)),
-                "enemy_scale": {"hp": round(HP_GROWTH ** (g - 1), 3), "damage": round(DMG_GROWTH ** (g - 1), 3)},
+                "enemy_scale": {"hp": round(hp_scale(g - 1), 3), "damage": round(dmg_scale(g - 1), 3)},
                 "rooms": {"normal": 4 + (s - 1) // 5, "act_boss": 2, "mid_boss": 3, "elite": 5 + (s - 1) // 5}[kind],
                 "blessing_picks": {"normal": 2, "elite": 3, "mid_boss": 2, "act_boss": 1}[kind],
                 "enemy_pool": pool,
@@ -234,17 +252,22 @@ def build():
                               "visual": {"scale": MID_BOSS_SCALE, "modulate": e["tint"],
                                          "aura": {"effect": "boss_aura", "color": e["tint"], "radius": 34, "pulse": 1.2}},
                               "count": e.get("count", 1),
-                              "base_hp": boss_base("mid_boss", sid), "hp": boss_hp("mid_boss", g, sid),
-                              "damage": round(MONSTERS[e["base"]]["damage"] * e["damage_mult"] * DMG_GROWTH ** (g - 1), 1),
                               "patterns": e["patterns"]}
+                st["boss"]["hp"], st["boss"]["damage"] = boss_numbers(g, boss_seconds("mid_boss", sid), TARGET["hits_to_die"]["mid_boss"])
+                if st["boss"]["count"] > 1:      # 여럿이 한꺼번에 공격하므로 한 마리의 한 방은 마리 수로 나눈다
+                    st["boss"]["damage"] = round(st["boss"]["damage"] / st["boss"]["count"], 1)
                 if st["boss"]["count"] > 1:
                     st["boss"]["hp_note"] = "hp는 전체 합계. count마리가 똑같이 나눠 가진다."
             if kind == "act_boss":
                 b = dict(BOSSES[act["boss"]])
                 k = b.pop("base_hp_kind")
-                st["boss"] = {"id": act["boss"], "kind": k, **b, "base_hp": boss_base(k, sid), "hp": boss_hp(k, g, sid),
-                              "damage": round(b["damage"] * DMG_GROWTH ** (g - 1), 1)}
+                st["boss"] = {"id": act["boss"], "kind": k, **b}
+                st["boss"]["hp"], st["boss"]["damage"] = boss_numbers(g, boss_seconds(k, sid), TARGET["hits_to_die"][k])
                 st["drops"]["heart"] = [1, 1] if a < 3 else [6, 10]
+            if "boss" not in st:
+                # 보스가 없는 깊이의 3층 끝 방: 이 막의 최종 보스가 그대로 나온다. 수치만 이 깊이의 기대 장비에 맞춘다
+                hp, dmg = boss_numbers(g, TARGET["floor3"]["seconds_to_kill"], TARGET["floor3"]["hits_to_die"])
+                st["floor3_boss"] = {"hp": hp, "damage": dmg}
             if sid in MILESTONES:
                 st["milestone"] = MILESTONES[sid]
             stages.append(st)
@@ -258,7 +281,7 @@ def build():
                 "id": hid, "act": a, "index": i, "name": name, "type": "key_dungeon", "mode": mode, "rule": rule,
                 "requires_stage": f"a{a}_s{req:02d}", "entry_cost": {act["key"]: 1},
                 "recommended_power": int(round(player_stats(**expected_build(min(60, g + 3)))["combat_power"], -1)),
-                "enemy_scale": None if treasure else {"hp": round(HP_GROWTH ** (g + 2), 3), "damage": round(DMG_GROWTH ** (g + 2), 3)},
+                "enemy_scale": None if treasure else {"hp": round(hp_scale(g + 2), 3), "damage": round(dmg_scale(g + 2), 3)},
                 "enemies": [] if treasure else act["pool"], "rooms": 3, "blessing_picks": 0 if treasure else 1,
                 **({"objects": TREASURE_OBJECTS[a]} if treasure else {}),
                 "reward": reward,
@@ -287,8 +310,8 @@ def build():
             "weapon_awakening_2": {"unlocked_at": "a2_s20", "effect": "전설 이상 무기 각성 가능 — 우클릭 스킬 재사용 대기시간 -20%, 특수 옵션 수치 +25%"},
             "weapon_awakening_3": {"unlocked_at": "a3_s20", "effect": "신화 무기 각성 가능 — 무기별 신화 고유기 해방"},
         },
-        "boss_hp": {"formula": PROG["formulas"]["boss_hp"], "growth": HP_GROWTH, "base_hp": {k: v for k, v in BOSS_BASE.items() if k != "overrides_note"},
-                    "note": "보스의 hp 필드는 이 공식으로 미리 계산한 값이다. enemy_scale을 다시 곱하지 않는다."},
+        "boss_hp": {"formula": PROG["formulas"]["boss_hp"], "damage_formula": PROG["formulas"]["boss_damage"], "targets": TARGET,
+                    "note": "보스의 hp·damage 필드는 이 공식으로 미리 계산한 값이다. enemy_scale을 다시 곱하지 않는다."},
         "recommended_power_basis": {"formula": PROG["formulas"]["combat_power"], "expected_build": PROG["expected_build"],
                                     "reference_dps_lv1": round(REF_DPS, 1), "note": "5개 무기 기본 공격 DPS의 평균을 기준으로 삼는다."},
         "balance_check": balance(stages),
@@ -309,7 +332,7 @@ def build():
     assert {s["milestone"]["npc_rescue"] for s in stages if "milestone" in s} - {None} == set(data["npcs"])
     assert all(m in MONSTERS for s in stages for m in s["enemy_pool"]) and all(m in MONSTERS for h in hidden for m in h["enemies"])
     assert all((h["mode"] == "treasure") == (h["enemies"] == []) == ("objects" in h) for h in hidden)
-    assert all(s["boss"]["hp"] == int(round(s["boss"]["base_hp"] * 1.085 ** s["order"])) for s in stages if "boss" in s)
+    assert all(("boss" in s) != ("floor3_boss" in s) for s in stages)
     missing = set()
 
     def walk(o):

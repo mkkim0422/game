@@ -1,6 +1,6 @@
 class_name Wardrobe
 extends RefCounted
-## 옷장의 그림 재료: 코드로 찍는 픽셀아트 모자 6종과, 머리카락·의상 색만 바꾸는 염색 셰이더.
+## 옷장의 그림 재료: 코드로 찍는 픽셀아트 모자 6종과, 머리카락·의상 색만 바꾸는 염색(마스크 기반).
 
 const HAT_IDS := ["hat_hood", "hat_wizard", "hat_feather", "hat_crown", "hat_dragon", "hat_cow"]
 
@@ -38,49 +38,15 @@ const PALETTE := {
 	"D": Color(0.62, 0.2, 0.2),
 }
 
-## 기본 주인공 그림의 색 분포(실측)에 맞춘 염색 셰이더.
-##   머리카락: 청록빛 녹색(색조 0.43~0.59)            의상·망토: 붉은 망토(색조 0.88~1.0)와 어두운 갈색 옷(색조 0~0.065, 명도 0.17~0.38, 채도 0.24 미만)
-##   건드리지 않는 것: 피부(색조 0.04~0.09, 명도 0.4 이상) · 남색 외곽선(색조 0.60~0.75) · 얼굴 윤곽의 짙은 선(명도 0.17 이하)
-const DYE_SHADER := """
-shader_type canvas_item;
-uniform vec4 hair : source_color = vec4(0.0);
-uniform vec4 cloth : source_color = vec4(0.0);
-vec3 rgb2hsv(vec3 c) {
-	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
-	vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
-	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-	float d = q.x - min(q.w, q.y);
-	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
-}
-vec3 hsv2rgb(vec3 c) {
-	vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
-	return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
-}
-vec3 tint(vec3 src, vec3 to) {
-	vec3 t = rgb2hsv(to);
-	// 원래 그림의 명암(어두운 0.08 ~ 밝은 0.48)은 살리고, 염색약의 밝기만큼 전체를 올리거나 내린다
-	float n = clamp((src.z - 0.08) / 0.4, 0.0, 1.0);
-	return hsv2rgb(vec3(t.x, t.y, mix(0.42, 1.0, n) * (0.2 + 0.8 * t.z)));
-}
-varying vec4 tint_in;
-void vertex() { tint_in = COLOR; }      // fragment의 COLOR에는 이미 텍스처 색이 곱해져 있어, 꼭짓점 색만 따로 넘긴다
-void fragment() {
-	vec4 base = texture(TEXTURE, UV);
-	vec3 h = rgb2hsv(base.rgb);
-	vec3 rgb = base.rgb;
-	if (h.z > 0.08 && h.y > 0.08) {
-		bool is_hair = h.x > 0.43 && h.x < 0.59;
-		// 갈색 옷: 어둡고 채도가 낮다(얼굴 윤곽선은 채도가 더 높거나 더 어둡다). 붉은 망토: 색조 0.88~1.0
-		bool is_cloth = ((h.x < 0.065 || h.x > 0.86) && h.z > 0.17 && h.z < 0.38 && h.y < 0.24) || (h.x > 0.88 && h.y > 0.32 && h.z > 0.14);
-		if (hair.a > 0.5 && is_hair) { rgb = tint(h, hair.rgb); }
-		else if (cloth.a > 0.5 && is_cloth) { rgb = tint(h, cloth.rgb); }
-	}
-	COLOR = vec4(rgb, base.a) * tint_in;
-}
-"""
+## 염색: 그림마다 딸린 마스크(assets/sprites/dye_masks/<같은 파일 이름>.png)가 칠해진 픽셀만 물들인다.
+##   마스크 빨강 = 머리카락, 초록 = 의상·망토, 파랑 = 금속(판금처럼 채도를 낮춰 물들일 곳). 피부·외곽선·금장식은 마스크에 없어 그대로 남는다.
+##   마스크는 tools/build_dye_masks.py가 외형별 규칙으로 만든다(방랑자·판금·순찰자·그림자·비전 로브 모두). 예전의 색조 범위 셰이더는
+##   기본 외형의 색에만 맞아 다른 외형에서 얼룩이 졌다. 그림이 48x48이라 셰이더 없이 한 번 구워 두고 쓴다.
+const MASK_DIR := "res://assets/sprites/dye_masks/"
 
 static var _hat_tex: Dictionary = {}
-static var _shader: Shader
+static var _dyed: Dictionary = {}      # "그림 경로" -> 염색한 ImageTexture (지금 고른 색 조합 것만 들고 있는다)
+static var _dyed_combo := ""
 
 
 static func hat_texture(id: String) -> Texture2D:
@@ -98,13 +64,67 @@ static func hat_texture(id: String) -> Texture2D:
 	return _hat_tex[id]
 
 
-static func dye_material() -> ShaderMaterial:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = DYE_SHADER
-	var m := ShaderMaterial.new()
-	m.shader = _shader
-	return m
+## tex에 머리(hair)·의상(cloth) 염색을 입힌 그림. 염색이 없거나 마스크가 없는 그림은 tex를 그대로 돌려준다
+static func dyed(tex: Texture2D, hair: String, cloth: String) -> Texture2D:
+	if tex == null or (hair == "" and cloth == ""):
+		return tex
+	var combo := hair + "|" + cloth
+	if combo != _dyed_combo:
+		_dyed_combo = combo
+		_dyed.clear()
+	var path := tex.resource_path
+	if _dyed.has(path):
+		return _dyed[path]
+	var out: Texture2D = tex
+	var mask_path := MASK_DIR + path.get_file()
+	if path != "" and ResourceLoader.exists(mask_path):
+		var src := tex.get_image()
+		var mask := (load(mask_path) as Texture2D).get_image()
+		if src != null and mask != null and not src.is_empty() and src.get_size() == mask.get_size():
+			out = ImageTexture.create_from_image(_tint_image(src, mask, dye_color(hair), dye_color(cloth)))
+	_dyed[path] = out
+	return out
+
+
+## 마스크가 가리키는 픽셀의 색조·채도를 염색약 색으로 바꾼다. 원래 그림의 명암은 그대로 살린다:
+## 그 부위에서 가장 어두운 곳~가장 밝은 곳을 0~1로 펴서 염색약 밝기에 맞춰 다시 입힌다(tools/build_dye_masks.py의 미리보기와 같은 계산)
+static func _tint_image(src: Image, mask: Image, hair: Color, cloth: Color) -> Image:
+	var img: Image = src.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var m: Image = mask.duplicate()
+	if m.is_compressed():
+		m.decompress()
+	m.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	for part in [[0, hair], [1, cloth]]:
+		var to: Color = part[1]
+		if to.a < 0.5:
+			continue
+		var cells: Array = []
+		var values: Array = []
+		for y in h:
+			for x in w:
+				var mk := m.get_pixel(x, y)
+				if (mk.r if part[0] == 0 else mk.g) > 0.5 and img.get_pixel(x, y).a > 0.5:
+					cells.append(Vector2i(x, y))
+					values.append(img.get_pixel(x, y).v)
+		if cells.is_empty():
+			continue
+		var sorted := values.duplicate()
+		sorted.sort()
+		var lo: float = sorted[int((sorted.size() - 1) * 0.04)]
+		var hi: float = sorted[int((sorted.size() - 1) * 0.96)]
+		var span := maxf(0.05, hi - lo)
+		for i in cells.size():
+			var c: Vector2i = cells[i]
+			var n := clampf((float(values[i]) - lo) / span, 0.0, 1.0)
+			var sat := to.s * (0.55 if m.get_pixelv(c).b > 0.5 else 1.0)
+			var px := Color.from_hsv(to.h, sat, (0.42 + 0.58 * n) * (0.2 + 0.8 * to.v), img.get_pixelv(c).a)
+			img.set_pixelv(c, px)
+	return img
 
 
 static func dye_color(id: String) -> Color:

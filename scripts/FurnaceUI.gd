@@ -1,6 +1,7 @@
 extends UiPanel
 ## 분해 용광로. 장착하지 않은 장비를 등급별로 한꺼번에 녹여 강화 재료와 연금 천장 게이지를 얻는다.
-## 조작: W/S 고르기, Space/E 등급 체크, Enter 분해, Esc 닫기. 전설·신화가 섞이면 한 번 더 확인한다.
+## 조작: W/S 고르기, Space/E 등급 체크, Enter 분해, R 일반~희귀 일괄 분해, Esc 닫기. 전설·신화가 섞이면 한 번 더 확인한다.
+## R(일반~희귀 일괄 분해)은 등급 체크와 상관없이 +0짜리 일반·고급·희귀만 녹인다. +1 이상 강화한 장비와 전설·신화·고유는 손대지 않는다.
 
 var checked: Dictionary = {"common": true, "uncommon": true}
 var sel := 0
@@ -10,12 +11,12 @@ var _msg := ""
 
 
 func build() -> void:
-	box(Rect2(60, 30, 520, 300), Color(1.0, 0.55, 0.25))
-	text(root, "분해 용광로", Vector2(72, 38), Color(1.0, 0.7, 0.35))
-	text(root, "남는 장비를 녹여 강화 재료와 천장 게이지로 바꿉니다.", Vector2(72, 54), Color(0.55, 0.9, 1.0))
+	box(Rect2(60, 16, 520, 330), Color(1.0, 0.55, 0.25))
+	text(root, "분해 용광로", Vector2(72, 24), Color(1.0, 0.7, 0.35))
+	text(root, "남는 장비를 녹여 강화 재료와 천장 게이지로 바꿉니다.", Vector2(72, 40), Color(0.55, 0.9, 1.0))
 	_body = Control.new()
 	root.add_child(_body)
-	text(root, "W/S 고르기  Space 체크  Enter 분해  Esc 닫기", Vector2(72, 310), Color(1, 1, 1, 0.55))
+	text(root, "W/S 고르기  Space 체크  Enter 분해  R 일반~희귀 일괄  Esc 닫기", Vector2(72, 328), Color(1, 1, 1, 0.55))
 
 
 func _grades() -> Array:
@@ -27,7 +28,7 @@ func refresh() -> void:
 	for i in Game.GRADES.size():
 		var g: String = Game.GRADES[i]
 		var n := Game.dismantle_targets([g]).size()
-		var y := 78.0 + i * 24.0
+		var y := 60.0 + i * 24.0
 		var on := i == sel
 		var b := Button.new()
 		b.position = Vector2(72, y)
@@ -46,18 +47,27 @@ func refresh() -> void:
 	var grades := _grades()
 	var count := Game.dismantle_targets(grades).size()
 	var gain := Game.dismantle_preview(grades)
-	text(_body, "분해 대상 %d점  (장착 중인 장비는 분해되지 않습니다)" % count, Vector2(72, 204), Color(1, 0.9, 0.5))
-	text(_body, "획득: " + (cost_text(gain) if count > 0 else "없음"), Vector2(72, 222), Color.WHITE, 496)
-	text(_body, "천장 게이지 %.0f%%" % Game.pity, Vector2(72, 242), Color(1, 0.85, 0.4))
-	var fill := bar(_body, Rect2(190, 247, 378, 8), Color(1.0, 0.8, 0.25))
+	text(_body, "분해 대상 %d점  (장착 중인 장비는 분해되지 않습니다)" % count, Vector2(72, 184), Color(1, 0.9, 0.5))
+	text(_body, "획득: " + (cost_text(gain) if count > 0 else "없음"), Vector2(72, 200), Color.WHITE, 496)
+	text(_body, "천장 게이지 %.0f%%" % Game.pity, Vector2(72, 218), Color(1, 0.85, 0.4))
+	var fill := bar(_body, Rect2(190, 223, 378, 8), Color(1.0, 0.8, 0.25))
 	fill.size.x = 378.0 * Game.pity / 100.0
 	var label := "일괄 분해 (Enter)"
 	if _confirm:
 		label = "전설·신화가 포함됩니다 — 한 번 더 누르면 분해"
-	var btn := button(_body, label if count > 0 else "분해할 장비가 없습니다", Rect2(72, 262, 496, 24), dismantle_now, count > 0)
+	var btn := button(_body, label if count > 0 else "분해할 장비가 없습니다", Rect2(72, 236, 496, 24), dismantle_now, count > 0)
 	btn.disabled = count == 0
+	# 일반~희귀 일괄 분해: 강화한 장비와 전설·신화·고유는 빼고 한 번에
+	var bulk := Game.bulk_dismantle_targets().size()
+	var kept := Game.dismantle_targets(Game.BULK_GRADES).size() - bulk
+	var bulk_label := "[일반~희귀 일괄 분해] (R)  %d점" % bulk
+	if kept > 0:
+		bulk_label += "  ·  강화한 장비 %d점은 보호" % kept
+	var bbtn := button(_body, bulk_label if bulk > 0 else "[일반~희귀 일괄 분해] — 대상 없음", Rect2(72, 264, 496, 24), bulk_now, bulk > 0)
+	bbtn.disabled = bulk == 0
+	text(_body, "+1 이상 강화한 장비와 전설·신화·고유 장비는 일괄 분해에서 항상 빠집니다.", Vector2(72, 292), Color(0.7, 0.72, 0.8), 496)
 	if _msg != "":
-		text(_body, _msg, Vector2(72, 290), Color(0.5, 1.0, 0.55), 496)
+		text(_body, _msg, Vector2(72, 308), Color(0.5, 1.0, 0.55), 496)
 
 
 func toggle(i: int) -> void:
@@ -91,6 +101,19 @@ func dismantle_now() -> Dictionary:
 	return gain
 
 
+func bulk_now() -> Dictionary:
+	if Game.bulk_dismantle_targets().is_empty():
+		Sfx.play("deny")
+		return {}
+	_confirm = false
+	var gain := Game.bulk_dismantle()
+	Sfx.play("melt")
+	Game.add_shake(3.0)
+	_msg = "일반~희귀 %d점 분해 → %s" % [int(gain["count"]), cost_text(gain)]
+	refresh()
+	return gain
+
+
 func on_key(e: InputEvent) -> bool:
 	if e.is_action_pressed("move_down"):
 		sel = mini(Game.GRADES.size() - 1, sel + 1)
@@ -102,6 +125,8 @@ func on_key(e: InputEvent) -> bool:
 		toggle(sel)
 	elif key(e, [KEY_ENTER, KEY_KP_ENTER]):
 		dismantle_now()
+	elif key(e, [KEY_R]):
+		bulk_now()
 	else:
 		return false
 	return true

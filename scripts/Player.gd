@@ -43,8 +43,14 @@ var _chain_n := 0
 var _flames: Array = []       # 불타는 발자국 축복: {"pos", "t", "tick"}
 
 var _frames: Dictionary = {}
+var _base: Dictionary = {}    # 염색하기 전 원래 그림. _frames는 여기에 지금 염색을 입힌 것
 var _single := false          # 특수 갑옷 4종은 정면 그림 한 장뿐
 var _walk_t := 0.0
+var sprinting := false        # 질주 중(마을·비전투 자동, 또는 Shift)
+var _fin_heal_cd := 0.0       # 막타 회복: 여러 적을 한꺼번에 베어도 한 번만
+var _calm_t := 99.0           # 마지막 공격·피격 뒤 흐른 시간. calm_time을 넘으면 비전투
+var _sprint_dust := 0.0
+var _walk_ph := 0.0           # 걸음 위상(1 = 한 걸음). 속도가 바뀌어도 이어지게 누적한다
 var _moving := false
 var _squash: Tween
 var _pose_t := 0.0            # 공격 포즈 유지 시간
@@ -120,9 +126,9 @@ func refresh_look() -> void:
 	_single = Game.armor_look != "wanderer"
 	if _single:
 		var tex: Texture2D = load(Game.look_info(Game.armor_look)[g])
-		_frames = {"down": [tex, tex], "up": [tex, tex], "side": [tex, tex], "attack": [tex, tex], "dash": [tex, tex]}
+		_base = {"down": [tex, tex], "up": [tex, tex], "side": [tex, tex], "attack": [tex, tex], "dash": [tex, tex]}
 	else:
-		_frames = {
+		_base = {
 			# 정면 그림은 r0_c0 한 장뿐이다(r0_c1은 3/4 옆모습이라 섞으면 정면↔옆모습이 깜빡인다). 걷는 느낌은 기울기·바운스·먼지로 낸다
 			"down": [load(HERO % [g, 0, 0]), load(HERO % [g, 0, 0])],
 			"up": [load(HERO % [g, 0, 2]), load(HERO % [g, 0, 3])],
@@ -130,8 +136,16 @@ func refresh_look() -> void:
 			"dash": [load(HERO % [g, 1, 0]), load(HERO % [g, 1, 1])],
 			"attack": [load(HERO % [g, 0, 4]), load(HERO % [g, 0, 5])],
 		}
+	_apply_dye()
 	spr.texture = _frames["down"][0]
 	spr.scale = Vector2.ONE
+
+
+## 지금 고른 머리·의상 염색을 모든 자세 그림에 입힌다(그림마다 한 번만 굽고 Wardrobe가 기억해 둔다)
+func _apply_dye() -> void:
+	_frames = {}
+	for key in _base:
+		_frames[key] = [Wardrobe.dyed(_base[key][0], Game.hair_dye, Game.cloth_dye), Wardrobe.dyed(_base[key][1], Game.hair_dye, Game.cloth_dye)]
 
 
 func refresh_loadout() -> void:
@@ -185,21 +199,12 @@ func refresh_wardrobe() -> void:
 		add_child(_hat)
 	_hat.texture = Wardrobe.hat_texture(Game.hat) if Game.hat_show else null
 	_hat.visible = _hat.texture != null
-	if Game.hair_dye == "" and Game.cloth_dye == "":
-		spr.material = null
-	else:
-		if spr.material == null:
-			spr.material = Wardrobe.dye_material()
-		spr.material.set_shader_parameter("hair", Wardrobe.dye_color(Game.hair_dye))
-		spr.material.set_shader_parameter("cloth", Wardrobe.dye_color(Game.cloth_dye))
+	if not _base.is_empty():
+		_apply_dye()
 
 
 # ---------------------------------------------------------------- 매 프레임
 func _physics_process(delta: float) -> void:
-	if _hat != null and _hat.visible:      # 머리 위에 얹혀 몸과 같이 움직인다
-		_hat.position = Vector2(0, -37) + spr.position
-		_hat.flip_h = facing_left
-		_hat.scale = spr.scale
 	_tick(delta)
 	_update_aim()
 	var input := Vector2.ZERO
@@ -209,6 +214,7 @@ func _physics_process(delta: float) -> void:
 			input = auto_move
 
 	if _dash_t > 0.0:
+		sprinting = false
 		_dash_t -= delta
 		velocity = _dash_dir * _dash_speed
 		_ghost_t -= delta
@@ -219,8 +225,9 @@ func _physics_process(delta: float) -> void:
 		if _dash_t <= 0.0:
 			_dash_end()
 	else:
-		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed")) * (1.0 - hazard_slow) \
-			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0))
+		sprinting = _wants_sprint(input)
+		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed") + Game.potion("move_speed")) * (1.0 - hazard_slow) \
+			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0)) * _sprint_mult()
 		if _push_t > 0.0:
 			_push_t -= delta
 			velocity += _push
@@ -239,6 +246,22 @@ func _physics_process(delta: float) -> void:
 			_skill()
 
 	_update_visual(delta, input)
+	if _hat != null and _hat.visible:
+		# 모자는 몸 자세(바운스·갸우뚱·스쿼시)가 정해진 뒤 같은 틱에 따라간다. 먼저 맞추면 한 틱 늦고, 기울기를 빼면 머리와 어긋난다
+		# 대시 그림은 몸을 숙이고 달리는 자세라 머리가 앞으로 나가고 낮아진다(실측: 남 9px 앞·8px 아래, 여 8px 앞·7px 아래, 약 12도 숙임).
+		# 한 장짜리 갑옷 외형은 대시 때도 같은 그림이라 보정하지 않는다
+		var head := Vector2(0, -37)
+		var lean := 0.0
+		var hat_left := facing_left
+		if _dash_t > 0.0 and not _single:
+			var fwd := -1.0 if spr.flip_h else 1.0
+			head += Vector2(9.0 * fwd, 8.0) if Game.gender == "male" else Vector2(8.0 * fwd, 7.0)
+			lean = 0.21 * fwd
+			hat_left = spr.flip_h
+		_hat.position = spr.position + (head * spr.scale).rotated(spr.rotation)
+		_hat.rotation = spr.rotation + lean
+		_hat.flip_h = hat_left
+		_hat.scale = spr.scale
 	if _impact > 0.0:
 		Game.hitstop(0.04)
 		Game.add_shake(_impact)
@@ -271,6 +294,8 @@ func _tick(delta: float) -> void:
 	_hurt_inv = maxf(0.0, _hurt_inv - delta)
 	_tick_flames(delta)
 	_since_attack += delta
+	_calm_t += delta
+	_fin_heal_cd = maxf(0.0, _fin_heal_cd - delta)
 	_combo_reset -= delta
 	if _combo_reset <= 0.0:
 		_combo = 0
@@ -286,8 +311,34 @@ func _tick(delta: float) -> void:
 	_tick_orbs(delta)
 
 
+## 질주할 상황인가. 마을에서는 항상, 던전에서는 마지막 공격·피격 뒤 calm_time초가 지나면 자동으로 켜진다.
+## Shift는 전투 중에도 바로 켜지만, 휘두르는 중·스킬 시전 중·쏜 직후 감속 중에는 걸음을 되찾을 때까지 꺼 둔다.
+func _wants_sprint(input: Vector2) -> bool:
+	if input == Vector2.ZERO or dead or not can_move:
+		return false
+	if _engaged or _skill_lock > 0.0 or _fire_t > 0.0 or guarding:
+		return false
+	if Input.is_action_pressed("sprint") or Game.dev.has("sprint"):
+		return true
+	if Game.dev.has("nosprint"):
+		return false
+	return _biome_id() == 0 or _calm_t >= float(Game.combat["player_base"]["sprint"]["calm_time"])
+
+
+func _sprint_mult() -> float:
+	return 1.0 + float(Game.combat["player_base"]["sprint"]["speed_bonus"]) if sprinting else 1.0
+
+
+## 0 마을, 1~3 던전 지역
+func _biome_id() -> int:
+	if _biome < 0:
+		var dg := get_tree().get_first_node_in_group("dungeon")
+		_biome = int(dg.st["act"]) if dg != null else 0
+	return _biome
+
+
 func _attack_speed() -> float:
-	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed")
+	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed") + Game.potion("attack_speed")
 	if Game.buff("frenzy"):
 		s += float(Game.combat["gear"]["shrines"]["frenzy"]["attack_speed"])
 	if hp <= Game.max_hp() * 0.3:
@@ -331,8 +382,21 @@ func _update_visual(delta: float, input: Vector2) -> void:
 
 	var moving := input != Vector2.ZERO and _dash_t <= 0.0
 	_walk_t = _walk_t + delta if moving else 0.0
-	var pace := 0.27 / clampf(velocity.length() / float(Game.combat["player_base"]["move_speed"]), 0.6, 1.6) if moving else 0.27
-	var step := int(_walk_t / pace) % 2
+	# 질주로 붙은 속도는 빼고 보폭을 잰 뒤, 질주 중이면 걷기 박자만 anim_rate배로 빠르게 돌린다
+	var sd: Dictionary = Game.combat["player_base"]["sprint"]
+	var run := sprinting and moving
+	var pace := 0.27 / clampf(velocity.length() / _sprint_mult() / float(Game.combat["player_base"]["move_speed"]), 0.6, 1.6) if moving else 0.27
+	if run:
+		pace /= float(sd["anim_rate"])
+		_sprint_dust -= delta
+		if _sprint_dust <= 0.0 and not dead:      # 질주 먼지: 발 디딤 먼지 사이사이에 작게 한 점씩
+			_sprint_dust = float(sd["dust_interval"])
+			_puff(global_position - velocity.normalized() * 3.0, 1, 0.7)
+	else:
+		_sprint_dust = 0.0
+	# 위상은 누적한다. 예전처럼 (걸은 시간 ÷ 지금 보폭)으로 구하면 벽에 비비거나 느려져 속도가 바뀌는 틱마다 위상이 건너뛰어 몸이 튄다
+	_walk_ph = _walk_ph + delta / pace if moving else 0.0
+	var step := int(_walk_ph) % 2
 	if _dash_t > 0.0:
 		spr.texture = _frames["dash"][0]
 		spr.flip_h = _dash_dir.x < 0.0
@@ -352,12 +416,12 @@ func _update_visual(delta: float, input: Vector2) -> void:
 		spr.position.y = 0.0
 	elif not dead:
 		# 발 디딤 박자에 맞춘 위아래 바운스. 정면·뒷면은 다리 그림이 없으니 좌우로 ±7도 갸우뚱거린다
-		var ph := _walk_t / pace * PI
+		var ph := _walk_ph * PI
 		spr.position.y = -1.2 * absf(sin(ph)) if moving else 0.0
 		var tilt := deg_to_rad(WALK_TILT) * sin(ph) if (moving and facing != "side" and _dash_t <= 0.0) else 0.0
 		spr.rotation = lerp_angle(spr.rotation, tilt, minf(1.0, delta * 14.0))
 	if moving and not dead:
-		var idx := int(_walk_t / pace)
+		var idx := int(_walk_ph)
 		if idx != _step_i:
 			_step_i = idx
 			_dust(idx % 2 == 0)
@@ -422,9 +486,7 @@ func _dust(left_foot: bool) -> void:
 
 ## 발밑 입자. 마을은 흙먼지, 1지역 회색 돌먼지, 2지역 붉은 불티(위로 오른다), 3지역 보라색 에테르 입자(천천히 떠오른다)
 func _puff(at: Vector2, count: int, power: float) -> void:
-	if _biome < 0:
-		var dg := get_tree().get_first_node_in_group("dungeon")
-		_biome = int(dg.st["act"]) if dg != null else 0
+	_biome_id()
 	var color: Color = [Color(0.86, 0.8, 0.68, 0.75), Color(0.66, 0.67, 0.7, 0.8), Color(1.0, 0.42, 0.16, 0.95), Color(0.74, 0.5, 1.0, 0.9)][_biome]
 	var rise: float = [5.0, 5.0, 16.0, 11.0][_biome]
 	var life: float = [0.32, 0.34, 0.5, 0.6][_biome]
@@ -625,6 +687,11 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 		"color": Color(1, 0.9, 0.6), "dur": 0.16, "spin": randf() * TAU})
 	_impact = maxf(_impact, float(opts.get("shake", 2.2)) + (2.0 if crit else 0.0))
 	_impact_crit = _impact_crit or crit
+	# 대검: 콤보 막타가 적중하면 최대 체력의 일부를 회복한다(한 번 휘두를 때 한 번만, 허수아비 제외)
+	if kind == "basic" and opts.get("finisher", false) and _pas("finisher_heal") > 0.0 and _fin_heal_cd <= 0.0 and not e.is_dummy:
+		_fin_heal_cd = 0.3
+		heal(Game.max_hp() * _pas("finisher_heal"), false)
+		Game.test("finisher_heal", "체력 %.0f" % hp)
 	# 근접 무기: 콤보 막타를 맞히거나 적을 처치하면 대시를 바로 다시 쓸 수 있다
 	if _melee_class() and dash_cd > 0.0 and kind == "basic" and opts.get("finisher", false):
 		dash_cd = 0.0
@@ -1035,6 +1102,7 @@ func _basic() -> void:
 	var b: Dictionary = Game.weapon()["basic_attack"]
 	var speed := _attack_speed()
 	_since_attack = 0.0
+	_calm_t = 0.0
 	# 대시 강타: 대시가 끝나고 0.4초 안의 첫 공격은 짧게 돌진하며 피해 +30%
 	var dd: Dictionary = Game.combat["player_base"]["dash"]
 	var strike := _strike_t > 0.0
@@ -1185,6 +1253,7 @@ func _skill() -> void:
 	skill_charges -= 1
 	_skill_seen.clear()
 	_since_attack = 0.0
+	_calm_t = 0.0
 	Sfx.play("skill")
 	await _cast(s)
 	# 메아리 축복: 시전이 끝나고 0.5초 뒤 약한 위력으로 한 번 더
@@ -1605,6 +1674,7 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 		_invuln = maxf(_invuln, iframe)
 		_hurt_inv = iframe
 	_hurt_t = 0.18
+	_calm_t = 0.0      # 맞으면 질주가 풀린다
 	if not Game.run.is_empty():
 		Game.run["hits"] = int(Game.run.get("hits", 0)) + 1
 	Game.test("hazard_hit" if info.get("true_damage", false) else "player_hit",

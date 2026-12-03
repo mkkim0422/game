@@ -310,7 +310,7 @@ func _build_hud() -> void:
 	hud.add_child(_power_l)
 	_refresh_power()
 
-	var hint := Game.label("WASD 이동  좌클릭 공격  우클릭 스킬  Space 대시  E 상호작용  I 가방", 12, Color(1, 1, 1, 0.55))
+	var hint := Game.label("WASD 이동  Shift 질주  좌클릭 공격  우클릭 스킬  Space 대시  E 상호작용  I 가방", 12, Color(1, 1, 1, 0.55))
 	hint.position = Vector2(8, 343)
 	hud.add_child(hint)
 	_build_combat_hud()
@@ -1051,6 +1051,14 @@ func _gear_selftest() -> void:
 	_check("ring_replaces_first", int(Game.equipped["ring1"]) == int(r3["uid"]) and int(Game.equipped["ring2"]) == int(r2["uid"]), str(Game.equipped))
 	Game.equip(int(e1["uid"]))
 	_check("earring_slot", int(Game.equipped["earring"]) == int(e1["uid"]) and e1["opts"].has("max_hp_pct") and e1["opts"].has("armor_pct"), str(e1["opts"]))
+	var ms_lo := 9.0
+	var ms_hi := 0.0
+	for i in 400:      # 반지·귀걸이 이동 속도 옵션은 어느 막·등급에서도 +8% ~ +18% 안에서 나온다
+		var ro: Dictionary = Game.roll_options(["ring", "earring"][i % 2], Game.GRADES[i % Game.GRADES.size()], 1 + i % 3)
+		if ro.has("move_speed"):
+			ms_lo = minf(ms_lo, float(ro["move_speed"]))
+			ms_hi = maxf(ms_hi, float(ro["move_speed"]))
+	_check("move_speed_option_range", ms_lo >= 0.08 and ms_hi <= 0.18 and ms_hi > ms_lo, "%.3f ~ %.3f" % [ms_lo, ms_hi])
 	_check("ring_lines", r3["opts"].has("attack_pct") and r3["opts"].size() >= 3 and r3["opts"].size() <= 4, str(r3["opts"]))
 	_check("act_scaling", float(Game.roll_options("ring", "rare", 3)["attack_pct"]) > float(Game.roll_options("ring", "rare", 1)["attack_pct"]), "")
 	# ④ 인챈트
@@ -1135,13 +1143,28 @@ func _gear_selftest() -> void:
 	Game.hair_dye = "dye_cobalt"
 	Game.cloth_dye = "dye_blood"
 	player.refresh_wardrobe()
-	var mat: ShaderMaterial = player.spr.material
-	_check("dye_shader_on", mat != null and Color(mat.get_shader_parameter("hair")).is_equal_approx(Wardrobe.dye_color("dye_cobalt"))
-		and Color(mat.get_shader_parameter("cloth")).is_equal_approx(Wardrobe.dye_color("dye_blood")), "")
+	# 염색은 마스크로 구운 그림이다: 염색하면 다른 그림이 되고(머리·의상 픽셀이 실제로 바뀜), 지우면 원래 그림으로 돌아온다
+	var base_tex: Texture2D = player._base["down"][0]
+	var dyed_tex: Texture2D = player._frames["down"][0]
+	_check("dye_on", dyed_tex != base_tex and _dye_diff(base_tex, dyed_tex) > 150, "바뀐 픽셀 %d" % _dye_diff(base_tex, dyed_tex))
+	# 모든 외형·성별: 마스크가 있고, 염색하면 픽셀이 바뀌되 피부색(살구색)과 검은 외곽선은 하나도 바뀌지 않는다
+	var all_ok := true
+	var detail := ""
+	for look in Game.looks():
+		for g in ["male", "female"]:
+			var t: Texture2D = load("res://assets/sprites/hero/hero_%s_r0_c0.png" % g) if look["id"] == "wanderer" else load(look[g])
+			var d: Texture2D = Wardrobe.dyed(t, "dye_cobalt", "dye_blood")
+			var changed := _dye_diff(t, d)
+			var hurt := _dye_diff(t, d, true)
+			detail += "%s/%s %d " % [look["id"], g, changed]
+			if changed < 150 or hurt > 0:
+				all_ok = false
+				detail += "(피부·외곽선 %d!) " % hurt
+	_check("dye_all_looks", all_ok, detail)
 	Game.hair_dye = ""
 	Game.cloth_dye = ""
 	player.refresh_wardrobe()
-	_check("dye_shader_off", player.spr.material == null, "")
+	_check("dye_off", player._frames["down"][0] == player._base["down"][0], "")
 	# ⑦ 새 저장(버전 2) 왕복
 	Game.hat = "hat_crown"
 	Game.hair_dye = "dye_cobalt"
@@ -1166,10 +1189,67 @@ func _gear_selftest() -> void:
 	await _wait(0.2)
 	var inv := _open_ui("inventory")
 	await _wait(0.2)
+	# ⑧ 가방의 염색약: 처음 쓰면 한 병이 줄며 해금되고 색이 입혀진다. 해금한 색은 병이 줄지 않고, 남는 병은 판다
+	Game.dyes_owned.erase("dye_moss")
+	Game.materials["dye_moss"] = 2
+	Game.hair_dye = ""
+	Game.cloth_dye = ""
+	inv.tab = 2
+	inv.sel = Game.dyes_in_bag().find("dye_moss")
+	inv.refresh()
+	inv.use_dye("hair")
+	var first_ok: bool = Game.dyes_owned.has("dye_moss") and int(Game.materials["dye_moss"]) == 1 and Game.hair_dye == "dye_moss" and player._frames["down"][0] != player._base["down"][0]
+	inv.use_dye("cloth")
+	var again_ok: bool = int(Game.materials["dye_moss"]) == 1 and Game.cloth_dye == "dye_moss"
+	var gold0: int = Game.gold
+	inv.sell_dye()
+	_check("dye_bag_use", first_ok and again_ok and int(Game.materials["dye_moss"]) == 0 and Game.gold == gold0 + int(Game.combat["gear"]["drops"]["dye_sell_gold"]),
+		"첫 사용 %s · 재사용 %s · 남은 병 %d" % [first_ok, again_ok, int(Game.materials["dye_moss"])])
 	inv.close()
+	await _wait(0.2)
+	# ⑨ 일반~희귀 일괄 분해: +0 일반·고급·희귀만 녹고, 강화한 장비·전설·고유·장착 중인 장비는 남는다
+	var j1 := Game.add_item("ring", "common", "", "", 1)
+	var j2 := Game.add_item("earring", "rare", "", "", 1)
+	var keep1 := Game.add_item("ring", "rare", "", "", 1)
+	keep1["enhance"] = 1
+	var keep2 := Game.add_item("ring", "legendary", "", "", 1)
+	var keep3 := Game.make_unique("u_red_sword")
+	Game.take_item(keep3)
+	var worn: Array = Game.EQUIP_SLOTS.map(func(sl) -> int: return int(Game.equipped[sl]))
+	var fu := _open_ui("furnace")
+	await _wait(0.2)
+	fu.bulk_now()
+	var left: Array = Game.inventory.map(func(it) -> int: return int(it["uid"]))
+	var none_bulk: bool = Game.inventory.all(func(it) -> bool:
+		return Game.is_equipped(it) or int(it["enhance"]) > 0 or String(it["unique"]) != "" or not Game.BULK_GRADES.has(it["grade"]))
+	_check("bulk_dismantle_safe", not left.has(int(j1["uid"])) and not left.has(int(j2["uid"])) and left.has(int(keep1["uid"])) and left.has(int(keep2["uid"]))
+		and left.has(int(keep3["uid"])) and none_bulk and worn == Game.EQUIP_SLOTS.map(func(sl) -> int: return int(Game.equipped[sl])), "남은 장비 %d점" % left.size())
+	fu.close()
 	await _wait(0.2)
 	print("TEST geartest done")
 	get_tree().quit()
+
+
+## 두 그림에서 색이 달라진 픽셀 수. protected_only면 피부색(살구색)·검은 외곽선 픽셀 가운데 달라진 것만 센다
+func _dye_diff(a: Texture2D, b: Texture2D, protected_only := false) -> int:
+	var ia := a.get_image()
+	var ib := b.get_image()
+	if ia == null or ib == null:
+		return -1
+	if ia.is_compressed():
+		ia.decompress()
+	if ib.is_compressed():
+		ib.decompress()
+	var n := 0
+	for y in ia.get_height():
+		for x in ia.get_width():
+			var ca := ia.get_pixel(x, y)
+			if ca.a < 0.5 or ca.is_equal_approx(ib.get_pixel(x, y)):
+				continue
+			var skin := ca.h > 0.02 and ca.h < 0.11 and ca.v > 0.45 and ca.s > 0.18 and ca.s < 0.62
+			if not protected_only or skin or ca.v <= 0.13:
+				n += 1
+	return n
 
 
 func _opt_sum(key: String) -> float:

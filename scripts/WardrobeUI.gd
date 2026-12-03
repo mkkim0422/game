@@ -1,6 +1,6 @@
 extends UiPanel
 ## 옷장: 전투 능력치와 무관한 겉모습(성별·갑옷 외형·모자·머리 염색·의상 염색)을 고른다.
-## 모자와 염색약은 던전에서 주우면 영구히 해금되고, 해금한 개수만큼 도감 보너스(드랍률·골드)가 붙는다.
+## 모자는 던전에서 주우면, 염색약은 가방(I)의 염색약 탭에서 쓰면 영구히 해금되고, 해금한 개수만큼 도감 보너스(드랍률·골드)가 붙는다.
 ## W/S 줄 이동, A/D 바꾸기, Esc 닫기. 마우스로도 누를 수 있다.
 
 const ROWS := ["성별", "갑옷 외형", "모자", "모자 보이기", "머리 염색", "의상·망토 염색"]
@@ -88,17 +88,12 @@ func refresh() -> void:
 	box(Rect2(20, 36, 216, 216), Color(0.4, 0.36, 0.3), Color(0.08, 0.08, 0.11, 0.95), _body)
 	var tex: Texture2D = load("res://assets/sprites/hero/hero_%s_r%d_c%d.png" % [Game.gender, 0, 0]) if Game.armor_look == "wanderer" else load(Game.look_info(Game.armor_look)[Game.gender])
 	var body := TextureRect.new()
-	body.texture = tex
+	body.texture = Wardrobe.dyed(tex, Game.hair_dye, Game.cloth_dye)
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.position = Vector2(32, 52)
 	body.size = Vector2(192, 192)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if Game.hair_dye != "" or Game.cloth_dye != "":
-		var m := Wardrobe.dye_material()
-		m.set_shader_parameter("hair", Wardrobe.dye_color(Game.hair_dye))
-		m.set_shader_parameter("cloth", Wardrobe.dye_color(Game.cloth_dye))
-		body.material = m
 	_body.add_child(body)
 	if Game.hat != "" and Game.hat_show:
 		var hat := TextureRect.new()
@@ -114,7 +109,7 @@ func refresh() -> void:
 	text(_body, "도감 %d / %d" % [n, Game.combat["gear"]["hats"].size() + Game.combat["gear"]["dyes"].size()], Vector2(20, 260), Game.GOLD, 216)
 	text(_body, "아이템 드랍률 +%.1f%%   골드 획득 +%d%%" % [float(col["drop_rate"]) * n * 100.0, int(round(float(col["gold_gain"]) * n * 100.0))],
 		Vector2(20, 276), Color(0.6, 1.0, 0.65), 216)
-	para(_body, "외형 하나를 해금할 때마다 드랍률 +0.5%, 골드 +1%. 모자와 염색약은 던전에서 떨어진다 (특수 색은 비룡 둥지·황금 목장).", Rect2(20, 292, 216, 56), Color(0.7, 0.72, 0.8))
+	para(_body, "외형 하나를 해금할 때마다 드랍률 +0.5%, 골드 +1%. 모자는 주우면, 염색약은 가방(I)에서 쓰면 해금된다 (특수 색은 비룡 둥지·황금 목장).", Rect2(20, 292, 216, 56), Color(0.7, 0.72, 0.8))
 	# ---- 가운데: 고르는 줄
 	for i in ROWS.size():
 		var y := 38.0 + i * 46.0

@@ -40,7 +40,14 @@
   },
   "player_base": {
     "hp": 100,
-    "move_speed": 110,
+    "move_speed": 143,
+    "sprint": {
+      "note": "질주: 마을에서는 항상, 던전에서는 마지막 공격·피격 뒤 calm_time초가 지나면 자동. Shift를 누르고 있으면 언제든(공격 동작 중 제외)",
+      "speed_bonus": 0.45,
+      "calm_time": 1.5,
+      "anim_rate": 1.35,
+      "dust_interval": 0.09
+    },
     "dash": {
       "strike_window": 0.4,
       "strike_damage_mult": 1.3,
@@ -553,14 +560,26 @@
         }
       ]
     },
-    "boss_base_hp": {
-      "mid_boss": 3500,
-      "act_boss": 6000,
-      "final_boss": 9000,
-      "overrides": {
-        "a1_s05": 1100
+    "boss_targets": {
+      "note": "보스 체력·공격력의 단일 기준. 기대 장비(expected_build, 안전 강화 +5 이하)로 싸울 때 '몇 초 만에 잡고 몇 대 맞으면 쓰러지는가'로 정한다. 체력 = 초 × 기대 DPS, 한 방 피해 = 기대 최대 체력 ÷ 대 수 ÷ (1 - 피해 감소율). +7 이상 강화하면 한 단계마다 10%씩 더 빨리 잡고 더 버틴다.",
+      "seconds_to_kill": {
+        "mid_boss": 26,
+        "act_boss": 36,
+        "final_boss": 42,
+        "overrides": {
+          "a1_s05": 20
+        }
       },
-      "overrides_note": "첫 보스전(1-5)은 25~30초 안에 끝나도록 기본 체력만 낮춘다. 공식은 동일."
+      "hits_to_die": {
+        "mid_boss": 9,
+        "act_boss": 13,
+        "final_boss": 13
+      },
+      "floor3": {
+        "note": "보스가 없는 깊이의 3층 끝 방에는 그 막의 최종 보스가 그대로 나온다(이름·패턴·페이즈 동일). 수치는 그 깊이의 기대 장비 기준으로 맞춘다.",
+        "seconds_to_kill": 32,
+        "hits_to_die": 12
+      }
     },
     "formulas": {
       "attack": "weapon.base_attack * 1.07^(level-1) * grades[weapon.grade].power_mult * 1.12^weapon.enhance",
@@ -569,7 +588,8 @@
       "damage_reduction": "min(0.6, armor_value / (armor_value + 60 * stage.enemy_scale.damage))",
       "effective_dps": "attack * weapon.basic_dps_mult * (1 + crit_chance * (crit_mult - 1))",
       "combat_power": "int((effective_dps * 2.5) + (max_hp * 0.4) + (armor_value * 3.0))",
-      "boss_hp": "base_hp * (1.085 ^ stage_index)   # stage_index = 전체 순번 1~60 (stages[].order), base_hp = boss_base_hp.overrides[스테이지 id]가 있으면 그 값, 없으면 boss_base_hp[보스 종류]",
+      "boss_hp": "boss_targets.seconds_to_kill[보스 종류 또는 overrides[스테이지 id]] * 기대 장비의 effective_dps",
+      "boss_damage": "기대 장비의 max_hp / boss_targets.hits_to_die[보스 종류] / (1 - damage_reduction)",
       "compare": "월드맵은 combat_power와 stage.recommended_power를 실시간 비교한다. 80% 미만 '위험', 80~100% '도전', 100% 이상 '적정'."
     },
     "crit": {
@@ -600,11 +620,17 @@
           "mythic"
         ]
       ],
-      "enhance_by_order": "min(15, (g - 1) // 4)"
+      "enhance_by_order": "min(enhance_cap, (g - 1) // 4)",
+      "enhance_cap": 5,
+      "enhance_note": "안전 강화(+4 ~ +6) 기준. 예전에는 +15까지 올린다고 보고 적을 키워서 3막 후반이 안전 강화로는 버거웠다. +7 이상은 기준보다 강해지는 덤이다."
     },
     "enemy_growth": {
       "hp_per_stage": 1.085,
       "damage_per_stage": 1.093,
+      "late_from_order": 21,
+      "hp_per_stage_late": 1.0595,
+      "damage_per_stage_late": 1.0673,
+      "late_note": "순번 21까지는 예전과 같다. 그 뒤로는 기대 강화가 +5에서 멈추므로, 예전에 4스테이지마다 강화 한 단계(×1.1)를 전제로 얹었던 성장분을 뺀다: 1.085 / 1.1^0.25, 1.093 / 1.1^0.25.",
       "target": "기대 장비 기준으로 전 구간에서 일반 적에게 10~20대 맞으면 사망"
     }
   },
@@ -726,9 +752,10 @@
       },
       "passive": {
         "swing_damage_reduction": 0.25,
+        "finisher_heal": 0.025,
         "stagger": 0.35,
         "knockback": 22,
-        "note": "이동 속도 +8%, 치명타 확률 +10%, 치명타 배율 2.2배. 기본 공격 적중 시 0.35초 경직과 넉백, 휘두르는 동안 받는 피해 -25%. 콤보 3타를 맞히면 대시 즉시 초기화",
+        "note": "이동 속도 +8%, 치명타 확률 +10%, 치명타 배율 2.2배. 기본 공격 적중 시 0.35초 경직과 넉백, 휘두르는 동안 받는 피해 -25%. 콤보 3타(막타)를 맞히면 최대 체력 2.5% 회복 + 대시 즉시 초기화",
         "move_speed": 0.08,
         "crit_chance": 0.1,
         "crit_mult": 0.7
@@ -769,14 +796,14 @@
         "type": "projectile",
         "hold_to_charge": true,
         "tap": {
-          "damage": 3.2,
+          "damage": 2.4,
           "speed": 420,
           "range": 300,
           "interval": 0.38
         },
         "full_charge": {
           "charge_time": 0.8,
-          "damage": 4.8,
+          "damage": 3.6,
           "speed": 600,
           "range": 420,
           "pierce": 2
@@ -788,7 +815,7 @@
         "input": "right_click",
         "type": "ground_target_aoe",
         "cooldown": 9.0,
-        "damage": 1.0,
+        "damage": 0.75,
         "ticks": 6,
         "duration": 1.5,
         "radius": 60,
@@ -899,7 +926,7 @@
         "name": "원소 탄환",
         "input": "left_click",
         "type": "projectile",
-        "damage": 2.8,
+        "damage": 2.4,
         "speed": 300,
         "range": 280,
         "interval": 0.5,
@@ -911,7 +938,7 @@
         "input": "right_click",
         "type": "self_aoe",
         "cooldown": 8.0,
-        "damage": 5.2,
+        "damage": 3.9,
         "radius": 96,
         "windup": 0.35,
         "knockback": 90
@@ -2132,6 +2159,10 @@
       "gold_per_coin": 1,
       "elite_coin_mult": 3,
       "heal_orb_chance": 0.1,
+      "potion_chance": {
+        "normal": 0.03,
+        "treasure": 0.5
+      },
       "heal_ratio": 0.1,
       "breakable": {
         "gold_chance": 0.3,
@@ -2276,7 +2307,11 @@
           "crit_chance": 0.03,
           "lifesteal": 0.008,
           "skill_cdr": 0.04,
-          "regen": 0.08
+          "regen": 0.08,
+          "move_speed": [
+            0.08,
+            0.18
+          ]
         }
       },
       "earring": {
@@ -2289,7 +2324,11 @@
           "gold_gain": 0.08,
           "xp_gain": 0.06,
           "boss_dr": 0.03,
-          "elem_dr": 0.04
+          "elem_dr": 0.04,
+          "move_speed": [
+            0.08,
+            0.18
+          ]
         }
       },
       "weapon": {
@@ -2593,6 +2632,16 @@
       "drop_rate": 0.005,
       "gold_gain": 0.01
     },
+    "potions": {
+      "swift": {
+        "name": "신속의 물약",
+        "desc": "3분 동안 이동 속도 +20%, 공격 속도 +15%",
+        "color": "#55e07a",
+        "time": 180,
+        "move_speed": 0.2,
+        "attack_speed": 0.15
+      }
+    },
     "shrines": {
       "xp": {
         "name": "경험치의 신단",
@@ -2629,8 +2678,10 @@
       "hidden_key_boss": 0.6,
       "hidden_key_statue": 0.35,
       "boss_mythic": 0.12,
-      "boss_shadow_hp": 0.5,
-      "boss_shadow_damage": 0.8,
+      "floor3_boss_hp": 1.0,
+      "floor3_boss_damage": 1.0,
+      "boss_blessed_scroll": 1.0,
+      "dye_sell_gold": 40,
       "dragon_dye": 0.6,
       "dragon_hat": 0.25,
       "crown_chance": 0.15

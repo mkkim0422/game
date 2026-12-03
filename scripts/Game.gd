@@ -77,6 +77,14 @@ func _ready() -> void:
 	stages = _load_json("res://data/stages_master.json")
 	_setup_input()
 	new_game()
+	# 물리 틱을 화면 주사율에 맞춘다(아래 _sync_tick_rate). 창을 다른 모니터로 옮겨도 따라가게 1초마다 다시 본다
+	var tick_timer := Timer.new()
+	tick_timer.wait_time = 1.0
+	tick_timer.ignore_time_scale = true
+	tick_timer.autostart = true
+	tick_timer.timeout.connect(_sync_tick_rate)
+	add_child(tick_timer)
+	_sync_tick_rate.call_deferred()
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -101,7 +109,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_E], "dash": [KEY_SPACE], "cancel": [KEY_ESCAPE], "inventory": [KEY_I],
+		"interact": [KEY_E], "dash": [KEY_SPACE], "sprint": [KEY_SHIFT], "cancel": [KEY_ESCAPE], "inventory": [KEY_I],
 	}
 	for action in ["attack", "skill"]:
 		InputMap.add_action(action)
@@ -364,7 +372,14 @@ func roll_options(slot: String, grade: String, act: int) -> Dictionary:
 	var keys: Array = def["pool"].keys()
 	keys.shuffle()
 	for i in mini(keys.size(), randi_range(int(range_[0]), int(range_[1]))):
-		out[keys[i]] = snappedf(float(def["pool"][keys[i]]) * k * randf_range(0.85, 1.15), 0.001)
+		var v = def["pool"][keys[i]]
+		if v is Array:
+			# [최소, 최대]로 적힌 옵션은 그 범위를 벗어나지 않는다. 막·등급이 높을수록 위쪽에서 나온다(70%는 막·등급, 30%는 운)
+			var k_max := float(gd["act_mult"][2]) * float(gd["grade_mult"]["mythic"])
+			var t := clampf((k - 1.0) / (k_max - 1.0) * 0.7 + randf() * 0.3, 0.0, 1.0)
+			out[keys[i]] = snappedf(lerpf(float(v[0]), float(v[1]), t), 0.001)
+		else:
+			out[keys[i]] = snappedf(float(v) * k * randf_range(0.85, 1.15), 0.001)
 	return out
 
 
@@ -660,6 +675,40 @@ func alchemy_craft(mats: Array, rune: String, target: String) -> Dictionary:
 ## 장착하지 않은 장비 중 고른 등급들
 func dismantle_targets(grades: Array) -> Array:
 	return inventory.filter(func(it) -> bool: return grades.has(it["grade"]) and not is_equipped(it))
+
+
+## '일반~희귀 일괄 분해' 대상: 장착하지 않은 일반·고급·희귀 장비 가운데 강화하지 않은(+0) 것만.
+## +1 이상 강화한 장비와 전설·신화·고유 장비는 어떤 경우에도 들어가지 않는다.
+const BULK_GRADES := ["common", "uncommon", "rare"]
+
+func bulk_dismantle_targets() -> Array:
+	return inventory.filter(func(it) -> bool:
+		return BULK_GRADES.has(it["grade"]) and int(it.get("enhance", 0)) <= 0 and String(it.get("unique", "")) == "" and not is_equipped(it))
+
+
+func bulk_dismantle_preview() -> Dictionary:
+	var gain: Dictionary = {}
+	for it in bulk_dismantle_targets():
+		var d: Dictionary = alchemy()["dismantle"][it["grade"]]
+		for key in d:
+			gain[key] = float(gain.get(key, 0)) + float(d[key])
+	return gain
+
+
+func bulk_dismantle() -> Dictionary:
+	var targets := bulk_dismantle_targets()
+	var gain := bulk_dismantle_preview()
+	for it in targets:
+		inventory.erase(it)
+	for key in gain:
+		if key == "pity":
+			pity = minf(100.0, pity + float(gain[key]))
+		else:
+			materials[key] = int(materials.get(key, 0)) + int(gain[key])
+	gain["count"] = targets.size()
+	test("bulk_dismantle", "%d점 → %s · 천장 %.0f%%" % [targets.size(), str(gain), pity])
+	Save.save()
+	return gain
 
 
 ## 분해하면 얻는 것: {"scrap": n, ..., "pity": n}
@@ -1268,6 +1317,8 @@ func _read_dev_args() -> void:
 			get_tree().quit())
 	elif dev.has("shot"):
 		_dev_shot()
+	if dev.has("jittertest"):
+		_jitter_test()
 
 
 ## 새 게임을 시작한 뒤에도 다시 적용하는 개발용 인자
@@ -1281,6 +1332,64 @@ func _read_dev_args_again() -> void:
 				materials[kv2[0]] = int(materials.get(kv2[0], 0)) + int(kv2[1])
 	if dev.has("pity"):
 		pity = float(dev["pity"])
+
+
+## 주인공·투사체는 물리 틱에, 카메라·몬스터·연출은 그려지는 프레임에 맞춰 움직인다. 틱이 60으로 고정이면 75Hz·120Hz 화면에서
+## 주인공이 안 움직이는 프레임과 두 배 움직이는 프레임이 섞여 떨려 보인다. 그래서 틱 수를 화면 주사율과 같게 둔다(60~240).
+## 수치는 전부 delta를 곱해 쓰므로 틱 수가 달라져도 속도·쿨타임은 같다. 고정하려면 --tick=60.
+func _sync_tick_rate() -> void:
+	var hz := 60.0
+	if dev.has("tick"):
+		hz = float(dev["tick"])
+	elif DisplayServer.get_name() != "headless":
+		hz = DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+		if hz < 30.0:      # 주사율을 못 읽으면 -1
+			hz = 60.0
+	var ticks := clampi(roundi(hz), 60, 240)
+	if Engine.physics_ticks_per_second != ticks:
+		Engine.physics_ticks_per_second = ticks
+
+
+## --jittertest : 한 방향으로 걷게 하고(예: --press=move_right) 그려진 프레임마다 주인공이 월드·화면에서 몇 px 움직였는지 잰다.
+## 프레임마다 이동량이 고르면(편차 ≈ 0) 부드럽고, 0px 프레임과 2배 프레임이 섞이면 떨려 보인다.
+func _jitter_test() -> void:
+	await get_tree().create_timer(float(dev.get("wait", "0.4")), true, false, true).timeout
+	var pl: Node2D = get_tree().current_scene.get_node_or_null("Player")
+	if pl == null:
+		return
+	var world: Array = []
+	var screen: Array = []
+	var pw := pl.global_position
+	var ps := pl.get_global_transform_with_canvas().origin
+	var from := pw
+	var t0 := Time.get_ticks_usec()
+	for i in int(dev.get("frames", "90")):
+		await get_tree().process_frame
+		var w := pl.global_position
+		var sc := pl.get_global_transform_with_canvas().origin
+		world.append(w.distance_to(pw))
+		screen.append(sc.distance_to(ps))
+		pw = w
+		ps = sc
+	var out := "hz %.0f tick %d fps %.0f" % [DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen()), Engine.physics_ticks_per_second, Engine.get_frames_per_second()]
+	for pair in [["world", world], ["screen", screen]]:
+		var arr: Array = pair[1]
+		var mean := 0.0
+		var still := 0
+		for v in arr:
+			mean += v
+			if v < 0.001:
+				still += 1
+		mean /= arr.size()
+		var dev_sum := 0.0
+		for v in arr:
+			dev_sum += absf(v - mean)
+		out += " | %s 평균 %.3f 편차 %.3f 최대 %.3f 멈춘프레임 %d/%d" % [pair[0], mean, dev_sum / arr.size(), arr.max(), still, arr.size()]
+	out += " | 위치 (%.0f, %.0f) → (%.0f, %.0f)" % [from.x, from.y, pw.x, pw.y]
+	out += " | 속도 %.0f px/초" % (from.distance_to(pw) / maxf(0.001, (Time.get_ticks_usec() - t0) / 1000000.0))
+	out += " (velocity %.0f, 질주 %s)" % [pl.velocity.length(), pl.get("sprinting")]
+	print("TEST jitter ", out)
+	get_tree().quit()
 
 
 func _dev_shot() -> void:
@@ -1361,9 +1470,60 @@ func take_item(it: Dictionary) -> void:
 	inventory.append(it)
 
 
-## 신단 버프가 켜져 있는가(던전 안에서만)
+## 신단·물약 버프가 켜져 있는가(던전 안에서만)
 func buff(id: String) -> bool:
 	return float(run.get("buffs", {}).get(id, 0.0)) > 0.0
+
+
+## 버프 정의: 신단이면 gear.shrines, 물약이면 gear.potions
+func buff_def(id: String) -> Dictionary:
+	var gd: Dictionary = combat["gear"]
+	return gd["shrines"][id] if gd["shrines"].has(id) else gd["potions"].get(id, {})
+
+
+## 켜져 있는 물약 효과 합(move_speed, attack_speed)
+func potion(key: String) -> float:
+	var total := 0.0
+	for id in combat["gear"]["potions"]:
+		if buff(id):
+			total += float(combat["gear"]["potions"][id].get(key, 0.0))
+	return total
+
+
+## 가방에 든 염색약 목록(가진 것만)
+func dyes_in_bag() -> Array:
+	return combat["gear"]["dyes"].keys().filter(func(id) -> bool: return int(materials.get(id, 0)) > 0)
+
+
+## 가방의 염색약을 쓴다. part: "hair" | "cloth". 처음 쓰는 색이면 한 병을 써서 옷장에 영구 해금하고, 어느 쪽이든 그 색을 바로 입힌다.
+## 이미 해금한 색은 병을 쓰지 않고 색만 바꾼다(남는 병은 sell_dye로 판다). 돌려주는 값: "unlock" | "apply" | ""(실패)
+func use_dye(id: String, part: String) -> String:
+	if not combat["gear"]["dyes"].has(id) or int(materials.get(id, 0)) <= 0:
+		return ""
+	var result := "apply"
+	if not dyes_owned.has(id):
+		materials[id] = int(materials[id]) - 1
+		dyes_owned[id] = true
+		result = "unlock"
+	if part == "cloth":
+		cloth_dye = id
+	else:
+		hair_dye = id
+	test("dye_use", "%s %s %s" % [id, part, result])
+	Save.save()
+	return result
+
+
+## 이미 해금한 색의 남는 염색약 한 병을 골드로 바꾼다
+func sell_dye(id: String) -> int:
+	if not dyes_owned.has(id) or int(materials.get(id, 0)) <= 0:
+		return 0
+	var g := int(combat["gear"]["drops"]["dye_sell_gold"])
+	materials[id] = int(materials[id]) - 1
+	gold += g
+	test("dye_sell", id)
+	Save.save()
+	return g
 
 
 func unlock_cosmetic(id: String) -> bool:

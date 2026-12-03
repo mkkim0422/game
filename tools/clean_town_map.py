@@ -3,6 +3,7 @@
   출력: assets/maps/town_plaza_v2.png            (주인공·주민 5명·허수아비 2개가 지워진 배경)
         assets/sprites/props/training_dummy_{1,2}.png (투명 배경 허수아비)
 python tools/clean_town_map.py
+이 스크립트를 돌린 뒤에는 tools/repair_circle.py를 한 번 돌린다(주인공을 지운 자리의 마법진 5시 방향 얼룩을 고친다).
 """
 import json
 from pathlib import Path

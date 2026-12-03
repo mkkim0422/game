@@ -1,9 +1,11 @@
 extends UiPanel
 ## 가방·장비창. 보유한 무기·갑옷·장신구를 바로 바꿔 끼우고 재료·룬·능력치·전투력을 본다.
 ## 조작: W/S 고르기, Enter 장착, Q 탭 바꾸기, I·Tab·Esc 닫기. 마우스 클릭도 가능(한 번 고르고 한 번 더 누르면 장착).
+## 염색약 탭: 던전에서 주운 염색약이 색깔별로 쌓여 있다. Enter 머리에 사용, C 의상에 사용, X 남는 병 팔기.
+## 처음 쓰는 색은 한 병을 써서 옷장에 영구 해금하고 그 자리에서 캐릭터에 입힌다.
 
 const ROWS := 12
-const TABS := ["장비", "재료 · 룬"]
+const TABS := ["장비", "재료 · 룬", "염색약"]
 
 var tab := 0
 var sel := 0
@@ -27,7 +29,7 @@ func build() -> void:
 	_detail = Control.new()
 	_detail.position = Vector2(390, 246)
 	root.add_child(_detail)
-	text(root, "W/S 고르기  Enter 장착  Q 탭  I 닫기", Vector2(16, 334), Color(1, 1, 1, 0.55))
+	text(root, "W/S 고르기  Enter 장착·사용  Q 탭  I 닫기", Vector2(16, 334), Color(1, 1, 1, 0.55))
 
 
 ## 화면에 보일 순서: 슬롯(무기·갑옷·장신구) → 높은 등급 → 높은 강화
@@ -55,10 +57,13 @@ func refresh() -> void:
 	_tab_btns[0].text = "장비 %d" % Game.inventory.size()
 	clear(_list)
 	clear(_detail)
+	_tab_btns[2].text = "염색약 %d" % _dye_total()
 	if tab == 0:
 		_draw_items()
-	else:
+	elif tab == 1:
 		_draw_materials()
+	else:
+		_draw_dyes()
 	_draw_stats()
 
 
@@ -151,6 +156,88 @@ func _draw_materials() -> void:
 	text(_detail, "룬은 서쪽 대장간에서 끼웁니다.", Vector2(0, 0), Color(0.7, 0.7, 0.78))
 
 
+func _dye_total() -> int:
+	var n := 0
+	for id in Game.dyes_in_bag():
+		n += int(Game.materials[id])
+	return n
+
+
+func _draw_dyes() -> void:
+	var list: Array = Game.dyes_in_bag()
+	sel = clampi(sel, 0, maxi(0, list.size() - 1))
+	_scroll = clampi(_scroll, maxi(0, sel - ROWS + 1), sel)
+	if list.is_empty():
+		para(_list, "가진 염색약이 없습니다. 던전의 몬스터가 떨어뜨리고, 특수 색은 비룡 둥지와 황금 목장에서 나옵니다.", Rect2(18, 44, 340, 40), Color(0.7, 0.7, 0.78))
+		text(_detail, "염색약은 주우면 여기에 쌓입니다.", Vector2(0, 0), Color(0.7, 0.7, 0.78))
+		return
+	for row in mini(ROWS, list.size() - _scroll):
+		var i := _scroll + row
+		var id: String = list[i]
+		var dd: Dictionary = Game.combat["gear"]["dyes"][id]
+		var b := Button.new()
+		b.position = Vector2(14, 40.0 + row * 24.0)
+		b.size = Vector2(354, 23)
+		b.focus_mode = Control.FOCUS_NONE
+		var st := Game.panel_style(Game.GOLD if i == sel else Color(0, 0, 0, 0), Color(0.2, 0.16, 0.08, 0.95) if i == sel else Color(0.07, 0.07, 0.11, 0.6))
+		st.set_content_margin_all(0)
+		for state in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(state, st)
+		b.pressed.connect(_click_dye.bind(i))
+		_list.add_child(b)
+		var sw := ColorRect.new()
+		sw.color = Wardrobe.dye_color(id)
+		sw.position = Vector2(6, 5)
+		sw.size = Vector2(14, 13)
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(sw)
+		text(b, String(dd["name"]), Vector2(28, 3), Color(1.0, 0.8, 0.5) if dd["special"] else Color.WHITE, 190)
+		text(b, "해금됨" if Game.dyes_owned.has(id) else "미해금", Vector2(214, 3), Color(0.6, 0.6, 0.68) if Game.dyes_owned.has(id) else Color(0.5, 1.0, 0.55), 70, HORIZONTAL_ALIGNMENT_RIGHT)
+		text(b, "×%d" % int(Game.materials[id]), Vector2(292, 3), Color(1, 0.9, 0.5), 56, HORIZONTAL_ALIGNMENT_RIGHT)
+	var cur: String = list[sel]
+	var owned: bool = Game.dyes_owned.has(cur)
+	text(_detail, String(Game.combat["gear"]["dyes"][cur]["name"]), Vector2(0, 0), Wardrobe.dye_color(cur), 236)
+	text(_detail, "색만 바꿉니다(병은 줄지 않음)." if owned else "한 병을 써서 옷장에 영구 해금합니다.", Vector2(0, 15), Color(0.85, 0.87, 0.93), 236)
+	button(_detail, "머리에 사용 (Enter)", Rect2(0, 34, 116, 22), use_dye.bind("hair"), true)
+	button(_detail, "의상에 사용 (C)", Rect2(120, 34, 116, 22), use_dye.bind("cloth"), true)
+	if owned:
+		button(_detail, "남는 병 팔기 (X)  골드 +%d" % int(Game.combat["gear"]["drops"]["dye_sell_gold"]), Rect2(0, 60, 236, 22), sell_dye)
+
+
+func _click_dye(i: int) -> void:
+	sel = i
+	Sfx.play("ui")
+	refresh()
+
+
+## 고른 염색약을 머리(hair) 또는 의상(cloth)에 쓴다
+func use_dye(part: String) -> void:
+	var list: Array = Game.dyes_in_bag()
+	if tab != 2 or list.is_empty():
+		return
+	var id: String = list[clampi(sel, 0, list.size() - 1)]
+	var result := Game.use_dye(id, part)
+	if result == "":
+		Sfx.play("deny")
+		return
+	Sfx.play("bless", 1.4 if result == "unlock" else 1.8)
+	var pl := get_tree().current_scene.get_node_or_null("Player") if get_tree().current_scene != null else null
+	if pl != null and pl.has_method("refresh_wardrobe"):
+		pl.refresh_wardrobe()
+	refresh()
+
+
+func sell_dye() -> void:
+	var list: Array = Game.dyes_in_bag()
+	if tab != 2 or list.is_empty():
+		return
+	if Game.sell_dye(list[clampi(sel, 0, list.size() - 1)]) > 0:
+		Sfx.play("coin")
+	else:
+		Sfx.play("deny")
+	refresh()
+
+
 func _draw_stats() -> void:
 	clear(_stats)
 	var lines: Array = [
@@ -235,6 +322,12 @@ func on_key(e: InputEvent) -> bool:
 		refresh()
 	elif key(e, [KEY_Q]) or e.is_action_pressed("move_left") or e.is_action_pressed("move_right"):
 		_set_tab((tab + 1) % TABS.size())
+	elif tab == 2 and (key(e, [KEY_ENTER, KEY_KP_ENTER]) or e.is_action_pressed("interact")):
+		use_dye("hair")
+	elif tab == 2 and key(e, [KEY_C]):
+		use_dye("cloth")
+	elif tab == 2 and key(e, [KEY_X]):
+		sell_dye()
 	elif key(e, [KEY_ENTER, KEY_KP_ENTER]) or e.is_action_pressed("interact"):
 		equip_selected()
 	else:

@@ -70,17 +70,30 @@
     }
   },
   "boss_hp": {
-    "formula": "base_hp * (1.085 ^ stage_index)   # stage_index = 전체 순번 1~60 (stages[].order), base_hp = boss_base_hp.overrides[스테이지 id]가 있으면 그 값, 없으면 boss_base_hp[보스 종류]",
-    "growth": 1.085,
-    "base_hp": {
-      "mid_boss": 3500,
-      "act_boss": 6000,
-      "final_boss": 9000,
-      "overrides": {
-        "a1_s05": 1100
+    "formula": "boss_targets.seconds_to_kill[보스 종류 또는 overrides[스테이지 id]] * 기대 장비의 effective_dps",
+    "damage_formula": "기대 장비의 max_hp / boss_targets.hits_to_die[보스 종류] / (1 - damage_reduction)",
+    "targets": {
+      "note": "보스 체력·공격력의 단일 기준. 기대 장비(expected_build, 안전 강화 +5 이하)로 싸울 때 '몇 초 만에 잡고 몇 대 맞으면 쓰러지는가'로 정한다. 체력 = 초 × 기대 DPS, 한 방 피해 = 기대 최대 체력 ÷ 대 수 ÷ (1 - 피해 감소율). +7 이상 강화하면 한 단계마다 10%씩 더 빨리 잡고 더 버틴다.",
+      "seconds_to_kill": {
+        "mid_boss": 26,
+        "act_boss": 36,
+        "final_boss": 42,
+        "overrides": {
+          "a1_s05": 20
+        }
+      },
+      "hits_to_die": {
+        "mid_boss": 9,
+        "act_boss": 13,
+        "final_boss": 13
+      },
+      "floor3": {
+        "note": "보스가 없는 깊이의 3층 끝 방에는 그 막의 최종 보스가 그대로 나온다(이름·패턴·페이즈 동일). 수치는 그 깊이의 기대 장비 기준으로 맞춘다.",
+        "seconds_to_kill": 32,
+        "hits_to_die": 12
       }
     },
-    "note": "보스의 hp 필드는 이 공식으로 미리 계산한 값이다. enemy_scale을 다시 곱하지 않는다."
+    "note": "보스의 hp·damage 필드는 이 공식으로 미리 계산한 값이다. enemy_scale을 다시 곱하지 않는다."
   },
   "recommended_power_basis": {
     "formula": "int((effective_dps * 2.5) + (max_hp * 0.4) + (armor_value * 3.0))",
@@ -108,9 +121,11 @@
           "mythic"
         ]
       ],
-      "enhance_by_order": "min(15, (g - 1) // 4)"
+      "enhance_by_order": "min(enhance_cap, (g - 1) // 4)",
+      "enhance_cap": 5,
+      "enhance_note": "안전 강화(+4 ~ +6) 기준. 예전에는 +15까지 올린다고 보고 적을 키워서 3막 후반이 안전 강화로는 버거웠다. +7 이상은 기준보다 강해지는 덤이다."
     },
-    "reference_dps_lv1": 43.9,
+    "reference_dps_lv1": 53.3,
     "note": "5개 무기 기본 공격 DPS의 평균을 기준으로 삼는다."
   },
   "balance_check": [
@@ -121,11 +136,11 @@
         "grade": "common",
         "enhance": 0
       },
-      "combat_power": 182,
-      "player_dps": 45,
+      "combat_power": 206,
+      "player_dps": 55,
       "player_max_hp": 100,
       "mob_hp": 31,
-      "seconds_to_kill_mob": 0.69,
+      "seconds_to_kill_mob": 0.57,
       "mob_hits_to_die": 17.9
     },
     {
@@ -135,15 +150,15 @@
         "grade": "common",
         "enhance": 1
       },
-      "combat_power": 255,
-      "player_dps": 66,
-      "player_max_hp": 142,
+      "combat_power": 286,
+      "player_dps": 79,
+      "player_max_hp": 140,
       "mob_hp": 41,
-      "seconds_to_kill_mob": 0.62,
-      "mob_hits_to_die": 14.1,
-      "boss_hp": 1654,
-      "seconds_to_kill_boss": 25,
-      "boss_hits_to_die": 7.8
+      "seconds_to_kill_mob": 0.52,
+      "mob_hits_to_die": 13.8,
+      "boss_hp": 1576,
+      "seconds_to_kill_boss": 20,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a1_s10",
@@ -152,15 +167,15 @@
         "grade": "common",
         "enhance": 2
       },
-      "combat_power": 383,
-      "player_dps": 104,
-      "player_max_hp": 216,
+      "combat_power": 423,
+      "player_dps": 122,
+      "player_max_hp": 208,
       "mob_hp": 61,
-      "seconds_to_kill_mob": 0.59,
-      "mob_hits_to_die": 13.2,
-      "boss_hp": 7913,
-      "seconds_to_kill_boss": 76,
-      "boss_hits_to_die": 5.3
+      "seconds_to_kill_mob": 0.51,
+      "mob_hits_to_die": 12.7,
+      "boss_hp": 3162,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a1_s15",
@@ -169,15 +184,15 @@
         "grade": "uncommon",
         "enhance": 3
       },
-      "combat_power": 754,
-      "player_dps": 212,
-      "player_max_hp": 424,
+      "combat_power": 822,
+      "player_dps": 244,
+      "player_max_hp": 402,
       "mob_hp": 92,
-      "seconds_to_kill_mob": 0.44,
-      "mob_hits_to_die": 16.6,
-      "boss_hp": 11899,
-      "seconds_to_kill_boss": 56,
-      "boss_hits_to_die": 10.2
+      "seconds_to_kill_mob": 0.38,
+      "mob_hits_to_die": 15.7,
+      "boss_hp": 6341,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a1_s20",
@@ -186,15 +201,15 @@
         "grade": "uncommon",
         "enhance": 4
       },
-      "combat_power": 1150,
-      "player_dps": 333,
-      "player_max_hp": 641,
+      "combat_power": 1236,
+      "player_dps": 376,
+      "player_max_hp": 597,
       "mob_hp": 139,
-      "seconds_to_kill_mob": 0.42,
-      "mob_hits_to_die": 15.7,
-      "boss_hp": 30672,
-      "seconds_to_kill_boss": 92,
-      "boss_hits_to_die": 9.7
+      "seconds_to_kill_mob": 0.37,
+      "mob_hits_to_die": 14.6,
+      "boss_hp": 13547,
+      "seconds_to_kill_boss": 36,
+      "boss_hits_to_die": 13.0
     },
     {
       "stage": "a2_s01",
@@ -203,162 +218,162 @@
         "grade": "rare",
         "enhance": 5
       },
-      "combat_power": 1899,
-      "player_dps": 553,
-      "player_max_hp": 1056,
+      "combat_power": 2006,
+      "player_dps": 613,
+      "player_max_hp": 965,
       "mob_hp": 174,
-      "seconds_to_kill_mob": 0.31,
-      "mob_hits_to_die": 16.2
+      "seconds_to_kill_mob": 0.28,
+      "mob_hits_to_die": 14.7
     },
     {
       "stage": "a2_s05",
       "build": {
         "level": 25,
         "grade": "rare",
-        "enhance": 6
+        "enhance": 5
       },
-      "combat_power": 2736,
-      "player_dps": 811,
-      "player_max_hp": 1505,
-      "mob_hp": 510,
-      "seconds_to_kill_mob": 0.63,
-      "mob_hits_to_die": 12.7,
-      "boss_hp": 26904,
-      "seconds_to_kill_boss": 33,
-      "boss_hits_to_die": 8.8
+      "combat_power": 2587,
+      "player_dps": 804,
+      "player_max_hp": 1228,
+      "mob_hp": 464,
+      "seconds_to_kill_mob": 0.58,
+      "mob_hits_to_die": 11.3,
+      "boss_hp": 20900,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a2_s10",
       "build": {
         "level": 30,
         "grade": "rare",
-        "enhance": 7
+        "enhance": 5
       },
-      "combat_power": 4215,
-      "player_dps": 1274,
-      "player_max_hp": 2277,
-      "mob_hp": 767,
-      "seconds_to_kill_mob": 0.6,
-      "mob_hits_to_die": 12.1,
-      "boss_hp": 40454,
-      "seconds_to_kill_boss": 32,
-      "boss_hits_to_die": 5.0
+      "combat_power": 3569,
+      "player_dps": 1127,
+      "player_max_hp": 1659,
+      "mob_hp": 619,
+      "seconds_to_kill_mob": 0.55,
+      "mob_hits_to_die": 10.9,
+      "boss_hp": 29313,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a2_s15",
       "build": {
         "level": 35,
         "grade": "rare",
-        "enhance": 8
+        "enhance": 5
       },
-      "combat_power": 6515,
-      "player_dps": 2002,
-      "player_max_hp": 3445,
-      "mob_hp": 1153,
-      "seconds_to_kill_mob": 0.58,
-      "mob_hits_to_die": 11.6,
-      "boss_hp": 60829,
-      "seconds_to_kill_boss": 30,
-      "boss_hits_to_die": 4.4
+      "combat_power": 4936,
+      "player_dps": 1581,
+      "player_max_hp": 2241,
+      "mob_hp": 827,
+      "seconds_to_kill_mob": 0.52,
+      "mob_hits_to_die": 10.5,
+      "boss_hp": 41113,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 18.0
     },
     {
       "stage": "a2_s20",
       "build": {
         "level": 40,
         "grade": "legendary",
-        "enhance": 9
+        "enhance": 5
       },
-      "combat_power": 14582,
-      "player_dps": 4542,
-      "player_max_hp": 7530,
-      "mob_hp": 1734,
-      "seconds_to_kill_mob": 0.38,
-      "mob_hits_to_die": 16.2,
-      "boss_hp": 156798,
-      "seconds_to_kill_boss": 35,
-      "boss_hits_to_die": 9.4
+      "combat_power": 9883,
+      "player_dps": 3204,
+      "player_max_hp": 4373,
+      "mob_hp": 1104,
+      "seconds_to_kill_mob": 0.34,
+      "mob_hits_to_die": 14.8,
+      "boss_hp": 115327,
+      "seconds_to_kill_boss": 36,
+      "boss_hits_to_die": 13.0
     },
     {
       "stage": "a3_s01",
       "build": {
         "level": 41,
         "grade": "legendary",
-        "enhance": 10
+        "enhance": 5
       },
-      "combat_power": 17431,
-      "player_dps": 5443,
-      "player_max_hp": 8956,
-      "mob_hp": 1829,
-      "seconds_to_kill_mob": 0.34,
-      "mob_hits_to_die": 13.3
+      "combat_power": 10552,
+      "player_dps": 3428,
+      "player_max_hp": 4644,
+      "mob_hp": 1137,
+      "seconds_to_kill_mob": 0.33,
+      "mob_hits_to_die": 11.0
     },
     {
       "stage": "a3_s05",
       "build": {
         "level": 45,
         "grade": "legendary",
-        "enhance": 11
+        "enhance": 5
       },
-      "combat_power": 25351,
-      "player_dps": 7990,
-      "player_max_hp": 12760,
-      "mob_hp": 2264,
+      "combat_power": 13721,
+      "player_dps": 4493,
+      "player_max_hp": 5908,
+      "mob_hp": 1279,
       "seconds_to_kill_mob": 0.28,
-      "mob_hits_to_die": 12.5,
-      "boss_hp": 137533,
-      "seconds_to_kill_boss": 17,
-      "boss_hits_to_die": 6.3
+      "mob_hits_to_die": 10.2,
+      "boss_hp": 116820,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a3_s10",
       "build": {
         "level": 50,
         "grade": "legendary",
-        "enhance": 12
+        "enhance": 5
       },
-      "combat_power": 39405,
-      "player_dps": 12552,
-      "player_max_hp": 19306,
-      "mob_hp": 3404,
+      "combat_power": 19072,
+      "player_dps": 6302,
+      "player_max_hp": 7981,
+      "mob_hp": 1708,
       "seconds_to_kill_mob": 0.27,
-      "mob_hits_to_die": 12.0,
-      "boss_hp": 206802,
-      "seconds_to_kill_boss": 16,
-      "boss_hits_to_die": 6.0
+      "mob_hits_to_die": 9.9,
+      "boss_hp": 163847,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 9.0
     },
     {
       "stage": "a3_s15",
       "build": {
         "level": 55,
         "grade": "mythic",
-        "enhance": 13
+        "enhance": 5
       },
-      "combat_power": 89617,
-      "player_dps": 28817,
-      "player_max_hp": 42692,
-      "mob_hp": 5118,
+      "combat_power": 38781,
+      "player_dps": 12918,
+      "player_max_hp": 15757,
+      "mob_hp": 2280,
       "seconds_to_kill_mob": 0.18,
-      "mob_hits_to_die": 17.1,
-      "boss_hp": 310959,
-      "seconds_to_kill_boss": 11,
-      "boss_hits_to_die": 8.1
+      "mob_hits_to_die": 14.1,
+      "boss_hp": 335867,
+      "seconds_to_kill_boss": 26,
+      "boss_hits_to_die": 27.0
     },
     {
       "stage": "a3_s20",
       "build": {
         "level": 60,
         "grade": "mythic",
-        "enhance": 14
+        "enhance": 5
       },
-      "combat_power": 139563,
-      "player_dps": 45268,
-      "player_max_hp": 64593,
-      "mob_hp": 7695,
+      "combat_power": 53993,
+      "player_dps": 18118,
+      "player_max_hp": 21286,
+      "mob_hp": 3044,
       "seconds_to_kill_mob": 0.17,
-      "mob_hits_to_die": 16.5,
-      "boss_hp": 1202339,
-      "seconds_to_kill_boss": 27,
-      "boss_hits_to_die": 9.1
+      "mob_hits_to_die": 13.7,
+      "boss_hp": 760960,
+      "seconds_to_kill_boss": 42,
+      "boss_hits_to_die": 13.0
     }
   ],
   "monsters": {
@@ -616,7 +631,7 @@
       "name": "젖은 입구",
       "type": "normal",
       "requires": null,
-      "recommended_power": 180,
+      "recommended_power": 210,
       "enemy_scale": {
         "hp": 1.0,
         "damage": 1.0
@@ -648,6 +663,10 @@
       "xp_reward": {
         "clear": 60,
         "per_kill": 1
+      },
+      "floor3_boss": {
+        "hp": 1749,
+        "damage": 9.7
       }
     },
     {
@@ -658,7 +677,7 @@
       "name": "이끼 낀 회랑",
       "type": "normal",
       "requires": "a1_s01",
-      "recommended_power": 190,
+      "recommended_power": 220,
       "enemy_scale": {
         "hp": 1.085,
         "damage": 1.093
@@ -690,6 +709,10 @@
       "xp_reward": {
         "clear": 170,
         "per_kill": 3
+      },
+      "floor3_boss": {
+        "hp": 1872,
+        "damage": 10.2
       }
     },
     {
@@ -700,7 +723,7 @@
       "name": "무너진 납골당",
       "type": "normal",
       "requires": "a1_s02",
-      "recommended_power": 200,
+      "recommended_power": 230,
       "enemy_scale": {
         "hp": 1.177,
         "damage": 1.195
@@ -732,6 +755,10 @@
       "xp_reward": {
         "clear": 320,
         "per_kill": 6
+      },
+      "floor3_boss": {
+        "hp": 2003,
+        "damage": 10.7
       }
     },
     {
@@ -742,7 +769,7 @@
       "name": "도굴꾼의 야영지",
       "type": "normal",
       "requires": "a1_s03",
-      "recommended_power": 220,
+      "recommended_power": 240,
       "enemy_scale": {
         "hp": 1.277,
         "damage": 1.306
@@ -776,6 +803,10 @@
       "xp_reward": {
         "clear": 520,
         "per_kill": 9
+      },
+      "floor3_boss": {
+        "hp": 2143,
+        "damage": 11.3
       }
     },
     {
@@ -786,7 +817,7 @@
       "name": "묘지기의 문",
       "type": "mid_boss",
       "requires": "a1_s04",
-      "recommended_power": 260,
+      "recommended_power": 290,
       "enemy_scale": {
         "hp": 1.386,
         "damage": 1.427
@@ -841,13 +872,12 @@
           }
         },
         "count": 1,
-        "base_hp": 1100,
-        "hp": 1654,
-        "damage": 20.6,
         "patterns": [
           "3연속 베기",
           "방패 돌진"
-        ]
+        ],
+        "hp": 1576,
+        "damage": 17.5
       },
       "milestone": {
         "npc_rescue": "blacksmith",
@@ -867,7 +897,7 @@
       "name": "잠긴 예배당",
       "type": "normal",
       "requires": "a1_s05",
-      "recommended_power": 270,
+      "recommended_power": 300,
       "enemy_scale": {
         "hp": 1.504,
         "damage": 1.56
@@ -901,6 +931,10 @@
       "xp_reward": {
         "clear": 990,
         "per_kill": 12
+      },
+      "floor3_boss": {
+        "hp": 2699,
+        "damage": 13.8
       }
     },
     {
@@ -911,7 +945,7 @@
       "name": "뼈의 수로",
       "type": "normal",
       "requires": "a1_s06",
-      "recommended_power": 290,
+      "recommended_power": 320,
       "enemy_scale": {
         "hp": 1.631,
         "damage": 1.705
@@ -945,6 +979,10 @@
       "xp_reward": {
         "clear": 1260,
         "per_kill": 15
+      },
+      "floor3_boss": {
+        "hp": 2888,
+        "damage": 14.6
       }
     },
     {
@@ -955,7 +993,7 @@
       "name": "썩은 나무다리",
       "type": "normal",
       "requires": "a1_s07",
-      "recommended_power": 300,
+      "recommended_power": 340,
       "enemy_scale": {
         "hp": 1.77,
         "damage": 1.864
@@ -989,6 +1027,10 @@
       "xp_reward": {
         "clear": 1560,
         "per_kill": 18
+      },
+      "floor3_boss": {
+        "hp": 3090,
+        "damage": 15.3
       }
     },
     {
@@ -999,7 +1041,7 @@
       "name": "고블린 굴",
       "type": "elite",
       "requires": "a1_s08",
-      "recommended_power": 360,
+      "recommended_power": 400,
       "enemy_scale": {
         "hp": 1.921,
         "damage": 2.037
@@ -1033,6 +1075,10 @@
       "xp_reward": {
         "clear": 1880,
         "per_kill": 17
+      },
+      "floor3_boss": {
+        "hp": 3637,
+        "damage": 17.9
       }
     },
     {
@@ -1043,7 +1089,7 @@
       "name": "도굴단 본거지",
       "type": "mid_boss",
       "requires": "a1_s09",
-      "recommended_power": 380,
+      "recommended_power": 420,
       "enemy_scale": {
         "hp": 2.084,
         "damage": 2.226
@@ -1098,14 +1144,13 @@
           }
         },
         "count": 1,
-        "base_hp": 3500,
-        "hp": 7913,
-        "damage": 44.5,
         "patterns": [
           "연막 후 기습",
           "단검 부채 투척",
           "부하 호출"
-        ]
+        ],
+        "hp": 3162,
+        "damage": 25.2
       },
       "milestone": {
         "npc_rescue": null,
@@ -1125,7 +1170,7 @@
       "name": "가라앉은 서고",
       "type": "normal",
       "requires": "a1_s10",
-      "recommended_power": 530,
+      "recommended_power": 580,
       "enemy_scale": {
         "hp": 2.261,
         "damage": 2.433
@@ -1159,6 +1204,10 @@
       "xp_reward": {
         "clear": 2600,
         "per_kill": 23
+      },
+      "floor3_boss": {
+        "hp": 5413,
+        "damage": 26.5
       }
     },
     {
@@ -1169,7 +1218,7 @@
       "name": "물안개 묘역",
       "type": "normal",
       "requires": "a1_s11",
-      "recommended_power": 560,
+      "recommended_power": 620,
       "enemy_scale": {
         "hp": 2.453,
         "damage": 2.66
@@ -1203,6 +1252,10 @@
       "xp_reward": {
         "clear": 2980,
         "per_kill": 24
+      },
+      "floor3_boss": {
+        "hp": 5792,
+        "damage": 27.9
       }
     },
     {
@@ -1213,7 +1266,7 @@
       "name": "기사들의 안치소",
       "type": "normal",
       "requires": "a1_s12",
-      "recommended_power": 670,
+      "recommended_power": 730,
       "enemy_scale": {
         "hp": 2.662,
         "damage": 2.907
@@ -1247,6 +1300,10 @@
       "xp_reward": {
         "clear": 3400,
         "per_kill": 27
+      },
+      "floor3_boss": {
+        "hp": 6817,
+        "damage": 32.6
       }
     },
     {
@@ -1257,7 +1314,7 @@
       "name": "촛불 없는 지하도",
       "type": "elite",
       "requires": "a1_s13",
-      "recommended_power": 710,
+      "recommended_power": 770,
       "enemy_scale": {
         "hp": 2.888,
         "damage": 3.177
@@ -1291,6 +1348,10 @@
       "xp_reward": {
         "clear": 3820,
         "per_kill": 26
+      },
+      "floor3_boss": {
+        "hp": 7294,
+        "damage": 34.4
       }
     },
     {
@@ -1301,7 +1362,7 @@
       "name": "뼈무덤",
       "type": "mid_boss",
       "requires": "a1_s14",
-      "recommended_power": 750,
+      "recommended_power": 820,
       "enemy_scale": {
         "hp": 3.133,
         "damage": 3.473
@@ -1356,13 +1417,12 @@
           }
         },
         "count": 1,
-        "base_hp": 3500,
-        "hp": 11899,
-        "damage": 45.1,
         "patterns": [
           "뼈 파편 방사",
           "지면 강타"
-        ]
+        ],
+        "hp": 6341,
+        "damage": 48.3
       },
       "milestone": {
         "npc_rescue": "herbalist",
@@ -1382,7 +1442,7 @@
       "name": "왕가의 계단",
       "type": "normal",
       "requires": "a1_s15",
-      "recommended_power": 800,
+      "recommended_power": 870,
       "enemy_scale": {
         "hp": 3.4,
         "damage": 3.796
@@ -1416,6 +1476,10 @@
       "xp_reward": {
         "clear": 4730,
         "per_kill": 29
+      },
+      "floor3_boss": {
+        "hp": 8351,
+        "damage": 38.2
       }
     },
     {
@@ -1426,7 +1490,7 @@
       "name": "침수된 보물고",
       "type": "normal",
       "requires": "a1_s16",
-      "recommended_power": 960,
+      "recommended_power": 1020,
       "enemy_scale": {
         "hp": 3.689,
         "damage": 4.149
@@ -1460,6 +1524,10 @@
       "xp_reward": {
         "clear": 5210,
         "per_kill": 32
+      },
+      "floor3_boss": {
+        "hp": 9829,
+        "damage": 44.7
       }
     },
     {
@@ -1470,7 +1538,7 @@
       "name": "왕의 근위 묘실",
       "type": "normal",
       "requires": "a1_s17",
-      "recommended_power": 1020,
+      "recommended_power": 1090,
       "enemy_scale": {
         "hp": 4.002,
         "damage": 4.535
@@ -1504,6 +1572,10 @@
       "xp_reward": {
         "clear": 5710,
         "per_kill": 33
+      },
+      "floor3_boss": {
+        "hp": 10517,
+        "damage": 47.2
       }
     },
     {
@@ -1514,7 +1586,7 @@
       "name": "옥좌로 가는 수문",
       "type": "elite",
       "requires": "a1_s18",
-      "recommended_power": 1080,
+      "recommended_power": 1160,
       "enemy_scale": {
         "hp": 4.342,
         "damage": 4.956
@@ -1548,6 +1620,10 @@
       "xp_reward": {
         "clear": 6220,
         "per_kill": 32
+      },
+      "floor3_boss": {
+        "hp": 11254,
+        "damage": 49.8
       }
     },
     {
@@ -1558,7 +1634,7 @@
       "name": "가라앉은 옥좌",
       "type": "act_boss",
       "requires": "a1_s19",
-      "recommended_power": 1150,
+      "recommended_power": 1240,
       "enemy_scale": {
         "hp": 4.712,
         "damage": 5.417
@@ -1602,7 +1678,6 @@
         "kind": "act_boss",
         "name": "가라앉은 왕",
         "act": 1,
-        "damage": 70.4,
         "phases": 2,
         "patterns": [
           "대검 내려찍기(부채꼴 예고)",
@@ -1616,8 +1691,8 @@
           "res://assets/sprites/bosses/biome_boss_r0_c2.png",
           "res://assets/sprites/bosses/biome_boss_r0_c3.png"
         ],
-        "base_hp": 6000,
-        "hp": 30672
+        "hp": 13547,
+        "damage": 48.6
       },
       "milestone": {
         "npc_rescue": null,
@@ -1638,7 +1713,7 @@
       "name": "재의 하역장",
       "type": "normal",
       "requires": "a1_s20",
-      "recommended_power": 1900,
+      "recommended_power": 2010,
       "enemy_scale": {
         "hp": 5.112,
         "damage": 5.921
@@ -1669,6 +1744,10 @@
       "xp_reward": {
         "clear": 7310,
         "per_kill": 142
+      },
+      "floor3_boss": {
+        "hp": 19624,
+        "damage": 87.0
       }
     },
     {
@@ -1679,10 +1758,10 @@
       "name": "식은 컨베이어",
       "type": "normal",
       "requires": "a2_s01",
-      "recommended_power": 2020,
+      "recommended_power": 2140,
       "enemy_scale": {
-        "hp": 5.547,
-        "damage": 6.472
+        "hp": 5.416,
+        "damage": 6.32
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -1710,6 +1789,10 @@
       "xp_reward": {
         "clear": 7870,
         "per_kill": 153
+      },
+      "floor3_boss": {
+        "hp": 20998,
+        "damage": 92.0
       }
     },
     {
@@ -1720,10 +1803,10 @@
       "name": "풀무실",
       "type": "normal",
       "requires": "a2_s02",
-      "recommended_power": 2150,
+      "recommended_power": 2280,
       "enemy_scale": {
-        "hp": 6.018,
-        "damage": 7.074
+        "hp": 5.738,
+        "damage": 6.745
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -1751,6 +1834,10 @@
       "xp_reward": {
         "clear": 8450,
         "per_kill": 151
+      },
+      "floor3_boss": {
+        "hp": 22467,
+        "damage": 97.2
       }
     },
     {
@@ -1761,10 +1848,10 @@
       "name": "슬래그 수로",
       "type": "normal",
       "requires": "a2_s03",
-      "recommended_power": 2290,
+      "recommended_power": 2430,
       "enemy_scale": {
-        "hp": 6.53,
-        "damage": 7.731
+        "hp": 6.08,
+        "damage": 7.199
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -1793,6 +1880,10 @@
       "xp_reward": {
         "clear": 9040,
         "per_kill": 149
+      },
+      "floor3_boss": {
+        "hp": 24040,
+        "damage": 102.8
       }
     },
     {
@@ -1803,10 +1894,10 @@
       "name": "임프의 화덕",
       "type": "mid_boss",
       "requires": "a2_s04",
-      "recommended_power": 2740,
+      "recommended_power": 2590,
       "enemy_scale": {
-        "hp": 7.085,
-        "damage": 8.451
+        "hp": 6.442,
+        "damage": 7.683
       },
       "rooms": 3,
       "blessing_picks": 2,
@@ -1857,13 +1948,12 @@
           }
         },
         "count": 1,
-        "base_hp": 3500,
-        "hp": 26904,
-        "damage": 182.5,
         "patterns": [
           "화염구 3갈래",
           "순간이동 폭발"
-        ]
+        ],
+        "hp": 20900,
+        "damage": 145.0
       },
       "milestone": {
         "npc_rescue": "rune_engraver",
@@ -1883,10 +1973,10 @@
       "name": "톱니 통로",
       "type": "normal",
       "requires": "a2_s05",
-      "recommended_power": 2920,
+      "recommended_power": 2760,
       "enemy_scale": {
-        "hp": 7.687,
-        "damage": 9.236
+        "hp": 6.825,
+        "damage": 8.2
       },
       "rooms": 5,
       "blessing_picks": 2,
@@ -1915,6 +2005,10 @@
       "xp_reward": {
         "clear": 10280,
         "per_kill": 126
+      },
+      "floor3_boss": {
+        "hp": 27523,
+        "damage": 115.1
       }
     },
     {
@@ -1925,10 +2019,10 @@
       "name": "증기 배관실",
       "type": "normal",
       "requires": "a2_s06",
-      "recommended_power": 3110,
+      "recommended_power": 2940,
       "enemy_scale": {
-        "hp": 8.34,
-        "damage": 10.095
+        "hp": 7.231,
+        "damage": 8.752
       },
       "rooms": 5,
       "blessing_picks": 2,
@@ -1957,6 +2051,10 @@
       "xp_reward": {
         "clear": 10930,
         "per_kill": 134
+      },
+      "floor3_boss": {
+        "hp": 29450,
+        "damage": 121.8
       }
     },
     {
@@ -1967,10 +2065,10 @@
       "name": "녹슨 주형 창고",
       "type": "normal",
       "requires": "a2_s07",
-      "recommended_power": 3310,
+      "recommended_power": 3140,
       "enemy_scale": {
-        "hp": 9.049,
-        "damage": 11.034
+        "hp": 7.661,
+        "damage": 9.341
       },
       "rooms": 5,
       "blessing_picks": 2,
@@ -1999,6 +2097,10 @@
       "xp_reward": {
         "clear": 11580,
         "per_kill": 132
+      },
+      "floor3_boss": {
+        "hp": 31512,
+        "damage": 128.9
       }
     },
     {
@@ -2009,10 +2111,10 @@
       "name": "용암 다리",
       "type": "elite",
       "requires": "a2_s08",
-      "recommended_power": 3950,
+      "recommended_power": 3350,
       "enemy_scale": {
-        "hp": 9.818,
-        "damage": 12.06
+        "hp": 8.117,
+        "damage": 9.97
       },
       "rooms": 6,
       "blessing_picks": 3,
@@ -2041,6 +2143,10 @@
       "xp_reward": {
         "clear": 12250,
         "per_kill": 109
+      },
+      "floor3_boss": {
+        "hp": 33717,
+        "damage": 136.5
       }
     },
     {
@@ -2051,10 +2157,10 @@
       "name": "슬래그 처리장",
       "type": "mid_boss",
       "requires": "a2_s09",
-      "recommended_power": 4220,
+      "recommended_power": 3570,
       "enemy_scale": {
-        "hp": 10.653,
-        "damage": 13.182
+        "hp": 8.6,
+        "damage": 10.641
       },
       "rooms": 3,
       "blessing_picks": 2,
@@ -2105,14 +2211,13 @@
           }
         },
         "count": 1,
-        "base_hp": 3500,
-        "hp": 40454,
-        "damage": 474.6,
         "patterns": [
           "용암 웅덩이 생성",
           "돌진 박치기",
           "과열 폭발"
-        ]
+        ],
+        "hp": 29313,
+        "damage": 192.7
       },
       "milestone": {
         "npc_rescue": null,
@@ -2132,10 +2237,10 @@
       "name": "제련 구역",
       "type": "normal",
       "requires": "a2_s10",
-      "recommended_power": 4500,
+      "recommended_power": 3810,
       "enemy_scale": {
-        "hp": 11.558,
-        "damage": 14.408
+        "hp": 9.112,
+        "damage": 11.357
       },
       "rooms": 6,
       "blessing_picks": 2,
@@ -2164,6 +2269,10 @@
       "xp_reward": {
         "clear": 13630,
         "per_kill": 122
+      },
+      "floor3_boss": {
+        "hp": 38603,
+        "damage": 153.1
       }
     },
     {
@@ -2174,10 +2283,10 @@
       "name": "과열된 보일러",
       "type": "normal",
       "requires": "a2_s11",
-      "recommended_power": 4790,
+      "recommended_power": 4060,
       "enemy_scale": {
-        "hp": 12.541,
-        "damage": 15.748
+        "hp": 9.654,
+        "damage": 12.121
       },
       "rooms": 6,
       "blessing_picks": 2,
@@ -2206,6 +2315,10 @@
       "xp_reward": {
         "clear": 14340,
         "per_kill": 114
+      },
+      "floor3_boss": {
+        "hp": 41305,
+        "damage": 162.1
       }
     },
     {
@@ -2216,10 +2329,10 @@
       "name": "쇳물 운하",
       "type": "normal",
       "requires": "a2_s12",
-      "recommended_power": 5730,
+      "recommended_power": 4330,
       "enemy_scale": {
-        "hp": 13.607,
-        "damage": 17.213
+        "hp": 10.228,
+        "damage": 12.937
       },
       "rooms": 6,
       "blessing_picks": 2,
@@ -2248,6 +2361,10 @@
       "xp_reward": {
         "clear": 15060,
         "per_kill": 120
+      },
+      "floor3_boss": {
+        "hp": 44197,
+        "damage": 171.8
       }
     },
     {
@@ -2258,10 +2375,10 @@
       "name": "화부들의 숙소",
       "type": "elite",
       "requires": "a2_s13",
-      "recommended_power": 6110,
+      "recommended_power": 4620,
       "enemy_scale": {
-        "hp": 14.763,
-        "damage": 18.813
+        "hp": 10.837,
+        "damage": 13.808
       },
       "rooms": 7,
       "blessing_picks": 3,
@@ -2290,6 +2407,10 @@
       "xp_reward": {
         "clear": 15800,
         "per_kill": 107
+      },
+      "floor3_boss": {
+        "hp": 47290,
+        "damage": 182.0
       }
     },
     {
@@ -2300,10 +2421,10 @@
       "name": "쌍둥이 화로",
       "type": "mid_boss",
       "requires": "a2_s14",
-      "recommended_power": 6520,
+      "recommended_power": 4940,
       "enemy_scale": {
-        "hp": 16.018,
-        "damage": 20.563
+        "hp": 11.482,
+        "damage": 14.737
       },
       "rooms": 3,
       "blessing_picks": 2,
@@ -2354,13 +2475,12 @@
           }
         },
         "count": 2,
-        "base_hp": 3500,
-        "hp": 60829,
-        "damage": 814.3,
         "patterns": [
           "교대 강타",
           "한쪽이 쓰러지면 남은 쪽 광폭화"
         ],
+        "hp": 41113,
+        "damage": 128.6,
         "hp_note": "hp는 전체 합계. count마리가 똑같이 나눠 가진다."
       },
       "milestone": {
@@ -2381,10 +2501,10 @@
       "name": "중앙 승강기",
       "type": "normal",
       "requires": "a2_s15",
-      "recommended_power": 10040,
+      "recommended_power": 7610,
       "enemy_scale": {
-        "hp": 17.38,
-        "damage": 22.475
+        "hp": 12.165,
+        "damage": 15.729
       },
       "rooms": 7,
       "blessing_picks": 2,
@@ -2413,6 +2533,10 @@
       "xp_reward": {
         "clear": 17310,
         "per_kill": 106
+      },
+      "floor3_boss": {
+        "hp": 78206,
+        "damage": 299.2
       }
     },
     {
@@ -2423,10 +2547,10 @@
       "name": "주조 대공방",
       "type": "normal",
       "requires": "a2_s16",
-      "recommended_power": 12000,
+      "recommended_power": 8120,
       "enemy_scale": {
-        "hp": 18.857,
-        "damage": 24.566
+        "hp": 12.889,
+        "damage": 16.788
       },
       "rooms": 7,
       "blessing_picks": 2,
@@ -2455,6 +2579,10 @@
       "xp_reward": {
         "clear": 18090,
         "per_kill": 111
+      },
+      "floor3_boss": {
+        "hp": 83681,
+        "damage": 316.9
       }
     },
     {
@@ -2465,10 +2593,10 @@
       "name": "냉각 실패 구역",
       "type": "normal",
       "requires": "a2_s17",
-      "recommended_power": 12800,
+      "recommended_power": 8670,
       "enemy_scale": {
-        "hp": 20.46,
-        "damage": 26.85
+        "hp": 13.656,
+        "damage": 17.917
       },
       "rooms": 7,
       "blessing_picks": 2,
@@ -2497,6 +2625,10 @@
       "xp_reward": {
         "clear": 18870,
         "per_kill": 110
+      },
+      "floor3_boss": {
+        "hp": 89538,
+        "damage": 335.7
       }
     },
     {
@@ -2507,10 +2639,10 @@
       "name": "감시자의 대문",
       "type": "elite",
       "requires": "a2_s18",
-      "recommended_power": 13660,
+      "recommended_power": 9260,
       "enemy_scale": {
-        "hp": 22.199,
-        "damage": 29.347
+        "hp": 14.468,
+        "damage": 19.123
       },
       "rooms": 8,
       "blessing_picks": 3,
@@ -2539,6 +2671,10 @@
       "xp_reward": {
         "clear": 19680,
         "per_kill": 100
+      },
+      "floor3_boss": {
+        "hp": 95806,
+        "damage": 355.7
       }
     },
     {
@@ -2549,10 +2685,10 @@
       "name": "대용광로",
       "type": "act_boss",
       "requires": "a2_s19",
-      "recommended_power": 14580,
+      "recommended_power": 9880,
       "enemy_scale": {
-        "hp": 24.086,
-        "damage": 32.076
+        "hp": 15.329,
+        "damage": 20.41
       },
       "rooms": 2,
       "blessing_picks": 1,
@@ -2591,7 +2727,6 @@
         "kind": "act_boss",
         "name": "용광로의 감시자",
         "act": 2,
-        "damage": 834.0,
         "phases": 2,
         "element": "fire",
         "patterns": [
@@ -2605,8 +2740,8 @@
           "res://assets/sprites/bosses/biome_boss_r0_c5.png",
           "res://assets/sprites/bosses/biome_boss_r0_c6.png"
         ],
-        "base_hp": 6000,
-        "hp": 156798
+        "hp": 115327,
+        "damage": 347.9
       },
       "milestone": {
         "npc_rescue": null,
@@ -2628,10 +2763,10 @@
       "name": "첨탑 기단",
       "type": "normal",
       "requires": "a2_s20",
-      "recommended_power": 17430,
+      "recommended_power": 10550,
       "enemy_scale": {
-        "hp": 26.133,
-        "damage": 35.06
+        "hp": 16.241,
+        "damage": 21.784
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -2659,6 +2794,10 @@
       "xp_reward": {
         "clear": 21320,
         "per_kill": 415
+      },
+      "floor3_boss": {
+        "hp": 109688,
+        "damage": 399.4
       }
     },
     {
@@ -2669,10 +2808,10 @@
       "name": "거꾸로 선 계단",
       "type": "normal",
       "requires": "a3_s01",
-      "recommended_power": 18610,
+      "recommended_power": 11270,
       "enemy_scale": {
-        "hp": 28.354,
-        "damage": 38.32
+        "hp": 17.207,
+        "damage": 23.25
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -2700,6 +2839,10 @@
       "xp_reward": {
         "clear": 22150,
         "per_kill": 431
+      },
+      "floor3_boss": {
+        "hp": 117367,
+        "damage": 423.4
       }
     },
     {
@@ -2710,10 +2853,10 @@
       "name": "속삭임의 회랑",
       "type": "normal",
       "requires": "a3_s02",
-      "recommended_power": 19860,
+      "recommended_power": 12030,
       "enemy_scale": {
-        "hp": 30.764,
-        "damage": 41.884
+        "hp": 18.231,
+        "damage": 24.815
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -2741,6 +2884,10 @@
       "xp_reward": {
         "clear": 23000,
         "per_kill": 411
+      },
+      "floor3_boss": {
+        "hp": 125582,
+        "damage": 448.8
       }
     },
     {
@@ -2751,10 +2898,10 @@
       "name": "수정 정원",
       "type": "normal",
       "requires": "a3_s03",
-      "recommended_power": 21200,
+      "recommended_power": 12850,
       "enemy_scale": {
-        "hp": 33.379,
-        "damage": 45.779
+        "hp": 19.316,
+        "damage": 26.485
       },
       "rooms": 4,
       "blessing_picks": 2,
@@ -2783,6 +2930,10 @@
       "xp_reward": {
         "clear": 23860,
         "per_kill": 393
+      },
+      "floor3_boss": {
+        "hp": 134373,
+        "damage": 475.8
       }
     },
     {
@@ -2793,10 +2944,10 @@
       "name": "수도원장의 방",
       "type": "mid_boss",
       "requires": "a3_s04",
-      "recommended_power": 25350,
+      "recommended_power": 13720,
       "enemy_scale": {
-        "hp": 36.217,
-        "damage": 50.037
+        "hp": 20.465,
+        "damage": 28.267
       },
       "rooms": 3,
       "blessing_picks": 2,
@@ -2847,13 +2998,12 @@
           }
         },
         "count": 1,
-        "base_hp": 3500,
-        "hp": 137533,
-        "damage": 2091.5,
         "patterns": [
           "암흑 탄막 나선",
           "추적자 소환"
-        ]
+        ],
+        "hp": 116820,
+        "damage": 672.6
       },
       "milestone": {
         "npc_rescue": "ancient_scholar",
@@ -2873,10 +3023,10 @@
       "name": "룬 벽 미로",
       "type": "normal",
       "requires": "a3_s05",
-      "recommended_power": 27070,
+      "recommended_power": 14650,
       "enemy_scale": {
-        "hp": 39.295,
-        "damage": 54.69
+        "hp": 21.683,
+        "damage": 30.169
       },
       "rooms": 5,
       "blessing_picks": 2,
@@ -2905,6 +3055,10 @@
       "xp_reward": {
         "clear": 25620,
         "per_kill": 314
+      },
+      "floor3_boss": {
+        "hp": 153844,
+        "damage": 534.9
       }
     },
     {
@@ -2915,10 +3069,10 @@
       "name": "공허 균열",
       "type": "normal",
       "requires": "a3_s06",
-      "recommended_power": 28900,
+      "recommended_power": 15650,
       "enemy_scale": {
-        "hp": 42.635,
-        "damage": 59.776
+        "hp": 22.973,
+        "damage": 32.2
       },
       "rooms": 5,
       "blessing_picks": 2,
@@ -2947,6 +3101,10 @@
       "xp_reward": {
         "clear": 26520,
         "per_kill": 325
+      },
+      "floor3_boss": {
+        "hp": 164613,
+        "damage": 567.3
       }
     },
     {
@@ -2957,10 +3115,10 @@
       "name": "별 없는 관측소",
       "type": "normal",
       "requires": "a3_s07",
-      "recommended_power": 30860,
+      "recommended_power": 16720,
       "enemy_scale": {
-        "hp": 46.259,
-        "damage": 65.335
+        "hp": 24.34,
+        "damage": 34.367
       },
       "rooms": 5,
       "blessing_picks": 2,
@@ -2989,6 +3147,10 @@
       "xp_reward": {
         "clear": 27430,
         "per_kill": 313
+      },
+      "floor3_boss": {
+        "hp": 176136,
+        "damage": 601.6
       }
     },
     {
@@ -2999,10 +3161,10 @@
       "name": "추적자의 둥지",
       "type": "elite",
       "requires": "a3_s08",
-      "recommended_power": 36900,
+      "recommended_power": 17860,
       "enemy_scale": {
-        "hp": 50.191,
-        "damage": 71.411
+        "hp": 25.788,
+        "damage": 36.68
       },
       "rooms": 6,
       "blessing_picks": 3,
@@ -3031,6 +3193,10 @@
       "xp_reward": {
         "clear": 28350,
         "per_kill": 253
+      },
+      "floor3_boss": {
+        "hp": 188465,
+        "damage": 638.1
       }
     },
     {
@@ -3041,10 +3207,10 @@
       "name": "사냥터",
       "type": "mid_boss",
       "requires": "a3_s09",
-      "recommended_power": 39400,
+      "recommended_power": 19070,
       "enemy_scale": {
-        "hp": 54.457,
-        "damage": 78.053
+        "hp": 27.323,
+        "damage": 39.148
       },
       "rooms": 3,
       "blessing_picks": 2,
@@ -3095,14 +3261,13 @@
           }
         },
         "count": 1,
-        "base_hp": 3500,
-        "hp": 206802,
-        "damage": 3278.2,
         "patterns": [
           "그림자 잠행 후 도약",
           "3연속 할퀴기",
           "분신"
-        ]
+        ],
+        "hp": 163847,
+        "damage": 902.5
       },
       "milestone": {
         "npc_rescue": null,
@@ -3122,10 +3287,10 @@
       "name": "부유하는 서가",
       "type": "normal",
       "requires": "a3_s10",
-      "recommended_power": 61500,
+      "recommended_power": 29780,
       "enemy_scale": {
-        "hp": 59.086,
-        "damage": 85.312
+        "hp": 28.948,
+        "damage": 41.783
       },
       "rooms": 6,
       "blessing_picks": 2,
@@ -3154,6 +3319,10 @@
       "xp_reward": {
         "clear": 30220,
         "per_kill": 270
+      },
+      "floor3_boss": {
+        "hp": 315361,
+        "damage": 1057.5
       }
     },
     {
@@ -3164,10 +3333,10 @@
       "name": "거울의 방",
       "type": "normal",
       "requires": "a3_s11",
-      "recommended_power": 65680,
+      "recommended_power": 31810,
       "enemy_scale": {
-        "hp": 64.109,
-        "damage": 93.246
+        "hp": 30.671,
+        "damage": 44.595
       },
       "rooms": 6,
       "blessing_picks": 2,
@@ -3196,6 +3365,10 @@
       "xp_reward": {
         "clear": 31170,
         "per_kill": 247
+      },
+      "floor3_boss": {
+        "hp": 337437,
+        "damage": 1121.3
       }
     },
     {
@@ -3206,10 +3379,10 @@
       "name": "기억 보관소",
       "type": "normal",
       "requires": "a3_s12",
-      "recommended_power": 78560,
+      "recommended_power": 33980,
       "enemy_scale": {
-        "hp": 69.558,
-        "damage": 101.917
+        "hp": 32.496,
+        "damage": 47.596
       },
       "rooms": 6,
       "blessing_picks": 2,
@@ -3238,6 +3411,10 @@
       "xp_reward": {
         "clear": 32140,
         "per_kill": 255
+      },
+      "floor3_boss": {
+        "hp": 361057,
+        "damage": 1189.2
       }
     },
     {
@@ -3248,10 +3425,10 @@
       "name": "침묵의 예배당",
       "type": "elite",
       "requires": "a3_s13",
-      "recommended_power": 83910,
+      "recommended_power": 36300,
       "enemy_scale": {
-        "hp": 75.47,
-        "damage": 111.396
+        "hp": 34.429,
+        "damage": 50.799
       },
       "rooms": 7,
       "blessing_picks": 3,
@@ -3280,6 +3457,10 @@
       "xp_reward": {
         "clear": 33120,
         "per_kill": 225
+      },
+      "floor3_boss": {
+        "hp": 386331,
+        "damage": 1261.2
       }
     },
     {
@@ -3290,10 +3471,10 @@
       "name": "성가대석",
       "type": "mid_boss",
       "requires": "a3_s14",
-      "recommended_power": 89620,
+      "recommended_power": 38780,
       "enemy_scale": {
-        "hp": 81.885,
-        "damage": 121.756
+        "hp": 36.478,
+        "damage": 54.218
       },
       "rooms": 3,
       "blessing_picks": 2,
@@ -3344,13 +3525,12 @@
           }
         },
         "count": 3,
-        "base_hp": 3500,
-        "hp": 310959,
-        "damage": 5357.2,
         "patterns": [
           "합창 광선(셋을 잇는 삼각형)",
           "한 명씩 부활 — 동시에 처치해야 함"
         ],
+        "hp": 335867,
+        "damage": 594.6,
         "hp_note": "hp는 전체 합계. count마리가 똑같이 나눠 가진다."
       },
       "milestone": {
@@ -3371,10 +3551,10 @@
       "name": "무너지는 나선",
       "type": "normal",
       "requires": "a3_s15",
-      "recommended_power": 95720,
+      "recommended_power": 41430,
       "enemy_scale": {
-        "hp": 88.846,
-        "damage": 133.079
+        "hp": 38.648,
+        "damage": 57.867
       },
       "rooms": 7,
       "blessing_picks": 2,
@@ -3403,6 +3583,10 @@
       "xp_reward": {
         "clear": 35100,
         "per_kill": 215
+      },
+      "floor3_boss": {
+        "hp": 442311,
+        "damage": 1419.1
       }
     },
     {
@@ -3413,10 +3597,10 @@
       "name": "시간이 멈춘 층",
       "type": "normal",
       "requires": "a3_s16",
-      "recommended_power": 114510,
+      "recommended_power": 44270,
       "enemy_scale": {
-        "hp": 96.397,
-        "damage": 145.455
+        "hp": 40.948,
+        "damage": 61.761
       },
       "rooms": 7,
       "blessing_picks": 2,
@@ -3445,6 +3629,10 @@
       "xp_reward": {
         "clear": 36110,
         "per_kill": 221
+      },
+      "floor3_boss": {
+        "hp": 473272,
+        "damage": 1505.4
       }
     },
     {
@@ -3455,10 +3643,10 @@
       "name": "눈꺼풀의 문",
       "type": "normal",
       "requires": "a3_s17",
-      "recommended_power": 122310,
+      "recommended_power": 47300,
       "enemy_scale": {
-        "hp": 104.591,
-        "damage": 158.982
+        "hp": 43.384,
+        "damage": 65.918
       },
       "rooms": 7,
       "blessing_picks": 2,
@@ -3487,6 +3675,10 @@
       "xp_reward": {
         "clear": 37130,
         "per_kill": 216
+      },
+      "floor3_boss": {
+        "hp": 506401,
+        "damage": 1597.1
       }
     },
     {
@@ -3497,10 +3689,10 @@
       "name": "응시의 복도",
       "type": "elite",
       "requires": "a3_s18",
-      "recommended_power": 130650,
+      "recommended_power": 50530,
       "enemy_scale": {
-        "hp": 113.481,
-        "damage": 173.768
+        "hp": 45.965,
+        "damage": 70.354
       },
       "rooms": 8,
       "blessing_picks": 3,
@@ -3529,6 +3721,10 @@
       "xp_reward": {
         "clear": 38160,
         "per_kill": 195
+      },
+      "floor3_boss": {
+        "hp": 541850,
+        "damage": 1694.5
       }
     },
     {
@@ -3539,10 +3735,10 @@
       "name": "첨탑의 정점",
       "type": "act_boss",
       "requires": "a3_s19",
-      "recommended_power": 139560,
+      "recommended_power": 53990,
       "enemy_scale": {
-        "hp": 123.127,
-        "damage": 189.928
+        "hp": 48.7,
+        "damage": 75.089
       },
       "rooms": 2,
       "blessing_picks": 1,
@@ -3577,7 +3773,6 @@
         "kind": "final_boss",
         "name": "첨탑의 눈",
         "act": 3,
-        "damage": 7217.3,
         "phases": 3,
         "element": "dark",
         "patterns": [
@@ -3592,8 +3787,8 @@
           "res://assets/sprites/bosses/biome_boss_r0_c8.png",
           "res://assets/sprites/bosses/biome_boss_r0_c9.png"
         ],
-        "base_hp": 9000,
-        "hp": 1202339
+        "hp": 760960,
+        "damage": 1659.6
       },
       "milestone": {
         "npc_rescue": null,
@@ -3620,7 +3815,7 @@
       "entry_cost": {
         "catacomb_key": 1
       },
-      "recommended_power": 270,
+      "recommended_power": 300,
       "enemy_scale": null,
       "enemies": [],
       "rooms": 3,
@@ -3701,7 +3896,7 @@
       "entry_cost": {
         "catacomb_key": 1
       },
-      "recommended_power": 360,
+      "recommended_power": 400,
       "enemy_scale": {
         "hp": 1.921,
         "damage": 2.037
@@ -3735,7 +3930,7 @@
       "entry_cost": {
         "catacomb_key": 1
       },
-      "recommended_power": 670,
+      "recommended_power": 730,
       "enemy_scale": {
         "hp": 2.662,
         "damage": 2.907
@@ -3768,7 +3963,7 @@
       "entry_cost": {
         "catacomb_key": 1
       },
-      "recommended_power": 960,
+      "recommended_power": 1020,
       "enemy_scale": {
         "hp": 3.689,
         "damage": 4.149
@@ -3802,7 +3997,7 @@
       "entry_cost": {
         "catacomb_key": 1
       },
-      "recommended_power": 1900,
+      "recommended_power": 2010,
       "enemy_scale": {
         "hp": 5.112,
         "damage": 5.921
@@ -3836,7 +4031,7 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 2920,
+      "recommended_power": 2760,
       "enemy_scale": null,
       "enemies": [],
       "rooms": 3,
@@ -3903,10 +4098,10 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 3950,
+      "recommended_power": 3350,
       "enemy_scale": {
-        "hp": 9.818,
-        "damage": 12.06
+        "hp": 8.117,
+        "damage": 9.97
       },
       "enemies": [
         "ember_imp",
@@ -3935,10 +4130,10 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 5730,
+      "recommended_power": 4330,
       "enemy_scale": {
-        "hp": 13.607,
-        "damage": 17.213
+        "hp": 10.228,
+        "damage": 12.937
       },
       "enemies": [
         "ember_imp",
@@ -3966,10 +4161,10 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 12000,
+      "recommended_power": 8120,
       "enemy_scale": {
-        "hp": 18.857,
-        "damage": 24.566
+        "hp": 12.889,
+        "damage": 16.788
       },
       "enemies": [
         "ember_imp",
@@ -3997,10 +4192,10 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 17430,
+      "recommended_power": 10550,
       "enemy_scale": {
-        "hp": 26.133,
-        "damage": 35.06
+        "hp": 16.241,
+        "damage": 21.784
       },
       "enemies": [
         "ember_imp",
@@ -4029,10 +4224,10 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 27070,
+      "recommended_power": 14650,
       "enemy_scale": {
-        "hp": 39.295,
-        "damage": 54.69
+        "hp": 21.683,
+        "damage": 30.169
       },
       "enemies": [
         "abyss_stalker",
@@ -4061,10 +4256,10 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 36900,
+      "recommended_power": 17860,
       "enemy_scale": {
-        "hp": 50.191,
-        "damage": 71.411
+        "hp": 25.788,
+        "damage": 36.68
       },
       "enemies": [
         "abyss_stalker",
@@ -4092,10 +4287,10 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 78560,
+      "recommended_power": 33980,
       "enemy_scale": {
-        "hp": 69.558,
-        "damage": 101.917
+        "hp": 32.496,
+        "damage": 47.596
       },
       "enemies": [
         "abyss_stalker",
@@ -4123,10 +4318,10 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 114510,
+      "recommended_power": 44270,
       "enemy_scale": {
-        "hp": 96.397,
-        "damage": 145.455
+        "hp": 40.948,
+        "damage": 61.761
       },
       "enemies": [
         "abyss_stalker",
@@ -4154,10 +4349,10 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 139560,
+      "recommended_power": 53990,
       "enemy_scale": {
-        "hp": 133.593,
-        "damage": 207.592
+        "hp": 51.598,
+        "damage": 80.143
       },
       "enemies": [
         "abyss_stalker",
