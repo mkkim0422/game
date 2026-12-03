@@ -53,9 +53,10 @@ var _combo := 0
 var _combo_reset := 0.0
 var _swing := 0.0             # 무기 휘두르기 각도(조준 기준)
 var _swing_dir := 1.0
-var _rest_side := -1.0        # 무기를 쥔 쪽: -1이면 조준각 -115도(어깨 뒤), +1이면 +115도
+var _engaged := false         # 휘두르는 중(준비~베기 끝). 끝나면 곧바로 대기 자세로 돌아간다
+var _blend := 0.0             # 0 = 대기 자세, 1 = 공격 자세. 손 위치와 무기 각도가 이 값 하나로 같이 움직인다
 var _swing_tw: Tween
-var _weapon_grow := 1.0       # 3타 회전 베기 때 무기가 커진다
+var _weapon_grow := 1.0       # 막타 때 무기가 커진다
 var _push := Vector2.ZERO     # 휘두를 때 몸을 싣는 짧은 전진(속도)
 var _push_t := 0.0
 var _step_i := 0              # 발 디딤 번호(먼지 내는 박자)
@@ -93,6 +94,8 @@ func _ready() -> void:
 	hp = Game.max_hp()
 	if Game.dev.has("combotest"):
 		_combo_test.call_deferred()
+	if Game.dev.has("swingtest"):
+		_swing_test.call_deferred()
 
 
 func fx_root() -> Node:
@@ -148,7 +151,8 @@ func refresh_loadout() -> void:
 	weapon_spr.modulate = Color.WHITE.lerp(glow, 0.35)
 	offhand.modulate = weapon_spr.modulate
 	_combo = 0
-	_rest_side = -1.0
+	_engaged = false
+	_blend = 0.0
 	_weapon_grow = 1.0
 	_swing = _rest()
 	skill_charges = Game.skill_max_charges()
@@ -221,11 +225,7 @@ func _tick(delta: float) -> void:
 	_since_attack += delta
 	_combo_reset -= delta
 	if _combo_reset <= 0.0:
-		if _combo != 0 or (_rest_side > 0.0 and _atk_cd <= 0.0 and _skill_lock <= 0.0):
-			_combo = 0
-			if _rest_side > 0.0 and _melee_class():
-				_rest_side = -1.0
-				_new_swing().tween_property(self, "_swing", _rest(), 0.18).set_trans(Tween.TRANS_SINE)
+		_combo = 0
 	if skill_charges < Game.skill_max_charges():
 		skill_cd -= delta
 		if skill_cd <= 0.0:
@@ -317,38 +317,38 @@ func _update_visual(delta: float, input: Vector2) -> void:
 
 	# 무기: 조준 방향 + 휘두르기 각도. 왼쪽을 볼 때는 뒤집어 날이 위로 오게 한다
 	weapon_spr.scale = Vector2(0.72, 0.72) * _weapon_grow
-	# 전투 중(방금 공격·스킬 시전·활/지팡이)에는 조준 방향으로 든다. 평소 근접 무기는 보는 방향 기준으로 손에 쥐고 어깨에 걸친다
-	var fighting := _since_attack < 0.8 or _skill_lock > 0.0 or not _melee_class()
-	var hold := aim
-	var ang := _swing
-	var hand := Vector2(0, -12) + Vector2(aim.x * 6.0, aim.y * 4.0)      # 손: 몸 중심에서 조준 쪽으로 뻗은 자리
-	if not fighting:
-		# 근접 무기는 허리 손에서 칼끝이 땅 쪽 바깥 대각선을 보게 내려 쥔다(하늘로 세우지 않는다)
-		if facing == "side":
-			hold = Vector2(-1.0 if facing_left else 1.0, 0.0)
-			ang = deg_to_rad(50.0)
-			hand = Vector2(-8.0 * hold.x, -15.0)
-		elif facing == "up":
-			# 뒷모습: 몸 뒤에 그리고, 허리 아래로 더 가파르게 내려 머리 옆으로 날이 나오지 않게 한다
-			hold = Vector2.RIGHT
-			ang = deg_to_rad(55.0)
-			hand = Vector2(1.0, -13.0)
-		else:
-			hold = Vector2.RIGHT
-			ang = deg_to_rad(48.0)
-			hand = Vector2(2.0, -14.0)
-	var flip := -1.0 if hold.x < 0.0 else 1.0
-	var rot := hold.angle() + ang * flip
-	if fighting:
-		pivot.rotation = rot
-		pivot.position = hand
-	else:
-		pivot.rotation = lerp_angle(pivot.rotation, rot, minf(1.0, delta * 14.0))
-		pivot.position = pivot.position.lerp(hand, minf(1.0, delta * 14.0))
+	# 무기는 WeaponPivot의 자식으로 손잡이가 피벗에 고정돼 있다. 피벗의 위치(손)와 각도는 매 프레임 같은 식에서 한꺼번에 나오므로
+	# 손과 칼이 따로 놀지 않는다(지연 보간 없음). 공격 자세 ↔ 대기 자세는 _blend 하나로 섞는다.
+	var melee := _melee_class()
+	var active := _engaged or _skill_lock > 0.0 or not melee
+	_blend = move_toward(_blend, 1.0 if active else 0.0, delta / (0.04 if active else 0.06))
+	if not melee:
+		_blend = 1.0
+	# 공격 자세: 조준 방향 + 휘두르기 각도. 왼쪽을 겨눌 때는 뒤집어 날이 위로 오게 한다
+	var a_flip := -1.0 if aim.x < 0.0 else 1.0
+	var a_rot := aim.angle() + _swing * a_flip
+	var a_hand := Vector2(0, -12) + Vector2(aim.x * 6.0, aim.y * 4.0)      # 손: 몸 중심에서 조준 쪽으로 뻗은 자리
+	# 대기 자세: 허리 손에서 칼끝이 땅 쪽 바깥 대각선을 보게 내려 쥔다(하늘로 세우지 않는다)
+	var i_dir := 1.0
+	var i_ang := 48.0
+	var i_hand := Vector2(2.0, -14.0)
+	if facing == "side":
+		i_dir = -1.0 if facing_left else 1.0
+		i_ang = 50.0
+		i_hand = Vector2(-8.0 * i_dir, -15.0)
+	elif facing == "up":
+		# 뒷모습: 몸 뒤에 그리고, 허리 아래로 더 가파르게 내려 머리 옆으로 날이 나오지 않게 한다
+		i_ang = 55.0
+		i_hand = Vector2(1.0, -13.0)
+	var i_rot := (PI if i_dir < 0.0 else 0.0) + deg_to_rad(i_ang) * i_dir
+	var k := smoothstep(0.0, 1.0, _blend)
+	var flip := a_flip if k > 0.5 else i_dir
+	pivot.rotation = lerp_angle(i_rot, a_rot, k)
+	pivot.position = i_hand.lerp(a_hand, k)
 	pivot.position.y += spr.position.y          # 걸을 때 몸과 같이 오르내린다
 	pivot.scale = Vector2(1, flip)
 	# 위쪽을 겨누거나 등을 보이고 걸을 때는 무기를 몸 뒤에 그린다
-	var want := 0 if ((fighting and aim.y < -0.35) or (not fighting and facing == "up")) else 1
+	var want := 0 if ((k > 0.5 and aim.y < -0.35) or (k <= 0.5 and facing == "up")) else 1
 	if pivot.get_index() != want:
 		move_child(pivot, want)
 	var reach := 9.0 if Game.weapon_class == "bow" else 5.0
@@ -442,6 +442,7 @@ func _cancel_attack() -> void:
 			_swing_tw.kill()
 		_swing = _rest()
 		_weapon_grow = 1.0
+		_engaged = false
 
 
 func _stretch(s: Vector2) -> void:
@@ -655,6 +656,28 @@ func _react(e: EnemyBase, kind: String, attack: float, force: Array = []) -> voi
 		Game.test("combo_toxic", "%s 중독 %d중첩 → 피해 %.0f, %d명" % [e.display_name, stacks, dmg, n])
 
 
+## --swingtest : 좌클릭 단발 1회, 이어서 연속 3타를 넣고 자세 값을 기록한다(끝나면 대기 자세 _blend 0 이어야 한다)
+func _swing_test() -> void:
+	await _wait(1.0)
+	aim = Vector2.RIGHT
+	_basic()
+	for t in [0.05, 0.12, 0.2, 0.3, 0.5]:
+		await _wait(t - (0.0 if t == 0.05 else [0.05, 0.12, 0.2, 0.3][[0.12, 0.2, 0.3, 0.5].find(t)]))
+		Game.test("swing_pose", "단발 +%.2f초 blend %.2f 각도 %.0f 손 (%.1f, %.1f) 칼자루 (%.1f, %.1f)" % [t, _blend, rad_to_deg(pivot.rotation), pivot.position.x, pivot.position.y, weapon_spr.global_position.x - pivot.global_position.x, weapon_spr.global_position.y - pivot.global_position.y])
+	await _wait(1.0)
+	_combo = 0
+	for i in 3:
+		while _atk_cd > 0.0:
+			await get_tree().physics_frame
+		_basic()
+		await _wait(0.1)
+		Game.test("swing_pose", "연속 %d타 +0.10초 blend %.2f 각도 %.0f" % [i + 1, _blend, rad_to_deg(pivot.rotation)])
+		await _wait(0.2)
+		Game.test("swing_pose", "연속 %d타 +0.30초 blend %.2f 각도 %.0f" % [i + 1, _blend, rad_to_deg(pivot.rotation)])
+	await _wait(0.5)
+	Game.test("swing_pose", "끝 blend %.2f 각도 %.0f engaged %s" % [_blend, rad_to_deg(pivot.rotation), _engaged])
+
+
 ## --combotest : 가장 가까운 적에게 빙결→번개, 중독→화염을 차례로 넣어 두 반응을 눈으로 확인한다
 func _combo_test() -> void:
 	await _wait(1.2)
@@ -768,7 +791,7 @@ func _melee_class() -> bool:
 
 ## 지금 무기가 쉬는 각도(조준 기준). 활·지팡이는 앞으로 겨눈다
 func _rest() -> float:
-	return deg_to_rad(REST) * _rest_side if _melee_class() else 0.0
+	return -deg_to_rad(REST) if _melee_class() else 0.0
 
 
 func _new_swing() -> Tween:
@@ -788,27 +811,41 @@ func _swing_anim(arc_deg: float, time: float) -> void:
 	tw.tween_property(self, "_swing", _rest(), 0.14)
 
 
-## 기본 공격 콤보 휘두르기. 1타 -115°→+115°, 2타 +115°→-115°(역방향), 막타는 한 바퀴 돌며 무기가 커진다
-func _combo_swing(finisher: bool, radius: float) -> void:
-	var from := deg_to_rad(REST) * _rest_side
+## 기본 공격 한 번 = 완결된 한 번의 휘두르기: 준비 → 전체 궤적 베기 → 곧바로 대기 자세 복귀(합쳐서 약 0.23초).
+## style: "down" 위에서 아래 대각선 / "up" 아래에서 위 역방향 / "wide" 넓은 가로 베기 / "slam" 머리 위에서 내려찍기(해머 막타)
+## total은 한 사이클 길이. 다음 공격이 더 빨리 나올 수 있는 무기(쌍단검)는 그만큼 줄여서 넘긴다. 반환값: 베기 한가운데까지 걸리는 시간(판정 시점)
+func _combo_swing(style: String, radius: float, total: float) -> float:
+	var from := -100.0
+	var to := 80.0
+	match style:
+		"up":
+			from = 100.0
+			to = -80.0
+		"wide":
+			from = -125.0
+			to = 115.0
+		"slam":
+			from = -140.0
+			to = 30.0
+	var f := deg_to_rad(from)
+	var t := deg_to_rad(to)
+	var ready := total * 0.17          # 준비(공격 자세로 들어 올림)
+	var sweep := total * 0.44          # 베기
+	var hold := total * 0.13           # 끝 자세 팔로스루. 남은 시간(약 0.06초)에 대기 자세로 돌아간다
+	var big := style == "wide" or style == "slam"
+	_swing_dir = 1.0 if to > from else -1.0
+	_swing = f
+	_engaged = true
+	_weapon_grow = 1.2 if big else 1.0
 	var tw := _new_swing()
-	_swing = from
-	if finisher:
-		var to := from + TAU * -_rest_side
-		_weapon_grow = 1.25
-		tw.tween_property(self, "_swing", to, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_interval(0.12)                       # 끝 자세에서 멈춤(팔로스루)
-		tw.tween_callback(func() -> void:
-			_swing = from
-			_weapon_grow = 1.0)
-		_slash(from, to, radius * 1.1, 0.16)
-	else:
-		var to2 := -from
-		tw.tween_property(self, "_swing", to2, 0.07).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-		tw.tween_interval(0.12)
-		_rest_side = -_rest_side                      # 다음 타는 반대편에서 시작한다
-		_slash(from, to2, radius, 0.07)
-	_swing_dir = -_rest_side
+	tw.tween_interval(ready)
+	tw.tween_callback(_slash.bind(f, t, radius * (1.1 if big else 1.0), sweep))
+	tw.tween_property(self, "_swing", t, sweep).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(hold)
+	tw.tween_callback(func() -> void:
+		_engaged = false
+		_weapon_grow = 1.0)
+	return ready + sweep * 0.4
 
 
 ## 초승달 베기 궤적: 무기 끝을 따라 휩쓸고 0.15초 잔상으로 남는다. a0·a1은 조준 기준 각도(_swing과 같은 좌표)
@@ -885,12 +922,18 @@ func _basic() -> void:
 		_atk_cd = (float(hit["windup"]) + float(hit["recover"])) / speed
 		_pose_t = _atk_cd
 		_combo_reset = maxf(0.9, _atk_cd + 0.45)
-		_combo_swing(hit["finisher"], float(hit["range"]) * _area())
-		# 휘두를 때마다 조준 방향으로 몸을 싣는다. 막타는 35px 돌진
+		var idx := (_combo - 1) % combo.size()
+		var style := "down" if idx % 2 == 0 else "up"
+		if hit["finisher"]:
+			style = "slam" if float(hit["arc"]) >= 360.0 else "wide"
+		var cycle := minf(0.26 if Game.weapon_class == "hammer" else 0.23, _atk_cd * 0.95)
+		var hit_at := _combo_swing(style, float(hit["range"]) * _area(), cycle)
+		Game.test("swing", "%s %d타 %s 사이클 %.2f초" % [Game.weapon_class, idx + 1, style, cycle])
+		# 휘두를 때마다 조준 방향으로 몸을 싣는다. 막타는 전방으로 스텝
 		_step_in(aim, maxf(35.0, float(hit.get("lunge", 0.0))) if hit["finisher"] else (float(dd["strike_lunge"]) if strike else 10.0), 0.12 if hit["finisher"] else (0.1 if strike else 0.07))
 		if Game.weapon_class == "daggers":
 			offhand.position.x = 5.0 + (6.0 if _combo % 2 == 0 else 0.0)
-		await _wait(0.08 if hit["finisher"] else 0.04)     # 칼이 호의 한가운데를 지날 때 판정
+		await _wait(hit_at)     # 칼이 호의 한가운데를 지날 때 판정
 		if not is_inside_tree() or my_id != _atk_id:      # 그 사이 대시로 끊었으면 판정도 없다
 			return
 		_melee(hit)
@@ -911,7 +954,9 @@ func _melee(hit: Dictionary) -> void:
 	var arc := float(hit["arc"])
 	var radius := float(hit["range"]) * _area()
 	var origin := center()
-	var targets := _in_circle(origin, radius) if hit.get("finisher", false) else _in_arc(origin, aim, radius, arc)
+	if hit.get("finisher", false) and arc < 360.0:
+		arc = maxf(arc, 220.0)        # 막타는 넓은 가로 베기
+	var targets := _in_circle(origin, radius) if arc >= 360.0 else _in_arc(origin, aim, radius, arc)
 	var color := _weapon_color()
 	if arc >= 360.0:
 		# 전투 해머 2타: 사방으로 퍼지는 충격파
@@ -929,7 +974,7 @@ func _melee(hit: Dictionary) -> void:
 		_deal(e, float(hit["damage"]), "basic", o)
 	for b in get_tree().get_nodes_in_group("breakables"):
 		var to: Vector2 = b.center() - origin
-		if to.length() <= radius + b.radius and (hit.get("finisher", false) or arc >= 360.0 or absf(aim.angle_to(to)) <= deg_to_rad(arc) * 0.5 + 0.2):
+		if to.length() <= radius + b.radius and (arc >= 360.0 or absf(aim.angle_to(to)) <= deg_to_rad(arc) * 0.5 + 0.2):
 			b.smash()
 
 
