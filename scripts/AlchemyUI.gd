@@ -63,7 +63,7 @@ func build() -> void:
 	text(root, "에테르 연금 마법진", Vector2(x, 12), Game.GOLD)
 	text(root, "재료 3칸 + 룬 1칸 → 일반~신화 장비 연성", Vector2(x, 28), Color(0.55, 0.9, 1.0))
 	for i in 3:
-		_target_btns.append(button(root, Game.SLOT_NAME[TARGETS[i]], Rect2(x + i * 104, 48, 98, 20), _set_target.bind(TARGETS[i])))
+		_target_btns.append(button(root, {"weapon": "무기", "armor": "갑옷", "trinket": "장신구"}[TARGETS[i]], Rect2(x + i * 104, 48, 98, 20), _set_target.bind(TARGETS[i])))
 	_have = Control.new()
 	_have.position = Vector2(x, 74)
 	root.add_child(_have)

@@ -43,8 +43,9 @@ var _lo_desc: Label
 var _map: Node = null         # 열려 있는 월드맵 UI
 var _ui: Node = null          # 열려 있는 시설 화면(연금 제단·가방·대장간·용광로)
 const UI_SCENES := {"alchemy": "res://scenes/AlchemyUI.tscn", "inventory": "res://scenes/InventoryUI.tscn",
-	"forge": "res://scenes/ForgeUI.tscn", "furnace": "res://scenes/FurnaceUI.tscn", "board": "res://scenes/BoardUI.tscn"}
-const SPOT_UI := {"circle": "alchemy", "storage": "inventory", "smithy": "forge", "furnace": "furnace", "board": "board"}   # 지점 id -> 여는 화면
+	"forge": "res://scenes/ForgeUI.tscn", "furnace": "res://scenes/FurnaceUI.tscn", "board": "res://scenes/BoardUI.tscn",
+	"wardrobe": "res://scenes/WardrobeUI.tscn"}
+const SPOT_UI := {"circle": "alchemy", "storage": "inventory", "smithy": "forge", "furnace": "furnace", "board": "board", "mirror": "wardrobe"}   # 지점 id -> 여는 화면
 
 func _ready() -> void:
 	cfg = Game._load_json("res://data/town_plaza.json")
@@ -386,7 +387,7 @@ func _refresh_loadout_hud() -> void:
 	var el := ""
 	if Game.weapon_element != "":
 		el = " · " + Game.combat["elements"][Game.weapon_element]["name"]
-	_loadout_l.text = "%s · %s%s" % [w["name"], grade, el]
+	_loadout_l.text = "%s · %s%s      %s   (I 가방 · O 옷장)" % [w["name"], grade, el, Game.weapon_slots_text()]
 	_rune_l.text = "룬  %s / %s / %s" % [_name_of(Game.form_rune(), "형태 없음"), _name_of(Game.modifier(), "부여 없음"), _name_of(Game.catalyst(), "촉매 없음")]
 	_refresh_power()
 
@@ -520,7 +521,8 @@ func _open_ui(kind: String) -> Node:
 		if _ui == opened:
 			_ui = null
 		player.can_move = true
-		# 장비가 바뀌었을 수 있으니 손에 든 무기·체력·전투력 표시를 맞춘다
+		# 장비·외형이 바뀌었을 수 있으니 손에 든 무기·체력·전투력 표시를 맞춘다
+		player.refresh_look()
 		player.refresh_loadout()
 		player.hp = Game.max_hp()
 		_refresh_power()
@@ -782,6 +784,21 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("inventory"):
 		Sfx.play("ui")
 		_open_ui("inventory")
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_O:      # 옷장
+		Sfx.play("ui")
+		_open_ui("wardrobe")
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_3:
+		_switch_weapon(e.physical_keycode - KEY_1)
+
+
+## 숫자 키 1~3: 대검·활·지팡이로 바꿔 든다
+func _switch_weapon(i: int) -> void:
+	if Game.switch_class(Game.WEAPON_KEYS[i]):
+		Sfx.play("ui")
+		player.refresh_loadout()
+		player.hp = Game.max_hp()
+	else:
+		Sfx.play("deny")
 
 
 # ---------------------------------------------------------------- 개발용
@@ -832,6 +849,8 @@ func _apply_dev_args() -> void:
 		ov.queue_redraw()
 	if dev.has("ui"):        # --ui=alchemy|inventory|forge|furnace [--uitab=1] : 시설 화면을 바로 연다
 		_dev_ui.call_deferred()
+	if dev.has("geartest"):      # --scene=town --geartest : 장비 5칸·인챈트·세이브 변환·옷장 자가 검사
+		_gear_selftest.call_deferred()
 	if dev.has("loop"):
 		_loop.call_deferred()
 	if dev.has("open"):
@@ -866,7 +885,7 @@ func _loop() -> void:
 		var al := _open_ui("alchemy")
 		await _wait(0.4)
 		await Game.snap("1_alchemy")
-		for t in ["weapon", "armor", "trinket"]:
+		for t in ["weapon", "armor", "trinket"]:      # trinket = 반지·귀걸이 중 하나
 			al.target = t
 			al.refresh()
 			await al.craft()
@@ -981,3 +1000,182 @@ func _draw_overlay(ov: Node2D) -> void:
 		return
 	for s in cfg["spots"]:
 		ov.draw_arc(w(s["pos"]), float(s["radius"]) * k, 0, TAU, 32, Color(1, 0.9, 0.2, 0.9), 1.5)
+
+
+# ---------------------------------------------------------------- 자가 검사(--geartest)
+func _check(name: String, ok: bool, detail := "") -> void:
+	print("TEST check %s %s %s" % ["PASS" if ok else "FAIL", name, detail])
+
+
+func _gear_selftest() -> void:
+	await _wait(0.3)
+	# ① 예전 저장(버전 1: 쌍단검·해머·장신구 3칸) 불러오기
+	var old := Game.to_save()
+	old["version"] = 1
+	for key in ["hats_owned", "dyes_owned", "hat", "hat_show", "hair_dye", "cloth_dye"]:
+		old.erase(key)
+	old["inventory"] = [
+		{"uid": 1, "slot": "weapon", "cls": "daggers", "grade": "rare", "enhance": 5, "element": "fire"},
+		{"uid": 2, "slot": "armor", "cls": "", "grade": "common", "enhance": 2, "element": ""},
+		{"uid": 3, "slot": "trinket", "cls": "", "grade": "rare", "enhance": 0, "element": ""},
+		{"uid": 4, "slot": "weapon", "cls": "hammer", "grade": "legendary", "enhance": 9, "element": ""}]
+	old["equipped"] = {"weapon": 1, "armor": 2, "trinket": 3}
+	old["next_uid"] = 5
+	old["runes"] = {"form": "dg_fan", "modifier": "", "catalyst": ""}
+	Game.from_save(old)
+	var a := Game.item(1)
+	var b := Game.item(4)
+	var c := Game.item(3)
+	_check("migrate_daggers", a["cls"] == "greatsword" and a["grade"] == "rare" and int(a["enhance"]) == 5, Game.item_name(a))
+	_check("migrate_hammer", b["cls"] == "greatsword" and b["grade"] == "legendary" and int(b["enhance"]) == 9, Game.item_name(b))
+	_check("migrate_trinket", c["slot"] == "ring" and c["opts"].has("crit_chance") and int(Game.equipped["ring1"]) == 3, str(c["opts"]))
+	_check("new_slots_default", int(Game.equipped["ring2"]) == -1 and int(Game.equipped["earring"]) == -1 and Game.weapon_class == "greatsword" and Game.rune_form == "", str(Game.equipped))
+	player.refresh_loadout()
+	# ② 3직업 전환(1~3 키와 같은 길)
+	Game.add_item("weapon", "rare", "bow")
+	Game.add_item("weapon", "uncommon", "staff")
+	var seen: Array = []
+	for i in 3:
+		_switch_weapon(i)
+		seen.append(Game.weapon_class)
+		await _wait(0.1)
+	_check("class_switch", seen == ["greatsword", "bow", "staff"] and Game.combat["weapon_classes"].size() == 3, str(seen))
+	_check("switch_picks_best", Game.switch_class("greatsword") and int(Game.equipped["weapon"]) == 4, Game.item_name(Game.item(int(Game.equipped["weapon"]))))
+	# ③ 반지 2칸: 빈 칸 우선, 다 차면 1번과 교체. 귀걸이 1칸
+	var r2 := Game.add_item("ring", "rare", "", "", 2)
+	var r3 := Game.add_item("ring", "legendary", "", "", 3)
+	var e1 := Game.add_item("earring", "rare", "", "", 3)
+	Game.equip(int(r2["uid"]))
+	_check("ring_fills_empty", int(Game.equipped["ring1"]) == 3 and int(Game.equipped["ring2"]) == int(r2["uid"]), str(Game.equipped))
+	Game.equip(int(r3["uid"]))
+	_check("ring_replaces_first", int(Game.equipped["ring1"]) == int(r3["uid"]) and int(Game.equipped["ring2"]) == int(r2["uid"]), str(Game.equipped))
+	Game.equip(int(e1["uid"]))
+	_check("earring_slot", int(Game.equipped["earring"]) == int(e1["uid"]) and e1["opts"].has("max_hp_pct") and e1["opts"].has("armor_pct"), str(e1["opts"]))
+	_check("ring_lines", r3["opts"].has("attack_pct") and r3["opts"].size() >= 3 and r3["opts"].size() <= 4, str(r3["opts"]))
+	_check("act_scaling", float(Game.roll_options("ring", "rare", 3)["attack_pct"]) > float(Game.roll_options("ring", "rare", 1)["attack_pct"]), "")
+	# ④ 인챈트
+	Game.materials["scroll_normal"] = 50
+	Game.materials["scroll_blessed"] = 50
+	Game.materials["scroll_cursed"] = 50
+	var w := Game.add_item("weapon", "rare", "greatsword")
+	var wid := int(w["uid"])
+	Game.dev["enchantroll"] = "0.99"       # 확률 구간이면 반드시 실패하는 주사위
+	for i in 6:
+		Game.enchant(wid, "scroll_normal")
+	_check("safe_to_6", int(w["enhance"]) == 6 and not Game.item(wid).is_empty(), "+%d" % int(w["enhance"]))
+	Game.dev["enchantdelta"] = "4"
+	var res := Game.enchant(wid, "scroll_cursed")
+	_check("cursed_at_6_safe_plus4", res["ok"] and int(w["enhance"]) == 10 and is_equal_approx(float(res["chance"]), 1.0), "+%d" % int(w["enhance"]))
+	_check("chance_table", is_equal_approx(Game.enchant_chance({"slot": "weapon", "enhance": 7}), 0.5) and is_equal_approx(Game.enchant_chance({"slot": "armor", "enhance": 8}), 0.35)
+		and is_equal_approx(Game.enchant_chance({"slot": "weapon", "enhance": 9}), 0.2) and is_equal_approx(Game.enchant_chance({"slot": "weapon", "enhance": 12}), 0.1)
+		and is_equal_approx(Game.enchant_chance({"slot": "ring", "enhance": 3}), 1.0) and is_equal_approx(Game.enchant_chance({"slot": "ring", "enhance": 4}), 0.5)
+		and is_equal_approx(Game.enchant_chance({"slot": "earring", "enhance": 5}), 0.3) and is_equal_approx(Game.enchant_chance({"slot": "ring", "enhance": 7}), 0.15), "")
+	Game.dev["enchantroll"] = "0.05"       # 10% 구간도 통과하는 주사위
+	Game.dev["enchantdelta"] = "3"
+	res = Game.enchant(wid, "scroll_blessed")
+	_check("blessed_plus3_on_success", res["ok"] and int(w["enhance"]) == 13, "+%d" % int(w["enhance"]))
+	Game.equip(wid)
+	var crystals := int(Game.materials.get("broken_crystal", 0))
+	Game.dev["enchantroll"] = "0.99"
+	res = Game.enchant(wid, "scroll_blessed")
+	_check("fail_destroys_any_scroll", res["destroyed"] and Game.item(wid).is_empty() and int(Game.materials.get("broken_crystal", 0)) > crystals
+		and int(Game.equipped["weapon"]) != wid and not Game.item(int(Game.equipped["weapon"])).is_empty(), "결정 +%d" % int(res["shards"]))
+	var w2 := Game.add_item("weapon", "common", "bow")
+	Game.dev["enchantdelta"] = "-1"
+	res = Game.enchant(int(w2["uid"]), "scroll_cursed")
+	_check("cursed_floor_zero", res["ok"] and int(w2["enhance"]) == 0, "+%d" % int(w2["enhance"]))
+	Game.dev["enchantdelta"] = "1"
+	var before := Game.gear("attack_pct")
+	var ring_now := Game.item(int(Game.equipped["ring1"]))
+	var base := float(ring_now["opts"]["attack_pct"])
+	Game.enchant(int(ring_now["uid"]), "scroll_normal")
+	Game.enchant(int(ring_now["uid"]), "scroll_normal")
+	_check("option_scales_10pct", is_equal_approx(Game.gear("attack_pct") - before, base * (pow(1.1, 2) - 1.0)), "%.4f → %.4f" % [before, Game.gear("attack_pct")])
+	var atk0 := Game.attack()
+	var eq := Game.item(int(Game.equipped["weapon"]))
+	var e0 := int(eq["enhance"])
+	eq["enhance"] = 0
+	Game.apply_equipped()
+	var a0 := Game.attack()
+	eq["enhance"] = 1
+	Game.apply_equipped()
+	_check("base_scales_10pct", is_equal_approx(Game.attack() / a0, 1.1), "%.3f" % (Game.attack() / a0))
+	eq["enhance"] = e0
+	Game.apply_equipped()
+	for step in [[7, "푸른 오라"], [9, "황금 오라"], [11, "붉은 신화 오라"]]:
+		Game.weapon_enhance = int(step[0])
+		_check("aura_%d" % int(step[0]), String(Game.weapon_aura().get("name", "")) == step[1] and player._area() > 1.0, String(Game.weapon_aura().get("name", "")))
+	Game.apply_equipped()
+	player.refresh_loadout()
+	Game.dev.erase("enchantroll")
+	Game.dev.erase("enchantdelta")
+	# ⑤ 고유 장비
+	var u := Game.make_unique("u_red_sword")
+	Game.take_item(u)
+	_check("unique_fixed_opts", Game.item_name(u).contains("붉은 비룡의 심장검") and u["opts"].has("lifesteal") and u["cls"] == "greatsword", Game.item_name(u))
+	# ⑥ 옷장: 모자 표시/벗기, 염색 셰이더, 도감 보너스
+	var drop0 := Game.gear("drop_rate")
+	Game.unlock_cosmetic("hat_crown")
+	Game.unlock_cosmetic("dye_blood")
+	Game.unlock_cosmetic("dye_cobalt")
+	_check("collection_bonus", is_equal_approx(Game.gear("drop_rate") - drop0, 0.015) and is_equal_approx(Game.gear("gold_gain"), 0.03 + _opt_sum("gold_gain")), "드랍 +%.3f" % (Game.gear("drop_rate") - drop0))
+	Game.hat = "hat_crown"
+	Game.hat_show = true
+	player.refresh_wardrobe()
+	var on: bool = player._hat.visible and player._hat.texture is ImageTexture
+	Game.hat_show = false
+	player.refresh_wardrobe()
+	_check("hat_toggle", on and not player._hat.visible, "")
+	var all_hats := true
+	for id in Wardrobe.HAT_IDS:
+		var tex := Wardrobe.hat_texture(id)
+		if not (tex is ImageTexture) or tex.get_width() != 20 or tex.get_image().get_used_rect().size.x < 10:
+			all_hats = false
+	_check("six_hat_textures", all_hats and Wardrobe.HAT_IDS.size() == 6, "")
+	Game.hair_dye = "dye_cobalt"
+	Game.cloth_dye = "dye_blood"
+	player.refresh_wardrobe()
+	var mat: ShaderMaterial = player.spr.material
+	_check("dye_shader_on", mat != null and Color(mat.get_shader_parameter("hair")).is_equal_approx(Wardrobe.dye_color("dye_cobalt"))
+		and Color(mat.get_shader_parameter("cloth")).is_equal_approx(Wardrobe.dye_color("dye_blood")), "")
+	Game.hair_dye = ""
+	Game.cloth_dye = ""
+	player.refresh_wardrobe()
+	_check("dye_shader_off", player.spr.material == null, "")
+	# ⑦ 새 저장(버전 2) 왕복
+	Game.hat = "hat_crown"
+	Game.hair_dye = "dye_cobalt"
+	var snap := Game.to_save()
+	var eq_before := str(Game.equipped)
+	var count := Game.inventory.size()
+	Game.from_save(JSON.parse_string(JSON.stringify(snap)))
+	_check("save_roundtrip_v2", int(snap["version"]) == 2 and str(Game.equipped) == eq_before and Game.inventory.size() == count and Game.hat == "hat_crown"
+		and Game.hair_dye == "dye_cobalt" and Game.hats_owned.has("hat_crown") and Game.dyes_owned.size() == 2 and Game.item(int(u["uid"]))["unique"] == "u_red_sword", eq_before)
+	var wd := _open_ui("wardrobe")
+	await _wait(0.2)
+	wd.change(2, 1)
+	wd.change(3, 1)
+	wd.change(4, 1)
+	wd.change(5, 1)
+	_check("wardrobe_ui", true, "모자 %s / 보이기 %s / 머리 %s / 의상 %s" % [Game.hat, Game.hat_show, Game.hair_dye, Game.cloth_dye])
+	wd.close()
+	await _wait(0.2)
+	var fg := _open_ui("forge")
+	await _wait(0.2)
+	fg.close()
+	await _wait(0.2)
+	var inv := _open_ui("inventory")
+	await _wait(0.2)
+	inv.close()
+	await _wait(0.2)
+	print("TEST geartest done")
+	get_tree().quit()
+
+
+func _opt_sum(key: String) -> float:
+	var total := 0.0
+	for s in Game.EQUIP_SLOTS:
+		var it := Game.item(int(Game.equipped.get(s, -1)))
+		if not it.is_empty() and it["opts"].has(key):
+			total += float(it["opts"][key]) * pow(1.1, int(it["enhance"]))
+	return total

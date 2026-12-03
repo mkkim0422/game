@@ -69,6 +69,18 @@ var _near_shrine: Dictionary = {}
 var parked := false               # 귀환 포탈로 마을에 가 있는 동안 true
 var _parked_layers: Array = []
 var _auto_portal := false
+var floor_n := 1                  # 지하 1~3층
+var ranch := false                # 비밀 던전(황금 목장)
+var _spots: Array = []            # E로 쓰는 것들(DungeonSpot): 필드 신단·샘·보물 상자·피의 석상·계단·귀환 차원문
+var _near_spot: DungeonSpot
+var _boss: Dictionary = {}        # 이 층 보스 방의 보스 정의
+var _lair: Dictionary = {}        # 비룡 둥지 방
+var _lair_awake := false
+var _dragon: Dictionary = {}      # 둥지의 비룡 정의(gear.dragons의 한 항목 + "id")
+var _bar: Array = []              # 지금 체력바에 띄운 보스들
+var _buff_l: Label
+var _ranch_left := 0
+var _boss_t0 := 0.0
 
 # HUD
 var _hp_fill: ColorRect
@@ -97,6 +109,14 @@ func _ready() -> void:
 		Game.run = {"stage": Game.stage("a1_s01"), "contracts": [], "blessings": {}, "stat": {}, "kills": 0, "picks_left": 2, "revive_used": false, "seed": randi()}
 	st = Game.run["stage"]
 	act = Game.stages["acts"][int(st["act"]) - 1]
+	floor_n = int(Game.run.get("floor", 1))
+	ranch = st.get("mode", "") == "ranch"
+	if not Game.run.has("buffs"):
+		Game.run["buffs"] = {}
+	var carry: Dictionary = Game.run.get("carry", {})      # 윗층에서 들고 내려온 것
+	loot = carry.get("loot", {})
+	_gold_found = int(carry.get("gold", 0))
+	_end_lines = carry.get("lines", [])
 	layout = DungeonGenerator.generate(st, int(Game.dev.get("seed", str(Game.run["seed"]))))
 	RenderingServer.set_default_clear_color(BG[int(st["act"]) - 1])
 	_tex = {"floor": load(act["tiles"]["floor"]), "wall": load(act["tiles"]["wall"])}
@@ -124,8 +144,14 @@ func _ready() -> void:
 	rooms[0]["state"] = "cleared"
 	player.global_position = rooms[0]["rect"].get_center()
 	player.hp = Game.max_hp()
+	if float(carry.get("hp", 0.0)) > 0.0:
+		player.hp = minf(Game.max_hp(), float(carry["hp"]))
 	_build_grid()
+	var boss_only := Game.dev.has("bossonly")      # --bossonly : 보스만 남긴다(보스전 시간 비교용)
 	for room in rooms:
+		if boss_only and room["kind"] != "boss":
+			room["state"] = "cleared"
+			continue
 		match room["kind"]:
 			"combat":
 				_populate(room)
@@ -134,10 +160,19 @@ func _ready() -> void:
 				_populate_boss(room)
 			"shrine":
 				_build_shrine(room)
+			"lair":
+				_lair = room
+				_populate_lair(room)
+			"ranch":
+				_populate_ranch(room)
+			"fshrine", "fountain", "treasure", "statue", "stairs":
+				_build_special(room)
 			_:
 				room["state"] = "cleared"
 	if not _shrines.is_empty():
 		Game.run["picks_left"] = _shrines.size()
+	if boss_only and not _boss_room.is_empty():
+		player.global_position = (Vector2(_boss_room["doors"][0]) + Vector2(0.5, 0.5)) * CELL
 	player.died.connect(_on_player_died)
 	tiles.draw.connect(_draw_tiles)
 	tiles.queue_redraw()
@@ -164,9 +199,25 @@ func _ready() -> void:
 		get_tree().create_timer(1.0).timeout.connect(func() -> void: Game.portal_to_town(self))
 	if Game.dev.has("atshrine") and not _shrines.is_empty():      # --atshrine : 첫 제단 앞에서 시작(캡처용)
 		player.global_position = _shrines[0]["pos"] + Vector2(0, 30)
+	if Game.dev.has("goto"):        # --goto=sign|fshrine|fountain|treasure|blood|stairs : 그 앞에서 시작(캡처용)
+		for sp in _spots:
+			if sp.kind == Game.dev["goto"]:
+				player.global_position = sp.position + Vector2(0, 34)
+				break
+	if Game.dev.has("dropshow"):    # --dropshow : 발밑에 고유 장비·주문서·염색약·모자를 떨어뜨린다(캡처용)
+		get_tree().create_timer(0.3).timeout.connect(func() -> void:
+			var at := player.global_position
+			_drop_item(at + Vector2(-60, -30), Game.make_unique("u_red_sword"))
+			_drop_item(at + Vector2(60, -30), Game.make_drop_item("mythic", 3))
+			_drop_item(at + Vector2(0, -70), Game.make_drop_item("rare", 1))
+			_drop_scroll(at + Vector2(-90, 20), "scroll_cursed")
+			_drop_cosmetic(at + Vector2(90, 20), "dye_gold", true)
+			_drop_cosmetic(at + Vector2(0, 50), "hat_dragon", true))
 	if Game.dev.has("leaktest"):
 		_leak_test()
 	_say_banner("%s  %s" % [_stage_code(), st["name"]], Game.GOLD, 2.2)
+	if ranch:
+		_say_banner("%s — 황금 수호자 %d마리를 모두 쓰러뜨려라" % [st["name"], _ranch_left], Game.GOLD, 3.0)
 	Game.test("dungeon_start", "%s 방 %d개 (계약 %s)" % [st["id"], rooms.size(), ",".join(Game.run["contracts"])])
 	if Game.dev.has("bless"):       # --bless=b_split,b_dash_flame : 축복을 미리 들고 시작(테스트용)
 		for id in Game.dev["bless"].split(","):
@@ -178,7 +229,9 @@ func _ready() -> void:
 
 
 func _stage_code() -> String:
-	return ("열쇠 던전 %d" % int(st["index"])) if st.has("mode") else ("%d막 깊이 %d" % [st["act"], st["stage"]])
+	if ranch:
+		return "비밀 던전"
+	return ("열쇠 던전 %d" % int(st["index"])) if st.has("mode") else ("%d막 깊이 %d · 지하 %d층" % [st["act"], st["stage"], floor_n])
 
 
 # ---------------------------------------------------------------- 지형
@@ -990,13 +1043,25 @@ func _alive() -> Array:
 
 
 func _on_kill(m: Monster) -> void:
+	if Game.run.is_empty():      # 정산이 끝나 마을로 떠나는 중에 쓰러진 적
+		return
 	Game.run["kills"] = int(Game.run["kills"]) + 1
 	Game.test("enemy_killed", m.display_name)
 	_last_kill = m.global_position
 	Game.snap("loot", 0.22)
 	if not m.is_add:
 		Game.bounty_kill(String(m.get_meta("mid", "")))
+		if Game.buff("xp"):      # 경험치의 신단: 이 처치는 두 번으로 센다
+			Game.run["bonus_kills"] = int(Game.run.get("bonus_kills", 0)) + 1
 	_drop_kill(m)
+	if ranch:
+		Game.run["bonus_kills"] = int(Game.run.get("bonus_kills", 0)) + int(float(Game.combat["gear"]["ranch"]["reward_mult"])) - 1
+		_ranch_left -= 1
+		if _ranch_left == 0:
+			_say_banner("황금 목장 정복!", Game.GOLD, 2.4)
+			Game.test("ranch_clear", "처치 %d" % int(Game.run["kills"]))
+			_open_exit(rooms[0]["rect"].get_center())
+		return
 	# 그 방에 원래 있던 몬스터를 다 잡았으면 방을 비운 것으로 친다(어디로 끌고 가서 잡았든 상관없다)
 	var ri := int(m.get_meta("room", -1))
 	if ri >= 0 and not m.is_add and rooms[ri]["state"] != "cleared":
@@ -1008,7 +1073,44 @@ func _on_kill(m: Monster) -> void:
 
 # ---------------------------------------------------------------- 필드 드랍
 func _drop_rate() -> float:
-	return 1.0 + Game.storm_bonus(int(act["index"]))
+	return 1.0 + Game.storm_bonus(int(act["index"])) + Game.gear("drop_rate")
+
+
+## 장비 한 점을 바닥에 떨어뜨린다. 전설 이상(고유 포함)은 빛기둥이 높게 서고 묵직한 종소리가 난다
+func _drop_item(pos: Vector2, it: Dictionary) -> void:
+	_drop(pos, {"kind": "gear", "item": it, "grade": it["grade"], "label": Game.item_name(it), "burst": 1.25})
+	if it["grade"] == "legendary" or it["grade"] == "mythic":
+		Sfx.play("bell")
+		Game.add_shake(3.0)
+	Game.test("gear_drop", Game.item_name(it))
+
+
+func _drop_scroll(pos: Vector2, id: String) -> void:
+	_drop(pos, {"kind": "scroll", "id": id, "grade": "" if id == "scroll_normal" else "rare", "label": Game.material_name(id), "burst": 1.2})
+	Game.test("scroll_drop", id)
+
+
+## 염색약·모자. special이면 특수 색/희귀 모자라서 전설 빛기둥이 선다
+func _drop_cosmetic(pos: Vector2, id: String, special := false) -> void:
+	_drop(pos, {"kind": "cosmetic", "id": id, "grade": "legendary" if special else "rare", "label": Game.material_name(id), "burst": 1.2})
+	if special:
+		Sfx.play("bell", 1.3)
+	Game.test("cosmetic_drop", id)
+
+
+func _dye_ids(special: bool) -> Array:
+	var out: Array = []
+	for id in Game.combat["gear"]["dyes"]:
+		if bool(Game.combat["gear"]["dyes"][id]["special"]) == special:
+			out.append(id)
+	return out
+
+
+## 아직 없는 것을 먼저 고른다
+func _pick_new(ids: Array) -> String:
+	var fresh: Array = ids.filter(func(id) -> bool: return not Game.dyes_owned.has(id) and not Game.hats_owned.has(id))
+	var from: Array = fresh if not fresh.is_empty() else ids
+	return from[randi() % from.size()]
 
 
 func _drop(pos: Vector2, p: Dictionary) -> FieldDrop:
@@ -1044,13 +1146,43 @@ func _drop_kill(m: Monster) -> void:
 		var ids: Array = st.get("drops", {}).keys()
 		if not ids.is_empty() and randf() < float(d["material_chance_per_kill"]) * rate:
 			_drop_material(pos, ids[randi() % ids.size()], 1)
+	if not m.is_add and not m.is_boss:
+		# 장비·주문서·염색약·모자가 상자 없이 그대로 떨어진다
+		var kind := "elite" if m.is_elite else "normal"
+		var act_i := int(st["act"])
+		var rd: Dictionary = Game.combat["gear"]["ranch"]
+		if Game.buff("wealth"):      # 재물의 신단: 골드 폭발
+			for i in int(Game.combat["gear"]["shrines"]["wealth"]["coins"]):
+				_drop(pos, {"kind": "gold", "amount": int(d["gold_per_coin"]), "burst": 1.5})
+		if ranch:
+			for i in coins_extra(d):
+				_drop(pos, {"kind": "gold", "amount": int(d["gold_per_coin"])})
+			if randf() < float(rd["scroll_blessed_chance"]):
+				_drop_scroll(pos, "scroll_blessed")
+			if randf() < float(rd["hat_chance"]):
+				_drop_cosmetic(pos, "hat_cow" if not Game.hats_owned.has("hat_cow") else _pick_new(["hat_cow", "hat_crown", "hat_feather"]), true)
+			if randf() < float(rd["dye_chance"]):
+				_drop_cosmetic(pos, _pick_new(_dye_ids(true)), true)
+		if randf() < float(d["gear_drop_chance"][kind]) * rate:
+			_drop_item(pos, Game.make_drop_item(Game.roll_chest_grade(), act_i))
+		if randf() < float(d["scroll_chance"][kind]) * rate:
+			var r := randf()
+			_drop_scroll(pos, "scroll_normal" if kind == "normal" or r < 0.7 else ("scroll_blessed" if r < 0.9 else "scroll_cursed"))
+		if randf() < float(d["dye_chance"]) * rate:
+			_drop_cosmetic(pos, _pick_new(_dye_ids(false)))
+		if randf() < float(d["hat_chance"]) * rate:
+			_drop_cosmetic(pos, _pick_new(["hat_hood", "hat_wizard", "hat_feather"]))
 	if randf() < float(d["heal_orb_chance"]) * rate:
 		_drop(pos, {"kind": "heal"})
 	if randf() < float(d["shield_shard_chance"]) * rate:
 		_drop(pos, {"kind": "shield"})
 
 
-## 스테이지 끝 보상(열쇠·룬·장비 상자)을 굴려 바닥에 뿌린다. 보스 방 클리어나 보물 상자를 열 때 부른다
+func coins_extra(d: Dictionary) -> int:
+	return randi_range(int(d["gold_coins_per_kill"][0]), int(d["gold_coins_per_kill"][1])) * (int(float(Game.combat["gear"]["ranch"]["reward_mult"])) - 1)
+
+
+## 스테이지 끝 보상(열쇠·룬)을 굴려 바닥에 뿌린다. 3층 보스를 잡으면 부른다
 func _drop_final(pos: Vector2) -> void:
 	var bonus := Game.contract_reward()
 	var rate := _drop_rate()
@@ -1069,10 +1201,15 @@ func _drop_final(pos: Vector2) -> void:
 		if not all.is_empty():
 			var rune: Dictionary = all[randi() % all.size()]
 			_drop(pos, {"kind": "rune", "id": rune["id"], "label": rune["name"], "grade": "legendary", "burst": 1.3})
-	var chest: Dictionary = Game.expedition()["drops"]["gear_chest_chance"]
-	var kind := "boss" if st.has("boss") else ("elite" if st.get("type", "") == "elite" else "normal")
-	if randf() < float(chest[kind]) * (1.0 + bonus) * rate:
-		_drop(pos, {"kind": "chest", "grade": Game.roll_chest_grade(), "burst": 1.3})
+	# 3층 보스는 전설 이상 장비를 반드시 하나 떨어뜨린다(장비 상자는 없어졌다)
+	var gd: Dictionary = Game.combat["gear"]["drops"]
+	_drop_item(pos, Game.make_drop_item("mythic" if randf() < float(gd["boss_mythic"]) else "legendary", int(st["act"])))
+	if randf() < 0.5:
+		_drop_scroll(pos, "scroll_blessed")
+	if randf() < float(gd["hidden_key_boss"]) or Game.dev.has("keydrop"):
+		_drop(pos, {"kind": "key", "id": "hidden_key", "grade": "legendary", "burst": 1.3})
+	if st.get("type", "") == "act_boss" and randf() < float(gd["crown_chance"]):
+		_drop_cosmetic(pos, "hat_crown", true)
 	Game.snap("drops", 1.35)
 	# 빛기둥이 오르는 것을 잠깐 보여 준 뒤 한꺼번에 끌어온다
 	get_tree().create_timer(1.7).timeout.connect(func() -> void: get_tree().call_group("drops", "pull_all"))
@@ -1130,6 +1267,8 @@ func _collect(d: FieldDrop) -> void:
 			Game.test("pickup_material", d.id)
 		"key":
 			Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + 1
+			if d.id == "hidden_key":
+				Sfx.play("bell", 1.5)
 			_end_lines.append(["열쇠   %s +1" % Game.material_name(d.id), Color(0.4, 0.9, 1.0)])
 			_say_pick(Game.material_name(d.id), Color(0.4, 0.9, 1.0))
 			Sfx.play("bless", 1.3)
@@ -1140,9 +1279,30 @@ func _collect(d: FieldDrop) -> void:
 			_say_pick(d.label, Color(0.85, 0.6, 1.0))
 			Sfx.play("bless", 1.3)
 			Game.test("pickup_rune", d.label)
+		"gear":
+			Game.take_item(d.item)
+			_end_lines.append(["장비   %s" % Game.item_name(d.item), Game.item_color(d.item)])
+			_say_pick(Game.item_name(d.item), Game.item_color(d.item))
+			Sfx.play("bless", 1.1)
+			Game.test("pickup_gear", Game.item_name(d.item))
+		"scroll":
+			Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + d.amount
+			_say_pick(Game.material_name(d.id), Color(0.8, 0.9, 1.0))
+			Sfx.play("coin", 0.8)
+			Game.test("pickup_scroll", d.id)
+		"cosmetic":
+			if Game.unlock_cosmetic(d.id):
+				_end_lines.append(["외형 해금   %s" % Game.material_name(d.id), Color(1.0, 0.7, 0.9)])
+				_say_pick("옷장에 추가: %s" % Game.material_name(d.id), Color(1.0, 0.7, 0.9))
+				Sfx.play("bless", 1.4)
+			else:      # 이미 가진 외형은 골드로 바뀐다
+				_gold_found += 40
+				_say_pick("이미 가진 외형 — 골드 +40", Game.GOLD)
+				Sfx.play("coin")
+			Game.test("pickup_cosmetic", d.id)
 		"chest":
 			var it := Game.add_random_item(d.grade)
-			_end_lines.append(["장비 상자   %s" % Game.item_name(it), Game.GRADE_COLOR[d.grade]])
+			_end_lines.append(["장비   %s" % Game.item_name(it), Game.GRADE_COLOR[d.grade]])
 			_say_pick(Game.item_name(it), Game.GRADE_COLOR[d.grade])
 			Sfx.play("bless", 1.1)
 			Game.test("pickup_chest", Game.item_name(it))
@@ -1173,24 +1333,239 @@ func _populate(room: Dictionary, extra_elite := false) -> void:
 	Game.test("room_spawn", "방 %d: 적 %d마리 (엘리트 %d)" % [room["index"], n, elites])
 
 
-## 맨 끝 방: 보스가 있는 깊이면 보스, 아니면 정예 수문장 무리
-func _populate_boss(room: Dictionary) -> void:
-	var rect: Rect2 = room["rect"]
-	room["state"] = "fight"
-	if not st.has("boss"):
-		_populate(room, true)
-		return
-	var b: Dictionary = st["boss"]
-	var count := int(b.get("count", 1))
+## 이 막 마지막 보스(가장 깊은 곳)의 정의를 지금 깊이에 맞춰 줄인 것
+func _act_boss_scaled(hp_k: float, damage_k: float) -> Dictionary:
+	var last: Dictionary = Game.stage(act["stages"][-1])
+	var b: Dictionary = last["boss"].duplicate(true)
+	b["hp"] = float(b["hp"]) * _scale("hp") / float(last["enemy_scale"]["hp"]) * hp_k
+	b["damage"] = float(b["damage"]) * _scale("damage") / float(last["enemy_scale"]["damage"]) * damage_k
+	return b
+
+
+func _make_boss(b: Dictionary, room: Dictionary, pos: Vector2, hp_value: float) -> Boss:
 	var base: Dictionary = _monster_def(String(b.get("base", "")))
 	if not b.has("base"):
 		base = {"id": "", "name": b["name"], "ai": "melee_chase", "speed": 60, "hp": 1, "damage": 1}
+	var boss := Boss.new()
+	boss.configure_boss(b, hp_value * (1.0 + Game.contract("enemy_hp")), float(b["damage"]) * (1.0 + Game.contract("enemy_damage")), base)
+	_add_monster(boss, pos, room)
+	return boss
+
+
+## 3층 맨 끝 방의 보스. 보스가 있는 깊이면 그 보스, 아니면 이 막 최종 보스의 '그림자'(약화판)
+func _populate_boss(room: Dictionary) -> void:
+	var rect: Rect2 = room["rect"]
+	room["state"] = "fight"
+	if st.has("boss"):
+		_boss = st["boss"]
+	else:
+		var gd: Dictionary = Game.combat["gear"]["drops"]
+		_boss = _act_boss_scaled(float(gd["boss_shadow_hp"]), float(gd["boss_shadow_damage"]))
+		_boss["name"] = "%s의 그림자" % _boss["name"]
+	var count := int(_boss.get("count", 1))
 	for i in count:
-		var boss := Boss.new()
-		boss.configure_boss(b, float(b["hp"]) / count * (1.0 + Game.contract("enemy_hp")), float(b["damage"]) * (1.0 + Game.contract("enemy_damage")), base)
-		_add_monster(boss, rect.get_center() + Vector2((i - (count - 1) * 0.5) * 80.0, -30), room)
-		_bosses.append(boss)
-	Game.test("boss_spawn", "%s 체력 %d 피해 %.1f" % [b["name"], int(b["hp"]), float(b["damage"])])
+		_bosses.append(_make_boss(_boss, room, rect.get_center() + Vector2((i - (count - 1) * 0.5) * 80.0, -30), float(_boss["hp"]) / count))
+	Game.test("boss_spawn", "%s 체력 %d 피해 %.1f" % [_boss["name"], int(_boss["hp"]), float(_boss["damage"])])
+
+
+## 비룡의 둥지: 이 막 최종 보스 그림을 1.7배로 키우고 속성 오라를 두른 네임드. 입구에 속성 색 횃불과 경고 팻말이 선다
+func _populate_lair(room: Dictionary) -> void:
+	var a := int(st["act"])
+	var id := "red"
+	if a == 2 and floor_n >= 3:
+		id = "blue"
+	elif a == 3:
+		id = "storm" if floor_n >= 3 else "blue"
+	id = String(Game.dev.get("dragon", id))
+	_dragon = Game.combat["gear"]["dragons"][id].duplicate(true)
+	_dragon["id"] = id
+	var b := _act_boss_scaled(float(_dragon["hp_mult"]), float(_dragon["damage_mult"]))
+	b["id"] = "dragon_" + id
+	b["name"] = _dragon["name"]
+	b["element"] = _dragon["element"]
+	b["phases"] = 2
+	b["visual"] = {"scale": float(b.get("visual", {}).get("scale", 1.0)) * 1.7, "modulate": _dragon["color"], "aura": {"color": _dragon["color"]}}
+	room["state"] = "fight"
+	var boss := _make_boss(b, room, room["rect"].get_center() + Vector2(0, -20), float(b["hp"]))
+	room["dragons"] = [boss]
+	var col := Color(String(_dragon["color"]))
+	var door: Vector2 = (Vector2(room["doors"][0]) + Vector2(0.5, 0.5)) * CELL
+	var side := Vector2(30, 0) if absf(door.y - room["rect"].get_center().y) > absf(door.x - room["rect"].get_center().x) else Vector2(0, 30)
+	for k in [-1.0, 1.0]:
+		_light(door + side * k, col, 120.0, 1.5)
+	var sign := _add_spot("sign", door + side * 1.2, room, col)
+	sign.used = false
+	Game.test("lair_spawn", "%s 체력 %d 피해 %.1f" % [b["name"], int(b["hp"]), float(b["damage"])])
+
+
+func _wake_lair() -> void:
+	_lair_awake = true
+	for m in _lair["dragons"]:
+		if is_instance_valid(m):
+			m.awake = true
+	_bar = _lair["dragons"]
+	_boss_l.text = _dragon["name"]
+	_boss_box.visible = true
+	_say_banner(_dragon["name"], Color(String(_dragon["color"])), 2.4)
+	Sfx.play("door", 0.6)
+	Game.add_shake(6.0)
+	Game.test("lair_wake", String(_dragon["id"]))
+	Game.snap("lair", 3.0)
+
+
+## 비밀 던전: 탁 트인 큰 방에 황금 수호자 80마리. 체력은 낮고 보상은 3배
+func _populate_ranch(room: Dictionary) -> void:
+	var rd: Dictionary = Game.combat["gear"]["ranch"]
+	var rect: Rect2 = room["rect"]
+	var pool: Array = st.get("enemy_pool", st.get("enemies", []))
+	room["state"] = "cleared"
+	var n := int(Game.dev.get("ranchcount", str(int(rd["count"]))))
+	for i in n:
+		var pos := rect.get_center()
+		for attempt in 30:
+			pos = Vector2(randf_range(rect.position.x + 40, rect.end.x - 40), randf_range(rect.position.y + 40, rect.end.y - 40))
+			if pos.distance_to(rect.get_center()) > 190.0 and not is_blocked(rect, pos, 14.0):
+				break
+		var m := spawn(pool[randi() % pool.size()], pos, room, false, float(rd["hp_mult"]))
+		m.damage *= 0.6
+		m.display_name = "황금 수호자"
+		m.modulate = Color(1.7, 1.35, 0.45)
+	_ranch_left = n
+	Game.test("ranch_spawn", "황금 수호자 %d마리" % n)
+
+
+# ---------------------------------------------------------------- E로 쓰는 특수 방
+func _add_spot(kind: String, pos: Vector2, room: Dictionary, color := Color.WHITE, data: Dictionary = {}) -> DungeonSpot:
+	var s := DungeonSpot.new()
+	s.kind = kind
+	s.position = pos
+	s.color = color
+	s.data = data
+	s.room = int(room["index"])
+	add_child(s)
+	_spots.append(s)
+	return s
+
+
+func _build_special(room: Dictionary) -> void:
+	room["state"] = "cleared"
+	var pos: Vector2 = room["rect"].get_center()
+	match room["kind"]:
+		"fshrine":
+			var ids: Array = Game.combat["gear"]["shrines"].keys()
+			var id: String = ids[randi() % ids.size()]
+			var col := Color(String(Game.combat["gear"]["shrines"][id]["color"]))
+			_add_spot("fshrine", pos, room, col, {"id": id})
+			_light(pos + Vector2(0, -30), col, 100.0, 1.0)
+		"fountain":
+			_add_spot("fountain", pos, room, Color(0.4, 0.8, 1.0))
+			_light(pos + Vector2(0, -10), Color(0.4, 0.8, 1.0), 110.0, 0.9)
+		"treasure":
+			_add_spot("treasure", pos, room, Game.GOLD)
+			_light(pos + Vector2(0, -10), Color(1.0, 0.85, 0.4), 90.0, 0.8)
+		"statue":
+			_add_spot("blood", pos, room, Color(0.9, 0.15, 0.15))
+			_light(pos + Vector2(0, -20), Color(1.0, 0.2, 0.2), 120.0, 1.1)
+		"stairs":
+			_add_spot("stairs", pos, room, Color(1.0, 0.95, 0.8))
+			_light(pos, Color(1.0, 0.9, 0.6), 110.0, 1.0)
+
+
+func _spot_prompt(s: DungeonSpot) -> String:
+	match s.kind:
+		"fshrine":
+			var def: Dictionary = Game.combat["gear"]["shrines"][s.data["id"]]
+			return "[E] %s — %s" % [def["name"], def["desc"]]
+		"fountain":
+			return "[E] 정화의 샘 — 체력과 화살·마나를 모두 채운다"
+		"treasure":
+			return "[E] 보물 상자를 연다"
+		"blood":
+			return "[E] 피의 도전 석상 — 정예 무리를 불러내고, 이기면 전리품을 얻는다"
+		"stairs":
+			return "[E] 계단 — 지하 %d층으로 내려간다" % (floor_n + 1)
+		"exit":
+			return "[E] 마을 귀환 차원문 — 정산하고 에테르 광장으로"
+	return ""
+
+
+func _use_spot(s: DungeonSpot) -> void:
+	if state != "play" or not s.usable():
+		return
+	var pos := s.position
+	match s.kind:
+		"fshrine":
+			s.used = true
+			var id: String = s.data["id"]
+			var def: Dictionary = Game.combat["gear"]["shrines"][id]
+			Game.run["buffs"][id] = float(def["time"])
+			_say_banner("%s — %s" % [def["name"], def["desc"]], s.color, 2.2)
+			Sfx.play("bless", 0.8)
+			CombatFx.spawn($Fx, "ring", {"pos": pos, "r0": 6, "r1": 90, "color": s.color, "dur": 0.6, "width": 4.0})
+			Game.test("field_shrine", id)
+		"fountain":
+			s.used = true
+			player.heal(Game.max_hp())
+			player.res = float(player._resource().get("max", 0.0))
+			_say_banner("정화의 샘 — 체력과 화살·마나 회복", Color(0.5, 0.85, 1.0), 1.6)
+			Sfx.play("bless", 1.5)
+			Game.test("fountain", "체력 %.0f" % player.hp)
+		"treasure":
+			s.used = true
+			var dd: Dictionary = Game.expedition()["drops"]
+			Sfx.play("coin")
+			CombatFx.spawn($Fx, "ring", {"pos": pos, "r0": 6, "r1": 60, "color": Game.GOLD, "dur": 0.5, "width": 3.0})
+			for i in 8:
+				_drop(pos, {"kind": "gold", "amount": int(dd["gold_per_coin"]) * 2, "burst": 1.3})
+			_drop_item(pos + Vector2(0, 26), Game.make_drop_item(Game.roll_chest_grade(), int(st["act"])))
+			if randf() < 0.6:
+				_drop_scroll(pos, "scroll_normal" if randf() < 0.75 else "scroll_blessed")
+			Game.test("treasure_open", "")
+		"blood":
+			s.used = true
+			var room: Dictionary = rooms[s.room]
+			room["state"] = "fight"
+			room["wave"] = true
+			var pool: Array = st.get("enemy_pool", st.get("enemies", []))
+			for i in 6:
+				var at: Vector2 = pos + Vector2.from_angle(TAU * i / 6.0) * 90.0
+				var m := spawn(pool[randi() % pool.size()], at, room, i < 2)
+				m.awake = true
+			_say_banner("피의 도전!", Color(1.0, 0.25, 0.25), 1.6)
+			Sfx.play("door", 0.7)
+			Game.add_shake(5.0)
+			Game.test("blood_start", "정예 2 + 4")
+		"stairs":
+			_next_floor()
+		"exit":
+			s.used = true
+			_finish()
+
+
+## 3층 보스를 잡았거나 목장을 정복했다: 방 한가운데에 마을 귀환 차원문이 열린다
+func _open_exit(pos: Vector2) -> void:
+	var room: Dictionary = _room_at(pos)
+	_add_spot("exit", pos, room if not room.is_empty() else rooms[0], Game.GOLD)
+	_light(pos, Color(1.0, 0.85, 0.4), 140.0, 1.2)
+	Sfx.play("skill", 0.8)
+	Game.test("exit_open", "(%.0f, %.0f)" % [pos.x, pos.y])
+
+
+## 계단: 들고 있던 전리품·체력·축복·버프를 그대로 가지고 다음 층으로 내려간다
+func _next_floor() -> void:
+	if state != "play":
+		return
+	state = "leaving"
+	player.can_move = false
+	set_process_unhandled_input(false)
+	Game.run["carry"] = {"loot": loot, "gold": _gold_found, "lines": _end_lines, "hp": player.hp}
+	Game.run["time"] = float(Game.run.get("time", 0.0)) + _t
+	Game.run["floor"] = floor_n + 1
+	Game.run["seed"] = randi()
+	Sfx.play("door")
+	Game.test("floor_down", "지하 %d층 → %d층 (처치 %d)" % [floor_n, floor_n + 1, int(Game.run["kills"])])
+	Game.drop_parked()
+	Game.goto(Game.DUNGEON)
 
 
 ## 보스 방에 들어서면 보스가 깨어난다(문은 잠기지 않는다)
@@ -1199,12 +1574,11 @@ func _wake_boss() -> void:
 	for m in _alive():
 		if int(m.get_meta("room", -1)) == int(_boss_room["index"]):
 			m.awake = true
-	if st.has("boss"):
-		_boss_l.text = st["boss"]["name"]
-		_boss_box.visible = true
-		_say_banner(st["boss"]["name"], Color(1.0, 0.4, 0.3), 2.0)
-	else:
-		_say_banner("수문장", Color(1.0, 0.55, 0.35), 1.6)
+	_bar = _bosses
+	_boss_t0 = _t
+	_boss_l.text = _boss["name"]
+	_boss_box.visible = true
+	_say_banner(_boss["name"], Color(1.0, 0.4, 0.3), 2.0)
 	Sfx.play("door")
 	Game.test("boss_wake", "")
 	Game.snap("boss", 4.0)
@@ -1224,15 +1598,44 @@ func _clear(room: Dictionary) -> void:
 		var got := int(round(randi_range(int(range_[0]), int(range_[1])) * _drop_rate()))
 		if got > 0:
 			_drop_material(at, id, got)
+	if room["kind"] == "statue":      # 피의 도전을 이겼다
+		_say_banner("피의 도전 완료!", Color(1.0, 0.45, 0.4), 1.8)
+		var gd: Dictionary = Game.combat["gear"]["drops"]
+		var grade := Game.roll_chest_grade()
+		if Game.GRADES.find(grade) < Game.GRADES.find("rare"):
+			grade = "rare"
+		_drop_item(at, Game.make_drop_item(grade, int(st["act"])))
+		_drop_scroll(at, "scroll_blessed" if randf() < 0.3 else "scroll_normal")
+		if randf() < float(gd["hidden_key_statue"]) or Game.dev.has("keydrop"):
+			_drop(at, {"kind": "key", "id": "hidden_key", "grade": "legendary", "burst": 1.3})
+		Game.test("blood_clear", "")
+	if room["kind"] == "lair":        # 비룡 처치: 고유 장비와 저주받은 주문서가 바닥에 떨어진다
+		_boss_box.visible = false
+		for o in _alive():
+			if o.is_add:
+				o.take_hit(o.max_hp * 10.0, {})
+		_say_banner("%s 처치!" % _dragon["name"], Color(String(_dragon["color"])), 2.4)
+		var gd2: Dictionary = Game.combat["gear"]["drops"]
+		var ids: Array = _dragon["drops"]
+		_drop_item(at, Game.make_unique(ids[randi() % ids.size()]))
+		_drop_scroll(at, "scroll_cursed")
+		if randf() < float(gd2["dragon_dye"]) or Game.dev.has("keydrop"):
+			_drop_cosmetic(at, _pick_new(_dye_ids(true)), true)
+		if randf() < float(gd2["dragon_hat"]) or Game.dev.has("keydrop"):
+			_drop_cosmetic(at, "hat_dragon", true)
+		Game.test("lair_clear", String(_dragon["id"]))
+		Game.snap("lairdrop", 1.2)
 	if room["kind"] == "boss":
 		_boss_box.visible = false
 		for o in _alive():      # 남은 하수인은 함께 쓰러진다
 			if o.is_add:
 				o.take_hit(o.max_hp * 10.0, {})
-		_say_banner("보스 처치!" if st.has("boss") else "수문장 처치!", Game.GOLD, 2.0)
+		_say_banner("보스 처치!", Game.GOLD, 2.0)
+		Game.test("boss_time", "%s %s %.1f hp %d%%" % [st["id"], Game.weapon_class, _t - _boss_t0, int(100.0 * player.hp / Game.max_hp())])
 		_drop_final(at)
-		await get_tree().create_timer(3.3).timeout
-		_finish()
+		await get_tree().create_timer(1.8).timeout
+		_open_exit(room["rect"].get_center())
+		_say_banner("마을 귀환 차원문이 열렸습니다", Color(1.0, 0.9, 0.5), 2.2)
 
 
 # ---------------------------------------------------------------- 타로 제단
@@ -1437,11 +1840,11 @@ func _finish() -> void:
 	var kills := int(Game.run["kills"])
 	var xp := 0
 	if st.has("xp_reward"):
-		xp = int(round((int(st["xp_reward"]["clear"]) + int(st["xp_reward"]["per_kill"]) * kills) * (1.0 + bonus)))
+		xp = int(round((int(st["xp_reward"]["clear"]) + int(st["xp_reward"]["per_kill"]) * (kills + int(Game.run.get("bonus_kills", 0)))) * (1.0 + bonus) * (1.0 + Game.gear("xp_gain"))))
 	var lv := Game.level
 	var ups := Game.add_xp(xp)
 	lines.append(["경험치   +%d%s" % [xp, ("   레벨 업! Lv.%d → Lv.%d" % [lv, Game.level]) if ups > 0 else ("   (Lv.%d  %d / %d)" % [Game.level, Game.xp, Game.xp_to_next()])], Color(0.7, 1.0, 0.6)])
-	var gold := int(round((20.0 + float(st["recommended_power"]) * 0.15 + _gold_found) * (1.0 + bonus)))
+	var gold := int(round((20.0 + float(st["recommended_power"]) * 0.15 + _gold_found) * (1.0 + bonus) * (1.0 + Game.gear("gold_gain"))))
 	Game.gold += gold
 	lines.append(["골드   +%d  (보유 %d)" % [gold, Game.gold], Game.GOLD])
 	if bonus > 0.0:
@@ -1453,9 +1856,10 @@ func _finish() -> void:
 		if ms.get("npc_rescue") != null:
 			Game.rescued[ms["npc_rescue"]] = true
 		lines.append([ms["summary"], Color(1.0, 0.9, 0.55)])
-	Game.cleared[st["id"]] = int(Game.cleared.get(st["id"], 0)) + 1
-	Game.test("result", "clear %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t, int(Game.run.get("hits", 0)), Game.combat_power()])
-	var bounty_done := Game.on_stage_clear()
+	if not ranch:
+		Game.cleared[st["id"]] = int(Game.cleared.get(st["id"], 0)) + 1
+	Game.test("result", "clear %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t + float(Game.run.get("time", 0.0)), int(Game.run.get("hits", 0)), Game.combat_power()])
+	var bounty_done: Array = Game.on_stage_clear() if not ranch else []
 	var day_line := "원정 %d일차" % Game.expedition_day
 	if Game.supply_ready() > 0:
 		day_line += " — 게시판에서 보급 %d회 수령 가능" % Game.supply_ready()
@@ -1466,12 +1870,12 @@ func _finish() -> void:
 		lines.append(["오늘의 에테르 폭풍 — 이 지역 드랍률 +%d%%" % int((_drop_rate() - 1.0) * 100.0), Color(0.5, 0.8, 1.0)])
 	Game.test("stage_clear", "%s 처치 %d · 경험치 %d · 골드 %d · 재료 %s · Lv.%d" % [st["id"], kills, xp, gold, str(total), Game.level])
 	Sfx.play("bless")
-	_result_panel("스테이지 클리어!  %s %s" % [_stage_code(), st["name"]], Game.GOLD, lines)
+	_result_panel("%s  %s %s" % ["목장 정복!" if ranch else "던전 정복!", _stage_code(), st["name"]], Game.GOLD, lines)
 	Game.snap("result", 0.5)
 
 
 func _on_player_died() -> void:
-	Game.test("result", "dead %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t, int(Game.run.get("hits", 0)), Game.combat_power()])
+	Game.test("result", "dead %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t + float(Game.run.get("time", 0.0)), int(Game.run.get("hits", 0)), Game.combat_power()])
 	state = "dead"
 	var kills := int(Game.run["kills"])
 	var xp := int(st.get("xp_reward", {}).get("per_kill", 0)) * kills
@@ -1655,7 +2059,25 @@ func _update_hud() -> void:
 			if room["state"] == "cleared":
 				done += 1
 	_info_l.text = "구역 %d/%d · 처치 %d · 남은 제단 %d" % [done, total, Game.run["kills"], _shrines.filter(func(s) -> bool: return not s["used"]).size()]
-	_slot_l[0].text = "좌클릭 " + Game.weapon()["basic_attack"]["name"]
+	if ranch:
+		_info_l.text = "남은 황금 수호자 %d" % _ranch_left
+	# 신단 버프: 남은 시간을 줄이고 화면에 적는다
+	var buffs: Dictionary = Game.run.get("buffs", {})
+	var on: Array = []
+	for id in buffs.keys():
+		if state == "play":
+			buffs[id] = float(buffs[id]) - get_process_delta_time()
+		if float(buffs[id]) <= 0.0:
+			buffs.erase(id)
+			Game.test("buff_end", id)
+		else:
+			on.append("%s %d초" % [Game.combat["gear"]["shrines"][id]["name"], int(ceil(float(buffs[id])))])
+	if _buff_l == null:
+		_buff_l = Game.label("", 12, Color(1.0, 0.9, 0.55))
+		_buff_l.position = Vector2(8, 52)
+		hud.add_child(_buff_l)
+	_buff_l.text = "  ·  ".join(on)
+	_slot_l[0].text = Game.weapon_slots_text() + "   좌클릭 " + Game.weapon()["basic_attack"]["name"]
 	var skill := Game.skill_def()
 	if player.skill_charges > 0:
 		_slot_l[1].text = "우클릭 %s%s" % [skill["name"], (" x%d" % player.skill_charges) if Game.skill_max_charges() > 1 else ""]
@@ -1668,7 +2090,7 @@ func _update_hud() -> void:
 	if _boss_box.visible:
 		var hp := 0.0
 		var cap := 0.0
-		for b in _bosses:
+		for b in _bar:
 			if is_instance_valid(b):
 				hp += maxf(b.hp, 0.0)
 				cap += b.max_hp
@@ -1690,8 +2112,22 @@ func _process(delta: float) -> void:
 			if not sh["used"] and p.distance_to(sh["pos"]) < 40.0:
 				_near = "shrine"
 				_near_shrine = sh
+		if _near == "":
+			var best_d := 40.0
+			for sp in _spots:
+				if sp.usable() and p.distance_to(sp.position) < best_d:
+					best_d = p.distance_to(sp.position)
+					_near = "spot"
+					_near_spot = sp
 		if _near == "" and _portal != null and is_instance_valid(_portal) and p.distance_to(_portal.position) < 30.0:
 			_near = "portal"
+		if not _lair.is_empty() and not _lair_awake and _lair["state"] == "fight":
+			var hurt2 := false
+			for b2 in _lair["dragons"]:
+				if is_instance_valid(b2) and b2.hp < b2.max_hp:
+					hurt2 = true
+			if hurt2 or _lair["rect"].grow(-24.0).has_point(p):
+				_wake_lair()
 		if not _boss_awake and not _boss_room.is_empty() and _boss_room["state"] == "fight":
 			var hurt := false
 			for b in _bosses:
@@ -1708,6 +2144,8 @@ func _process(delta: float) -> void:
 	_prompt_l.visible = _near != ""
 	if _near == "shrine":
 		_prompt_l.text = "[E] 타로 제단 — 축복을 고른다"
+	elif _near == "spot":
+		_prompt_l.text = _spot_prompt(_near_spot)
 	elif _near == "portal":
 		_prompt_l.text = "[E] 귀환 포탈 — 에테르 광장으로 (던전은 그대로 남는다)"
 	_auto(delta)
@@ -1824,10 +2262,18 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.is_action_pressed("interact"):
 			if _near == "shrine":
 				_use_shrine(_near_shrine)
+			elif _near == "spot":
+				_use_spot(_near_spot)
 			elif _near == "portal":
 				Game.portal_to_town(self)
 		elif e is InputEventKey and e.pressed and not e.echo:
-			if e.physical_keycode == KEY_T:
+			if e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_3:      # 1 대검 · 2 활 · 3 지팡이
+				if Game.switch_class(Game.WEAPON_KEYS[e.physical_keycode - KEY_1]):
+					Sfx.play("ui")
+					player.refresh_loadout()
+				else:
+					Sfx.play("deny")
+			elif e.physical_keycode == KEY_T:
 				_open_portal()
 			elif e.physical_keycode == KEY_TAB:
 				_minimap.overlay = not _minimap.overlay
@@ -1840,6 +2286,8 @@ func _auto(delta: float) -> void:
 		return
 	player.auto_move = Vector2.ZERO
 	var p := player.global_position
+	if state == "leaving":
+		return
 	if state == "bless":
 		if _t > _card_ready + 0.5 and not Game.dev.has("holdbless"):
 			_pick(int(Game.dev.get("pick", "0")) % _offer.size())
@@ -1865,8 +2313,13 @@ func _auto(delta: float) -> void:
 	var best := INF
 	var awake_n := 0
 	var boss_i := -1 if _boss_room.is_empty() else int(_boss_room["index"])
+	var lair_i := -1 if _lair.is_empty() else int(_lair["index"])
 	for m in _alive():
 		var dm: float = m.global_position.distance_to(p)
+		if int(m.get_meta("room", -1)) == lair_i and not m.awake:
+			if not Game.dev.has("lair"):      # 비룡 둥지는 선택 콘텐츠: --lair 를 줘야 들어간다
+				continue
+			dm += 50000.0
 		if m.awake:
 			awake_n += 1
 			dm -= 100000.0
@@ -1890,6 +2343,24 @@ func _auto(delta: float) -> void:
 				if p.distance_to(sh["pos"]) < 38.0:
 					_use_shrine(sh)
 					return
+	if awake_n == 0 and goal == Vector2.INF:
+		# 조용하면 신단·샘·보물 상자·피의 석상을 쓰고, 바닥에 남은 장비를 줍는다
+		for sp in _spots:
+			if not sp.usable() or sp.kind == "stairs" or sp.kind == "exit":
+				continue
+			if sp.kind == "fountain" and player.hp > Game.max_hp() * 0.75:
+				continue
+			if sp.kind == "blood" and Game.dev.has("noblood"):
+				continue
+			if goal == Vector2.INF or p.distance_to(sp.position) < p.distance_to(goal):
+				goal = sp.position + Vector2(0, 22)
+				if p.distance_to(sp.position) < 36.0:
+					_use_spot(sp)
+					return
+		if goal == Vector2.INF:
+			for dr in get_tree().get_nodes_in_group("drops"):
+				if dr is FieldDrop and dr.heavy() and dr.landed() and (goal == Vector2.INF or p.distance_to(dr.global_position) < p.distance_to(goal)):
+					goal = dr.global_position
 	if goal == Vector2.INF and target != null:
 		var real: float = target.global_position.distance_to(p)
 		var to: Vector2 = route(p, target.global_position) - p
@@ -1903,5 +2374,12 @@ func _auto(delta: float) -> void:
 		return
 	if goal == Vector2.INF and _chest != null:
 		goal = _chest.position
+	if goal == Vector2.INF:      # 할 일이 끝났다: 계단으로 내려가거나 귀환 차원문을 탄다
+		for sp in _spots:
+			if sp.usable() and (sp.kind == "stairs" or sp.kind == "exit"):
+				goal = sp.position
+				if p.distance_to(sp.position) < 30.0:
+					_use_spot(sp)
+					return
 	if goal != Vector2.INF and p.distance_to(goal) > 4.0:
 		player.auto_move = (route(p, goal) - p).normalized()

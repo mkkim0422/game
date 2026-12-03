@@ -19,6 +19,7 @@ const SKILL_COLOR := Color(1.0, 0.9, 0.55)
 var can_move := true          # 패널이 열려 있으면 false (이동·전투 모두 멈춤)
 var hp := 100.0
 var shield := 0.0
+var _hat: Sprite2D
 var res := 0.0                # 무기 자원(활: 남은 화살, 지팡이: 마나). 없는 무기는 쓰지 않는다
 var aim := Vector2.RIGHT
 var facing := "down"          # down | up | side
@@ -155,6 +156,12 @@ func refresh_loadout() -> void:
 	offhand.position = Vector2(5, -5)
 	var glow := Game.element_color(Game.weapon_element) if Game.weapon_element != "" else Color.WHITE
 	weapon_spr.modulate = Color.WHITE.lerp(glow, 0.35)
+	var aura: Dictionary = Game.weapon_aura()
+	if not aura.is_empty():      # 강화 오라: 무기가 그 색으로 빛난다
+		var ac := Color(String(aura["color"]))
+		weapon_spr.modulate = Color(1.0 + ac.r * 0.9, 1.0 + ac.g * 0.9, 1.0 + ac.b * 0.9)
+		weapon_spr.scale = Vector2(0.72, 0.72) * (1.0 + (float(aura["size"]) - 1.0) * 0.6)
+	refresh_wardrobe()
 	offhand.modulate = weapon_spr.modulate
 	_combo = 0
 	_engaged = false
@@ -170,8 +177,29 @@ func refresh_loadout() -> void:
 	loadout_changed.emit()
 
 
+## 옷장 설정(모자·머리 염색·의상 염색)을 캐릭터 그림에 입힌다
+func refresh_wardrobe() -> void:
+	if _hat == null:
+		_hat = Sprite2D.new()
+		_hat.z_index = 1
+		add_child(_hat)
+	_hat.texture = Wardrobe.hat_texture(Game.hat) if Game.hat_show else null
+	_hat.visible = _hat.texture != null
+	if Game.hair_dye == "" and Game.cloth_dye == "":
+		spr.material = null
+	else:
+		if spr.material == null:
+			spr.material = Wardrobe.dye_material()
+		spr.material.set_shader_parameter("hair", Wardrobe.dye_color(Game.hair_dye))
+		spr.material.set_shader_parameter("cloth", Wardrobe.dye_color(Game.cloth_dye))
+
+
 # ---------------------------------------------------------------- 매 프레임
 func _physics_process(delta: float) -> void:
+	if _hat != null and _hat.visible:      # 머리 위에 얹혀 몸과 같이 움직인다
+		_hat.position = Vector2(0, -37) + spr.position
+		_hat.flip_h = facing_left
+		_hat.scale = spr.scale
 	_tick(delta)
 	_update_aim()
 	var input := Vector2.ZERO
@@ -191,7 +219,7 @@ func _physics_process(delta: float) -> void:
 		if _dash_t <= 0.0:
 			_dash_end()
 	else:
-		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed")) * (1.0 - hazard_slow) \
+		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed")) * (1.0 - hazard_slow) \
 			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0))
 		if _push_t > 0.0:
 			_push_t -= delta
@@ -233,9 +261,9 @@ func _tick(delta: float) -> void:
 	var rs := _resource()
 	if not rs.is_empty() and res < float(rs["max"]):
 		if rs.has("regen_per_sec"):
-			res = minf(float(rs["max"]), res + float(rs["regen_per_sec"]) * delta)
+			res = minf(float(rs["max"]), res + float(rs["regen_per_sec"]) * _regen_mult() * delta)
 		else:
-			_res_t += delta
+			_res_t += delta * _regen_mult()
 			if _res_t >= float(rs["regen_interval"]):
 				_res_t = 0.0
 				res += 1.0
@@ -259,7 +287,9 @@ func _tick(delta: float) -> void:
 
 
 func _attack_speed() -> float:
-	var s := 1.0 + Game.bless("attack_speed")
+	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed")
+	if Game.buff("frenzy"):
+		s += float(Game.combat["gear"]["shrines"]["frenzy"]["attack_speed"])
 	if hp <= Game.max_hp() * 0.3:
 		s += Game.bless("low_hp_attack_speed")
 	if not _zone.is_empty() and _zone.has("attack_speed") and global_position.distance_to(_zone["pos"]) <= float(_zone["radius"]):
@@ -550,7 +580,7 @@ func _in_line(pos: Vector2, dir: Vector2, length: float, width: float) -> Array:
 
 
 func _area() -> float:
-	return 1.0 + Game.cat("area")
+	return (1.0 + Game.cat("area")) * float(Game.weapon_aura().get("size", 1.0))      # 강화 오라(+7/+9/+11)가 붙으면 베기·검기·폭발이 커진다
 
 
 ## 적 하나에게 피해를 준다. kind: basic | skill
@@ -589,14 +619,16 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	if opts.has("execute_below") and not e.is_dummy and e.hp_ratio() <= float(opts["execute_below"]):
 		dmg *= float(opts.get("execute_mult", 2.0))
 	e.take_hit(dmg, {"crit": crit, "dir": e.center() - center()})
+	if Game.gear("lifesteal") > 0.0 and not e.is_dummy:
+		heal(dmg * Game.gear("lifesteal"), false)
 	CombatFx.spawn(fx_root(), "burst", {"pos": e.center(), "radius": 16.0 if crit else 11.0, "count": 8 if crit else 5,
 		"color": Color(1, 0.9, 0.6), "dur": 0.16, "spin": randf() * TAU})
 	_impact = maxf(_impact, float(opts.get("shake", 2.2)) + (2.0 if crit else 0.0))
 	_impact_crit = _impact_crit or crit
 	# 근접 무기: 콤보 막타를 맞히거나 적을 처치하면 대시를 바로 다시 쓸 수 있다
-	if _melee_class() and dash_cd > 0.0 and ((kind == "basic" and opts.get("finisher", false)) or (not e.is_dummy and e.hp <= 0.0)):
+	if _melee_class() and dash_cd > 0.0 and kind == "basic" and opts.get("finisher", false):
 		dash_cd = 0.0
-		Game.test("dash_reset", "막타" if e.hp > 0.0 else "처치")
+		Game.test("dash_reset", "막타")
 		CombatFx.spawn(fx_root(), "ring", {"pos": global_position, "r0": 4, "r1": 16, "color": Color(0.6, 0.9, 1.0), "dur": 0.18, "width": 2.0})
 	_react(e, kind, attack)
 	if kind == "basic" and is_instance_valid(e):
@@ -824,6 +856,11 @@ func _pas(key: String, default := 0.0) -> float:
 	return float(Game.weapon().get("passive", {}).get(key, default))
 
 
+## 화살·마나 회복 속도 배율: 무기 강화 +1마다 6%, 장비 옵션(회복 속도)만큼 더 빨라진다
+func _regen_mult() -> float:
+	return 1.0 + float(_resource().get("regen_per_enhance", 0.0)) * Game.weapon_enhance + Game.gear("regen")
+
+
 ## 무기 자원 정의(활: 화살통, 지팡이: 마나). 없으면 빈 Dictionary
 func _resource() -> Dictionary:
 	return Game.weapon().get("passive", {}).get("resource", {})
@@ -831,7 +868,7 @@ func _resource() -> Dictionary:
 
 ## 자원을 쓴다. 모자라면 false(쏘지 못한다). 쏘면 잠깐 느려진다
 func _spend(cost: float) -> bool:
-	if cost > 0.0:
+	if cost > 0.0 and not Game.buff("frenzy"):      # 광폭화의 신단: 화살·마나 무제한
 		if res < cost:
 			if _deny_t <= 0.0:
 				_deny_t = 0.5
@@ -1550,6 +1587,11 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 		amount *= _pas("damage_taken_mult", 1.0)
 		if info.get("melee", false):
 			amount *= 1.0 + _pas("melee_damage_taken")
+		else:
+			amount *= 1.0 - minf(0.6, Game.gear("elem_dr"))      # 탄환·브레스 같은 원소 피해
+		var src = info.get("from")
+		if src != null and is_instance_valid(src) and src.get("is_boss") == true:
+			amount *= 1.0 - minf(0.6, Game.gear("boss_dr"))
 		if _engaged and _pas("swing_damage_reduction") > 0.0:
 			amount *= 1.0 - _pas("swing_damage_reduction")
 			Game.test("swing_guard", "휘두르는 중 피해 감소")

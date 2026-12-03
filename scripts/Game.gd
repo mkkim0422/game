@@ -36,7 +36,14 @@ var rescued: Dictionary = {}    # 구출한 NPC id -> true
 var run: Dictionary = {}        # 진행 중인 던전 한 판. 마을에서는 비어 있다
 # 보유 장비. 한 점 = {"uid", "slot": weapon|armor|trinket, "cls"(무기만), "grade", "enhance", "element"}
 var inventory: Array = []
-var equipped: Dictionary = {"weapon": -1, "armor": -1, "trinket": -1}   # 슬롯 -> uid (-1이면 없음)
+var equipped: Dictionary = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1, "earring": -1}   # 장착 칸 -> uid (-1이면 없음)
+# 옷장: 전투 스탯과 무관한 외형. 모자·염색은 한 번 해금하면 계속 쓴다
+var hats_owned: Dictionary = {}
+var dyes_owned: Dictionary = {}
+var hat := ""                   # 쓴 모자 id
+var hat_show := true            # false면 모자를 벗어 머리카락이 보인다
+var hair_dye := ""              # 머리 염색 id ("" = 원래 색)
+var cloth_dye := ""             # 의상·망토 염색 id
 var trinket_grade := ""         # 장착한 장신구 등급. 없으면 빈 문자열
 var pity := 0.0                 # 연금 천장 게이지 0~100. 100이면 다음 연성이 신화 확정
 var plaza_buff := 0             # 광장의 축복이 남은 원정 횟수
@@ -51,7 +58,10 @@ const ITEM_ICON := "res://assets/icons/items/alchemy_icon_r%d_c%d.png"
 const MATERIAL_ICON := {"scrap": [3, 0], "mana": [3, 2], "ember": [3, 3], "heart": [3, 4], "rune": [3, 1]}
 const GRADE_COLOR := {"common": Color(0.82, 0.84, 0.88), "uncommon": Color(0.45, 0.9, 0.5), "rare": Color(0.4, 0.7, 1.0),
 	"legendary": Color(1.0, 0.62, 0.2), "mythic": Color(1.0, 0.35, 0.45)}
-const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "trinket": "장신구"}
+const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "ring": "반지", "earring": "귀걸이"}
+const EQUIP_SLOTS := ["weapon", "armor", "ring1", "ring2", "earring"]
+const EQUIP_NAME := {"weapon": "무기", "armor": "갑옷", "ring1": "반지 1", "ring2": "반지 2", "earring": "귀걸이"}
+const WEAPON_KEYS := ["greatsword", "bow", "staff"]      # 숫자 키 1~3
 
 var combat: Dictionary = {}
 var stages: Dictionary = {}
@@ -102,6 +112,10 @@ func _setup_input() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = code
 			InputMap.action_add_event(action, ev)
+	# Tab은 던전의 전체 지도 키다. 엔진 기본 UI 포커스 이동(ui_focus_next/prev)이 가로채지 않게 뗀다
+	for action in ["ui_focus_next", "ui_focus_prev"]:
+		if InputMap.has_action(action):
+			InputMap.action_erase_events(action)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("attack", click)
@@ -134,18 +148,18 @@ func attack() -> float:
 	var p: Dictionary = combat["player_progression"]
 	var w: Dictionary = combat["weapon_classes"][weapon_class]
 	return float(w["base_attack"]) * pow(float(p["aether_level"]["attack_growth_per_level"]), level - 1) \
-		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack())
+		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct"))
 
 
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) + bless("max_hp"))
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) + bless("max_hp"))
 
 
 func armor_value() -> float:
 	var p: Dictionary = combat["player_progression"]
-	return float(p["armor"]["base_armor_value"]) * grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance)
+	return float(p["armor"]["base_armor_value"]) * grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("armor_pct"))
 
 
 ## 받는 피해 감소율: min(0.6, 방어도 / (방어도 + 60 × 스테이지 적 피해 배율))
@@ -175,6 +189,37 @@ func weapon() -> Dictionary:
 func set_weapon(id: String) -> void:
 	weapon_class = id
 	rune_form = ""      # 형태 룬은 무기마다 다르다
+
+
+## 숫자 키 1~3: 그 직업의 무기 중 가장 좋은 것(등급 → 강화 순)으로 바꿔 든다. 가진 것이 없으면 false
+func switch_class(cls: String) -> bool:
+	var best: Dictionary = {}
+	for it in inventory:
+		if it["slot"] == "weapon" and it["cls"] == cls:
+			if best.is_empty() or GRADES.find(it["grade"]) * 100 + int(it["enhance"]) > GRADES.find(best["grade"]) * 100 + int(best["enhance"]):
+				best = it
+	if best.is_empty():
+		return false
+	if int(equipped["weapon"]) != int(best["uid"]):
+		equipped["weapon"] = best["uid"]
+		apply_equipped()
+		Save.save()
+	test("weapon_switch", item_name(best))
+	return true
+
+
+## HUD의 무기 칸 글: "1 대검  2 활  3 지팡이" (든 무기는 대괄호, 없는 무기는 ×)
+func weapon_slots_text() -> String:
+	var out: Array = []
+	for i in WEAPON_KEYS.size():
+		var cls: String = WEAPON_KEYS[i]
+		var has := false
+		for it in inventory:
+			if it["slot"] == "weapon" and it["cls"] == cls:
+				has = true
+		var n: String = combat["weapon_classes"][cls]["name"]
+		out.append(("[%d %s]" if cls == weapon_class else ("%d %s" if has else "%d %s×")) % [i + 1, n])
+	return "   ".join(out)
 
 
 func set_grade(grade: String) -> void:
@@ -224,7 +269,7 @@ func skill_def() -> Dictionary:
 
 
 func skill_cooldown() -> float:
-	return float(skill_def().get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown")) * maxf(0.3, 1.0 + bless("skill_cooldown"))
+	return float(skill_def().get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown")) * maxf(0.3, 1.0 + bless("skill_cooldown")) * (1.0 - minf(0.5, gear("skill_cdr")))
 
 
 func skill_max_charges() -> int:
@@ -236,7 +281,7 @@ func crit_chance() -> float:
 
 
 func crit_mult() -> float:
-	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult")
+	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult") + gear("crit_mult")
 
 
 func element_color(element: String) -> Color:
@@ -266,7 +311,13 @@ func new_game() -> void:
 	unlocked = {}
 	run = {}
 	inventory = []
-	equipped = {"weapon": -1, "armor": -1, "trinket": -1}
+	equipped = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1, "earring": -1}
+	hats_owned = {}
+	dyes_owned = {}
+	hat = ""
+	hat_show = true
+	hair_dye = ""
+	cloth_dye = ""
 	pity = 0.0
 	plaza_buff = 0
 	crafts = 0
@@ -289,10 +340,54 @@ func new_game() -> void:
 	apply_equipped()
 
 
-func add_item(slot: String, grade: String, cls := "", element := "") -> Dictionary:
-	var it := {"uid": _next_uid, "slot": slot, "cls": cls, "grade": grade, "enhance": 0, "element": element}
+func add_item(slot: String, grade: String, cls := "", element := "", act := 0) -> Dictionary:
+	if slot == "trinket":      # 예전 이름(연금 마법진의 장신구): 반지나 귀걸이 중 하나가 나온다
+		slot = "ring" if randf() < 0.6 else "earring"
+	var it := {"uid": _next_uid, "slot": slot, "cls": cls, "grade": grade, "enhance": 0, "element": element, "opts": {}, "unique": ""}
+	it["opts"] = roll_options(slot, grade, act if act > 0 else int(open_acts()[-1]))
 	_next_uid += 1
 	inventory.append(it)
+	return it
+
+
+## 부위별 기본 스탯 + 랜덤 옵션 줄. 막이 높을수록, 등급이 높을수록 수치가 크다
+func roll_options(slot: String, grade: String, act: int) -> Dictionary:
+	var gd: Dictionary = combat["gear"]
+	var def: Dictionary = gd["options"].get(slot, {})
+	if def.is_empty():
+		return {}
+	var k := float(gd["act_mult"][clampi(act, 1, 3) - 1]) * float(gd["grade_mult"][grade])
+	var out: Dictionary = {}
+	for key in def["base"]:
+		out[key] = snappedf(float(def["base"][key]) * k, 0.001)
+	var range_: Array = gd["lines"][slot][grade]
+	var keys: Array = def["pool"].keys()
+	keys.shuffle()
+	for i in mini(keys.size(), randi_range(int(range_[0]), int(range_[1]))):
+		out[keys[i]] = snappedf(float(def["pool"][keys[i]]) * k * randf_range(0.85, 1.15), 0.001)
+	return out
+
+
+## 고정 옵션이 붙은 고유 장비 한 점을 만든다(인벤토리에 넣지 않는다)
+func make_unique(id: String) -> Dictionary:
+	var u: Dictionary = combat["gear"]["uniques"][id]
+	var it := {"uid": _next_uid, "slot": u["slot"], "cls": String(u.get("cls", "")), "grade": u["grade"], "enhance": 0,
+		"element": String(u.get("element", "")), "opts": u["opts"].duplicate(), "unique": id}
+	_next_uid += 1
+	return it
+
+
+## 바닥에 떨어질 장비 한 점을 만든다(인벤토리에 넣지 않는다). 무기는 70% 확률로 지금 든 직업의 것
+func make_drop_item(grade: String, act: int) -> Dictionary:
+	var slot := _weighted(expedition()["drops"]["gear_slot_weights"])
+	var cls := ""
+	var element := ""
+	if slot == "weapon":
+		cls = weapon_class if randf() < float(expedition()["drops"]["smart_drop"]) else combat["weapon_classes"].keys()[randi() % combat["weapon_classes"].size()]
+		if combat["grades"][grade]["element"]:
+			element = combat["elements"].keys()[randi() % combat["elements"].size()]
+	var it := {"uid": _next_uid, "slot": slot, "cls": cls, "grade": grade, "enhance": 0, "element": element, "opts": roll_options(slot, grade, act), "unique": ""}
+	_next_uid += 1
 	return it
 
 
@@ -303,17 +398,59 @@ func item(uid: int) -> Dictionary:
 	return {}
 
 
+## 그 장비가 들어갈 수 있는 장착 칸들
+func slots_for(it: Dictionary) -> Array:
+	return ["ring1", "ring2"] if it["slot"] == "ring" else [it["slot"]]
+
+
 func is_equipped(it: Dictionary) -> bool:
-	return int(equipped.get(it["slot"], -1)) == int(it["uid"])
+	for s in slots_for(it):
+		if int(equipped.get(s, -1)) == int(it["uid"]):
+			return true
+	return false
+
+
+## 끼울 칸: 반지는 빈 칸이 있으면 빈 칸, 둘 다 차 있으면 1번 칸과 바꾼다
+func equip_slot(it: Dictionary) -> String:
+	for s in slots_for(it):
+		if int(equipped.get(s, -1)) == -1:
+			return s
+	return slots_for(it)[0]
+
+
+## 장착한 장비 5칸의 옵션 합. 강화 +1마다 옵션 수치가 10%씩 커진다. 옷장 도감 보너스도 여기에 더한다
+func gear(key: String) -> float:
+	var total := 0.0
+	var per := float(combat["gear"]["enchant"]["option_per_step"])
+	for s in EQUIP_SLOTS:
+		var it := item(int(equipped.get(s, -1)))
+		if not it.is_empty() and it.get("opts", {}).has(key):
+			total += float(it["opts"][key]) * pow(1.0 + per, int(it["enhance"]))
+	var col: Dictionary = combat["gear"]["collection"]
+	if col.has(key):
+		total += float(col[key]) * (hats_owned.size() + dyes_owned.size())
+	return total
+
+
+func option_text(it: Dictionary) -> Array:
+	var out: Array = []
+	var per := float(combat["gear"]["enchant"]["option_per_step"])
+	for key in it.get("opts", {}):
+		out.append("%s +%.1f%%" % [combat["gear"]["option_names"].get(key, key), float(it["opts"][key]) * pow(1.0 + per, int(it["enhance"])) * 100.0])
+	return out
+
+
+func item_color(it: Dictionary) -> Color:
+	return Color(combat["gear"]["unique_color"]) if String(it.get("unique", "")) != "" else GRADE_COLOR[it["grade"]]
 
 
 func item_name(it: Dictionary) -> String:
 	var base: String = SLOT_NAME[it["slot"]]
 	if it["slot"] == "weapon":
 		base = combat["weapon_classes"][it["cls"]]["name"]
-	elif it["slot"] == "trinket":
-		base = alchemy()["trinket"]["name"]
 	var text := "%s %s" % [combat["grades"][it["grade"]]["name"], base]
+	if String(it.get("unique", "")) != "":
+		text = "[고유] %s" % combat["gear"]["uniques"][it["unique"]]["name"]
 	if int(it["enhance"]) > 0:
 		text += " +%d" % int(it["enhance"])
 	if String(it["element"]) != "":
@@ -328,6 +465,15 @@ func item_icon(it: Dictionary) -> Texture2D:
 	return load(ITEM_ICON % [1 if it["slot"] == "armor" else 2, order])
 
 
+## 무기 강화 오라(+7 푸른, +9 황금, +11 붉은 신화). 없으면 빈 사전
+func weapon_aura() -> Dictionary:
+	var out: Dictionary = {}
+	for a in combat["gear"]["enchant"]["aura"]:
+		if weapon_enhance >= int(a["at"]):
+			out = a
+	return out
+
+
 func material_icon(id: String) -> Texture2D:
 	var rc: Array = MATERIAL_ICON.get(id, MATERIAL_ICON["rune"])
 	return load(ITEM_ICON % rc)
@@ -338,6 +484,9 @@ func material_name(id: String) -> String:
 		return stages["materials"][id]["name"]
 	if stages["keys"].has(id):
 		return stages["keys"][id]["name"]
+	for group in ["scrolls", "items", "dyes", "hats"]:
+		if combat["gear"][group].has(id):
+			return combat["gear"][group][id]["name"]
 	return id
 
 
@@ -356,8 +505,6 @@ func apply_equipped() -> void:
 	if not a.is_empty():
 		armor_grade = a["grade"]
 		armor_enhance = int(a["enhance"])
-	var t := item(int(equipped["trinket"]))
-	trinket_grade = "" if t.is_empty() else String(t["grade"])
 
 
 ## 개발용 인자(--weapon, --grade …)로 바꾼 값을 장착 장비에도 반영한다
@@ -376,28 +523,30 @@ func sync_equipped_from_vars() -> void:
 
 func equip(uid: int) -> void:
 	var it := item(uid)
-	if it.is_empty():
+	if it.is_empty() or is_equipped(it):
 		return
-	equipped[it["slot"]] = uid
+	equipped[equip_slot(it)] = uid
 	apply_equipped()
 	Save.save()
 
 
 ## 그 장비를 끼웠을 때의 전투력
 func power_with(it: Dictionary) -> int:
-	var keep: int = equipped[it["slot"]]
+	var slot := equip_slot(it)
+	var keep: int = equipped[slot]
 	var form := rune_form
-	equipped[it["slot"]] = it["uid"]
+	equipped[slot] = it["uid"]
 	apply_equipped()
 	var p := combat_power()
-	equipped[it["slot"]] = keep
+	equipped[slot] = keep
 	apply_equipped()
 	rune_form = form
 	return p
 
 
+## 예전 이름. 지금은 장착한 장비 옵션의 치명타 확률 합
 func trinket_crit() -> float:
-	return float(alchemy()["trinket"]["crit_chance"].get(trinket_grade, 0.0))
+	return gear("crit_chance")
 
 
 ## 광장의 축복(신화 연성 보상): 남은 원정 동안 공격력 증가
@@ -544,41 +693,76 @@ func enhance_max() -> int:
 	return int(combat["player_progression"]["enhancement"]["max"])
 
 
-func enhance_cost(it: Dictionary) -> Dictionary:
-	var c: Dictionary = alchemy()["enhance_cost"]
-	var next := int(it["enhance"]) + 1
-	var cost := {"scrap": int(c["scrap_per_step"]) * next, "gold": int(c["gold_per_step"]) * next}
-	if next > int(c["mana_from_step"]):
-		cost["mana"] = next - int(c["mana_from_step"])
-	return cost
 
 
-func can_enhance(it: Dictionary) -> bool:
-	if it.is_empty() or it["slot"] == "trinket" or int(it["enhance"]) >= enhance_max():
-		return false
-	var cost := enhance_cost(it)
-	for key in cost:
-		var have: int = gold if key == "gold" else int(materials.get(key, 0))
-		if have < int(cost[key]):
-			return false
-	return true
+## 러쉬 인챈트: 이 수치까지는 100% 안전하다
+func enchant_safe(it: Dictionary) -> int:
+	return int(combat["gear"]["enchant"]["safe"][it["slot"]])
 
 
-func enhance(uid: int) -> bool:
+## 지금 수치에서 주문서를 발랐을 때의 성공 확률(바르기 직전 수치 기준). 안전 구간이면 1.0
+func enchant_chance(it: Dictionary) -> float:
+	var over := int(it["enhance"]) - enchant_safe(it)
+	if over <= 0:      # 지금 수치가 안전 수치 이하면(무기·갑옷 +6, 장신구 +3 포함) 실패하지 않는다
+		return 1.0
+	var table: Array = combat["gear"]["enchant"]["chance_main" if it["slot"] == "weapon" or it["slot"] == "armor" else "chance_accessory"]
+	return float(table[mini(over - 1, table.size() - 1)])
+
+
+func scroll_count(id: String) -> int:
+	return int(materials.get(id, 0))
+
+
+## 주문서 한 장을 바른다. 판정 순서: ① 바르기 직전 수치로 안전/확률 판정 → ② 실패면 주문서 종류와 무관하게 파괴
+## → ③ 통과하면 주문서 종류에 따라 수치 변동(하한 +0). 결과는 즉시 저장한다(연출 전에 꺼도 되돌릴 수 없다).
+## 반환: {} = 바를 수 없음, 아니면 {"ok", "destroyed", "from", "to", "delta", "name", "shards"}
+func enchant(uid: int, scroll: String) -> Dictionary:
 	var it := item(uid)
-	if not can_enhance(it):
-		return false
-	var cost := enhance_cost(it)
-	for key in cost:
-		if key == "gold":
-			gold -= int(cost[key])
-		else:
-			materials[key] = int(materials[key]) - int(cost[key])
-	it["enhance"] = int(it["enhance"]) + 1
+	var def: Dictionary = combat["gear"]["scrolls"].get(scroll, {})
+	if it.is_empty() or def.is_empty() or scroll_count(scroll) <= 0:
+		return {}
+	materials[scroll] = scroll_count(scroll) - 1
+	var from := int(it["enhance"])
+	var chance := enchant_chance(it)
+	var roll := randf()
+	if dev.has("enchantroll"):      # --enchantroll=0.99 : 판정 주사위 고정(테스트용)
+		roll = float(dev["enchantroll"])
+	var res := {"ok": true, "destroyed": false, "from": from, "to": from, "delta": 0, "name": item_name(it), "chance": chance, "shards": 0}
+	if chance < 1.0 and roll >= chance:
+		res["ok"] = false
+		res["destroyed"] = true
+		res["shards"] = 1 + from / 2
+		materials["broken_crystal"] = int(materials.get("broken_crystal", 0)) + int(res["shards"])
+		_destroy_item(it)
+	else:
+		var delta := randi_range(int(def["min"]), int(def["max"]))
+		if dev.has("enchantdelta"):
+			delta = clampi(int(dev["enchantdelta"]), int(def["min"]), int(def["max"]))
+		it["enhance"] = clampi(from + delta, 0, enhance_max())
+		res["to"] = int(it["enhance"])
+		res["delta"] = int(it["enhance"]) - from
 	apply_equipped()
-	test("enhance", item_name(it))
 	Save.save()
-	return true
+	test("enchant", "%s %s: +%d → %s (확률 %d%%)" % [res["name"], def["name"], from, "파괴" if res["destroyed"] else "+%d" % int(res["to"]), int(chance * 100.0)])
+	return res
+
+
+## 장비가 부서졌다. 끼고 있던 무기·갑옷이면 다른 것을 끼우고, 하나도 없으면 일반 등급을 하나 쥐여 준다(빈손이 되지 않게)
+func _destroy_item(it: Dictionary) -> void:
+	var slot: String = it["slot"]
+	var cls: String = it["cls"]
+	for s in EQUIP_SLOTS:
+		if int(equipped[s]) == int(it["uid"]):
+			equipped[s] = -1
+	inventory.erase(it)
+	if (slot == "weapon" or slot == "armor") and int(equipped[slot]) == -1:
+		var pick: Dictionary = {}
+		for other in inventory:
+			if other["slot"] == slot and (pick.is_empty() or (slot == "weapon" and other["cls"] == cls and pick["cls"] != cls)):
+				pick = other
+		if pick.is_empty():
+			pick = add_item(slot, "common", cls)
+		equipped[slot] = pick["uid"]
 
 
 func rune_slot_open(slot: String) -> bool:
@@ -595,7 +779,8 @@ func rune_choices(slot: String) -> Array:
 
 # ---------------------------------------------------------------- 저장할 내용
 func to_save() -> Dictionary:
-	return {"version": 1, "gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold,
+	return {"version": 2, "hats_owned": hats_owned, "dyes_owned": dyes_owned, "hat": hat, "hat_show": hat_show, "hair_dye": hair_dye, "cloth_dye": cloth_dye,
+		"gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold,
 		"materials": materials, "runes_owned": runes_owned, "cleared": cleared, "rescued": rescued, "unlocked": unlocked,
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
 		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
@@ -628,28 +813,83 @@ func from_save(d: Dictionary) -> void:
 			for k2 in d[key]:
 				clean[k2] = int(d[key][k2]) if (key == "materials" or key == "cleared") else d[key][k2]
 			set(key, clean)
+	for key in ["hats_owned", "dyes_owned"]:
+		if d.get(key) is Dictionary:
+			var owned: Dictionary = {}
+			for k3 in d[key]:
+				if combat["gear"]["hats" if key == "hats_owned" else "dyes"].has(k3):
+					owned[k3] = true
+			set(key, owned)
+	hat = String(d.get("hat", ""))
+	if not hats_owned.has(hat):
+		hat = ""
+	hat_show = bool(d.get("hat_show", true))
+	hair_dye = String(d.get("hair_dye", ""))
+	cloth_dye = String(d.get("cloth_dye", ""))
+	if not dyes_owned.has(hair_dye):
+		hair_dye = ""
+	if not dyes_owned.has(cloth_dye):
+		cloth_dye = ""
 	if d.get("inventory") is Array and not d["inventory"].is_empty():
 		inventory = []
+		var migrated := 0
 		for raw in d["inventory"]:
-			if raw is Dictionary and SLOT_NAME.has(raw.get("slot", "")) and GRADES.has(raw.get("grade", "")):
-				if raw["slot"] == "weapon" and not combat["weapon_classes"].has(raw.get("cls", "")):
+			if not (raw is Dictionary) or not GRADES.has(raw.get("grade", "")):
+				continue
+			var slot := String(raw.get("slot", ""))
+			var cls := String(raw.get("cls", ""))
+			var opts: Dictionary = {}
+			if raw.get("opts") is Dictionary:
+				for k4 in raw["opts"]:
+					if combat["gear"]["option_names"].has(k4):
+						opts[k4] = float(raw["opts"][k4])
+			if slot == "trinket":      # 예전 장신구(치명타 반지) → 반지
+				slot = "ring"
+				opts = {"crit_chance": float(alchemy()["trinket"]["crit_chance"].get(raw["grade"], 0.02))}
+				migrated += 1
+			if not SLOT_NAME.has(slot):
+				continue
+			if slot == "weapon" and not combat["weapon_classes"].has(cls):
+				# 없어진 무기(쌍단검·전투 해머)는 같은 등급·같은 강화 수치의 대검으로 바꾼다. 그 밖의 알 수 없는 무기는 버린다
+				if cls != "daggers" and cls != "hammer":
 					continue
-				inventory.append({"uid": int(raw.get("uid", 0)), "slot": raw["slot"], "cls": String(raw.get("cls", "")), "grade": raw["grade"],
-					"enhance": clampi(int(raw.get("enhance", 0)), 0, enhance_max()), "element": String(raw.get("element", ""))})
+				cls = "greatsword"
+				migrated += 1
+			var unique := String(raw.get("unique", ""))
+			if not combat["gear"]["uniques"].has(unique):
+				unique = ""
+			inventory.append({"uid": int(raw.get("uid", 0)), "slot": slot, "cls": cls, "grade": raw["grade"],
+				"enhance": clampi(int(raw.get("enhance", 0)), 0, enhance_max()), "element": String(raw.get("element", "")), "opts": opts, "unique": unique})
 		_next_uid = int(d.get("next_uid", 1))
 		for it in inventory:
 			_next_uid = maxi(_next_uid, int(it["uid"]) + 1)
 		var eq: Dictionary = d.get("equipped", {})
-		for slot in equipped:
-			equipped[slot] = int(eq.get(slot, -1))
-			if item(int(equipped[slot])).is_empty():
+		for slot in equipped:      # 새 칸(반지 1·2, 귀걸이)이 저장 파일에 없어도 -1로 채워진다
+			var from_key: String = "trinket" if slot == "ring1" and not eq.has("ring1") else slot
+			equipped[slot] = int(eq.get(from_key, -1))
+			var got := item(int(equipped[slot]))
+			if got.is_empty() or not slots_for(got).has(slot):
 				equipped[slot] = -1
+		if int(equipped["ring1"]) != -1 and int(equipped["ring1"]) == int(equipped["ring2"]):
+			equipped["ring2"] = -1
 		for slot in ["weapon", "armor"]:       # 무기·갑옷은 비워 두지 않는다
 			if int(equipped[slot]) == -1:
 				for it in inventory:
 					if it["slot"] == slot:
 						equipped[slot] = it["uid"]
 						break
+		if migrated > 0:
+			test("save_migrated", "장비 %d점 변환" % migrated)
+	# 없어진 무기(쌍단검·해머)의 형태 룬은 보유 목록에서 지운다
+	var known: Dictionary = {}
+	for w in combat["weapon_classes"].values():
+		for rune in w["form_runes"]:
+			known[rune["id"]] = true
+	for rune in combat["skill_runes"]["modifier_pool"] + combat["skill_runes"]["catalyst_pool"]:
+		known[rune["id"]] = true
+	for id in runes_owned.keys():
+		if not known.has(id):
+			runes_owned.erase(id)
 	var r: Dictionary = d.get("runes", {})
 	apply_equipped()
 	rune_form = String(r.get("form", ""))
@@ -784,9 +1024,47 @@ func start_run(id: String, contracts: Array) -> void:
 	if not dev.has("run"):
 		apply_equipped()       # 무기 거치대에서 시험하던 설정은 훈련용이다. 원정은 실제 장착 장비로 간다
 	run = {"stage": st, "contracts": contracts.duplicate(), "blessings": {}, "stat": {}, "kills": 0,
-		"picks_left": int(st.get("blessing_picks", 0)), "revive_used": false, "seed": randi(), "plaza_buff": plaza_buff > 0}
+		"picks_left": int(st.get("blessing_picks", 0)), "revive_used": false, "seed": randi(), "plaza_buff": plaza_buff > 0,
+		"floor": int(dev.get("floor", "1")), "buffs": {}, "bonus_kills": 0, "time": 0.0}
 	plaza_buff = maxi(0, plaza_buff - 1)
 	goto(DUNGEON)
+
+
+## 비밀 던전 '에테르 황금 목장'의 스테이지 사전. 지금까지 깬 가장 깊은 곳의 몬스터가 황금 수호자로 나온다
+func ranch_stage() -> Dictionary:
+	var base: Dictionary = stage("a1_s01")
+	for s in stages["stages"]:
+		if cleared.has(s["id"]) and int(s["recommended_power"]) > int(base["recommended_power"]):
+			base = s
+	var st: Dictionary = base.duplicate(true)
+	for key in ["boss", "milestone", "first_clear_bonus", "reward", "requires", "entry_cost"]:
+		st.erase(key)
+	st["id"] = "ranch"
+	st["name"] = String(combat["gear"]["ranch"]["name"])
+	st["mode"] = "ranch"
+	st["type"] = "hidden"
+	st["key_drop_chance"] = 0.0
+	return st
+
+
+func hidden_keys() -> int:
+	return int(materials.get("hidden_key", 0))
+
+
+## 히든 던전 열쇠 하나를 써서 황금 목장으로 들어간다. 열쇠가 없으면 false
+func start_ranch() -> bool:
+	if hidden_keys() < int(combat["gear"]["ranch"]["key_cost"]) and not dev.has("unlockall"):
+		return false
+	drop_parked()
+	if not dev.has("unlockall"):
+		materials["hidden_key"] = hidden_keys() - int(combat["gear"]["ranch"]["key_cost"])
+	apply_equipped()
+	run = {"stage": ranch_stage(), "contracts": [], "blessings": {}, "stat": {}, "kills": 0, "picks_left": 0, "revive_used": false, "seed": randi(),
+		"plaza_buff": false, "floor": 1, "buffs": {}, "bonus_kills": 0, "time": 0.0}
+	Save.save()
+	test("ranch_enter", "남은 열쇠 %d" % hidden_keys())
+	goto(DUNGEON)
+	return true
 
 
 func end_run() -> void:
@@ -953,12 +1231,30 @@ func _read_dev_args() -> void:
 		weapon_enhance = int(dev["enh"])
 		armor_enhance = int(dev["enh"])
 	sync_equipped_from_vars()
+	if dev.has("wear"):       # --wear=hat_crown --hairdye=dye_cobalt --clothdye=dye_blood : 외형을 전부 해금하고 입는다(캡처용)
+		for id in combat["gear"]["hats"]:
+			hats_owned[id] = true
+		for id in combat["gear"]["dyes"]:
+			dyes_owned[id] = true
+		hat = String(dev["wear"]) if combat["gear"]["hats"].has(dev["wear"]) else ""
+		hair_dye = String(dev.get("hairdye", ""))
+		cloth_dye = String(dev.get("clothdye", ""))
+	if dev.has("scrolls"):    # --scrolls=20 : 주문서 3종과 반지·귀걸이를 들고 시작(캡처용)
+		for id in combat["gear"]["scrolls"]:
+			materials[id] = int(dev["scrolls"])
+		equip(int(add_item("ring", "rare")["uid"]))
+		equip(int(add_item("ring", "legendary")["uid"]))
+		equip(int(add_item("earring", "rare")["uid"]))
+		take_item(make_unique("u_red_sword"))
 	_read_dev_args_again()
 	if dev.get("scene", "") == "town":
 		get_tree().change_scene_to_file.call_deferred(TOWN)
 	if dev.has("run"):      # --run=a1_s05 --contracts=rc_swift,rc_brutal : 던전으로 바로 들어간다
 		var chosen: Array = Array(dev["contracts"].split(",")) if dev.has("contracts") else []
-		start_run.call_deferred(dev["run"], chosen)
+		if dev["run"] == "ranch":      # --run=ranch : 황금 목장으로
+			start_ranch.call_deferred()
+		else:
+			start_run.call_deferred(dev["run"], chosen)
 	if dev.has("press"):
 		for action in dev["press"].split(","):
 			Input.action_press(action)
@@ -1060,6 +1356,26 @@ func _weighted(weights: Dictionary) -> String:
 
 
 ## 장비 상자: 등급이 정해진 무작위 장비 한 점(무기·갑옷·장신구)
+## 바닥에 떨어진 장비를 주웠다: 인벤토리에 넣는다
+func take_item(it: Dictionary) -> void:
+	inventory.append(it)
+
+
+## 신단 버프가 켜져 있는가(던전 안에서만)
+func buff(id: String) -> bool:
+	return float(run.get("buffs", {}).get(id, 0.0)) > 0.0
+
+
+func unlock_cosmetic(id: String) -> bool:
+	if combat["gear"]["dyes"].has(id) and not dyes_owned.has(id):
+		dyes_owned[id] = true
+		return true
+	if combat["gear"]["hats"].has(id) and not hats_owned.has(id):
+		hats_owned[id] = true
+		return true
+	return false
+
+
 func add_random_item(grade: String) -> Dictionary:
 	var slot := _weighted(expedition()["drops"]["gear_slot_weights"])
 	var cls := ""

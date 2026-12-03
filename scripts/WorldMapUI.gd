@@ -33,6 +33,7 @@ var _act_title: Label
 var _power_l: Label
 var _leaving := false
 var _region: TextureRect
+var _ranch: Button
 const REGION := [Rect2(250, 380, 830, 800), Rect2(1700, 380, 830, 800), Rect2(950, 150, 830, 800)]   # 원본 지도 픽셀
 
 
@@ -125,9 +126,14 @@ func _ready() -> void:
 			bl.size = Vector2(164, 14)
 			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			badge.add_child(bl)
-	var keys := Game.label("W/S 지역  A/D 깊이  1~5 계약  Enter 출정  Esc", 12, Color(1, 1, 1, 0.75))
+	var keys := Game.label("W/S 지역  A/D 깊이  1~5 계약  Enter 출정", 12, Color(1, 1, 1, 0.75))
 	keys.position = Vector2(10, 296)
 	left.add_child(keys)
+	# 비밀 던전 입구: 히든 던전 열쇠가 있을 때만 열린다
+	_ranch = _button("", Vector2(360, 5), Vector2(240, 24))
+	_ranch.pressed.connect(_enter_ranch)
+	root.add_child(_ranch)
+	_power_l.position = Vector2(196, 9)
 
 	# 오른쪽: 상세 + 위험도 계약 + 출정
 	var right := PanelContainer.new()
@@ -303,6 +309,10 @@ func _refresh() -> void:
 		_style(b, Color(1.0, 0.5, 0.35) if on else Color(0.35, 0.3, 0.22), Color(0.3, 0.1, 0.07, 0.95) if on else Color(0.12, 0.09, 0.07, 0.9))
 		b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.7) if on else Color(0.72, 0.7, 0.64))
 
+	var hk := Game.hidden_keys()
+	_ranch.text = "R  %s  (히든 던전 열쇠 %d)" % [Game.combat["gear"]["ranch"]["name"], hk]
+	_style(_ranch, Game.GOLD if hk > 0 else Color(0.35, 0.3, 0.22), Color(0.4, 0.3, 0.05, 0.97) if hk > 0 else Color(0.12, 0.09, 0.07, 0.9))
+	_ranch.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6) if hk > 0 else Color(0.6, 0.58, 0.52))
 	var reason := Game.stage_lock_reason(st)
 	var bonus := int(Game.contract_reward(_chosen) * 100.0)
 	if reason != "":
@@ -315,6 +325,17 @@ func _refresh() -> void:
 		_go.disabled = false
 		_style(_go, Game.GOLD, Color(0.45, 0.28, 0.08, 0.98), 2)
 		_go.add_theme_color_override("font_color", Color(1.0, 0.95, 0.75))
+
+
+func _enter_ranch() -> void:
+	if _leaving:
+		return
+	if Game.hidden_keys() <= 0 and not Game.dev.has("unlockall"):
+		Sfx.play("deny", 1.0, 0.2)
+		return
+	_leaving = true
+	Sfx.play("bell")
+	Game.start_ranch()
 
 
 func _depart() -> void:
@@ -344,6 +365,8 @@ func _input(e: InputEvent) -> void:
 		_close()
 	elif code == KEY_ENTER or code == KEY_KP_ENTER:
 		_depart()
+	elif code == KEY_R:
+		_enter_ranch()
 	elif code == KEY_TAB:
 		_set_act((_act + 1) % 3)
 	elif code >= KEY_1 and code <= KEY_5:

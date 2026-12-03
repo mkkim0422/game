@@ -25,14 +25,14 @@ func build() -> void:
 	_stats.position = Vector2(390, 14)
 	root.add_child(_stats)
 	_detail = Control.new()
-	_detail.position = Vector2(390, 250)
+	_detail.position = Vector2(390, 246)
 	root.add_child(_detail)
 	text(root, "W/S 고르기  Enter 장착  Q 탭  I 닫기", Vector2(16, 334), Color(1, 1, 1, 0.55))
 
 
 ## 화면에 보일 순서: 슬롯(무기·갑옷·장신구) → 높은 등급 → 높은 강화
 func items() -> Array:
-	var order := {"weapon": 0, "armor": 1, "trinket": 2}
+	var order := {"weapon": 0, "armor": 1, "ring": 2, "earring": 3}
 	var list: Array = Game.inventory.duplicate()
 	list.sort_custom(func(a, b) -> bool:
 		var ka := [order[a["slot"]], -Game.GRADES.find(a["grade"]), -int(a["enhance"]), int(a["uid"])]
@@ -82,7 +82,7 @@ func _draw_items() -> void:
 		b.pressed.connect(_click.bind(i))
 		_list.add_child(b)
 		icon(b, Game.item_icon(it), Vector2(3, 1), 20)
-		text(b, Game.item_name(it), Vector2(28, 3), Game.GRADE_COLOR[it["grade"]], 232)
+		text(b, Game.item_name(it), Vector2(28, 3), Game.item_color(it), 232)
 		if Game.is_equipped(it):
 			text(b, "장착 중", Vector2(262, 3), Game.GOLD, 86, HORIZONTAL_ALIGNMENT_RIGHT)
 		else:
@@ -94,14 +94,17 @@ func _draw_items() -> void:
 	if list.is_empty():
 		return
 	var it2: Dictionary = list[sel]
-	text(_detail, Game.item_name(it2), Vector2(0, 0), Game.GRADE_COLOR[it2["grade"]], 236)
-	text(_detail, _effect(it2), Vector2(0, 18), Color(0.85, 0.87, 0.93), 236)
-	if it2["slot"] == "weapon":
-		text(_detail, Game.combat["weapon_classes"][it2["cls"]]["role"], Vector2(0, 34), Color(0.7, 0.72, 0.8), 236)
+	text(_detail, Game.item_name(it2), Vector2(0, 0), Game.item_color(it2), 236)
+	var lines: Array = []
+	if _effect(it2) != "":
+		lines.append(_effect(it2))
+	lines.append_array(Game.option_text(it2))
+	para(_detail, " · ".join(lines), Rect2(0, 15, 236, 42), Color(0.85, 0.87, 0.93))
 	if Game.is_equipped(it2):
-		text(_detail, "지금 장착 중입니다.", Vector2(0, 58), Game.GOLD)
+		text(_detail, "지금 장착 중입니다.", Vector2(0, 64), Game.GOLD)
 	else:
-		button(_detail, "장착 (Enter)", Rect2(0, 56, 236, 24), equip_selected, true)
+		var where: String = Game.EQUIP_NAME[Game.equip_slot(it2)]
+		button(_detail, "장착 → %s (Enter)" % where, Rect2(0, 60, 236, 22), equip_selected, true)
 
 
 func _effect(it: Dictionary) -> String:
@@ -111,7 +114,7 @@ func _effect(it: Dictionary) -> String:
 			return "공격력 배율 ×%.2f" % g
 		"armor":
 			return "체력·방어도 배율 ×%.2f" % g
-	return "치명타 확률 +%d%%" % int(round(float(Game.alchemy()["trinket"]["crit_chance"][it["grade"]]) * 100.0))
+	return ""
 
 
 func _draw_materials() -> void:
@@ -122,6 +125,13 @@ func _draw_materials() -> void:
 			text(_list, group[id]["name"], Vector2(42, y + 2), Color.WHITE, 200)
 			text(_list, "%d" % int(Game.materials.get(id, 0)), Vector2(250, y + 2), Color(1, 0.9, 0.5), 110, HORIZONTAL_ALIGNMENT_RIGHT)
 			y += 21.0
+	var extra: Array = []
+	for id in Game.combat["gear"]["scrolls"].keys() + Game.combat["gear"]["items"].keys():
+		if int(Game.materials.get(id, 0)) > 0:
+			extra.append("%s %d" % [Game.material_name(id), int(Game.materials[id])])
+	if not extra.is_empty():
+		para(_list, " · ".join(extra), Rect2(18, y + 2, 340, 34), Color(0.8, 0.9, 1.0))
+		y += 36.0
 	y += 6.0
 	text(_list, "보유 룬 %d" % Game.runes_owned.size(), Vector2(18, y), Game.GOLD)
 	y += 18.0
@@ -154,16 +164,16 @@ func _draw_stats() -> void:
 		["치명타 %d%% · 배율 ×%.1f" % [int(round(Game.crit_chance() * 100.0)), Game.crit_mult()], Color.WHITE],
 		["", Color.WHITE],
 	]
-	for slot in ["weapon", "armor", "trinket"]:
+	for slot in Game.EQUIP_SLOTS:
 		var it := Game.item(int(Game.equipped[slot]))
-		lines.append(["%s: %s" % [Game.SLOT_NAME[slot], Game.item_name(it) if not it.is_empty() else "없음"],
-			Game.GRADE_COLOR[it["grade"]] if not it.is_empty() else Color(0.6, 0.6, 0.68)])
+		lines.append(["%s: %s" % [Game.EQUIP_NAME[slot], Game.item_name(it) if not it.is_empty() else "없음"],
+			Game.item_color(it) if not it.is_empty() else Color(0.6, 0.6, 0.68)])
 	var runes: Array = []
 	for r in [Game.form_rune(), Game.modifier(), Game.catalyst()]:
 		if not r.is_empty():
 			runes.append(r["name"])
 	lines.append(["룬: %s" % (" · ".join(runes) if not runes.is_empty() else "없음"), Color(0.85, 0.6, 1.0)])
-	lines.append(["천장 게이지 %.0f%%" % Game.pity, Color(1, 0.85, 0.4)])
+	lines[-1][0] += "   천장 %.0f%%" % Game.pity
 	if Game.plaza_buff > 0:
 		lines.append(["광장의 축복: 남은 원정 %d회" % Game.plaza_buff, Color(1, 0.85, 0.4)])
 	var y := 0.0
@@ -199,12 +209,12 @@ func equip_selected() -> void:
 
 ## 슬롯마다 전투력이 가장 높아지는 장비를 끼운다(자동 검증용)
 func equip_best() -> void:
-	for slot in ["weapon", "armor", "trinket"]:
+	for slot in ["weapon", "armor", "ring", "ring", "earring"]:
 		var best: Dictionary = {}
-		var best_p := -1
+		var best_p := 0
 		for it in Game.inventory:
-			if it["slot"] == slot:
-				var p := Game.power_with(it)
+			if it["slot"] == slot and not Game.is_equipped(it):
+				var p := Game.power_with(it) - Game.combat_power()
 				if p > best_p:
 					best_p = p
 					best = it

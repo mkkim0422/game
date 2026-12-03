@@ -97,3 +97,31 @@
 - 타로 제단: 측면 방에서 E. 귀환 포탈: T로 열고 E로 탄다. 마을에 있는 동안 던전 노드는 `Game.parked`에 멈춘 채 살아 있다(`set_parked`). 저장 파일에는 안 남는다 — 게임을 끄면 사라진다. 새 원정을 떠나면 버려진다.
 - 지도: `Minimap.gd`(우상단 104px + Tab 전체 지도). 인벤토리는 I 전용.
 - 개발 플래그: `--portaltest`(자동 왕복) `--portalgo` `--portal` `--mapopen` `--atshrine` `--revealall` `--shrines=N`.
+
+## 통합 개편: 3직업 · 3층 던전 · 비룡 둥지 · 황금 목장 · 5칸 장비 · 러쉬 인챈트 · 옷장
+
+**직업**: 대검·활·지팡이 3종(쌍단검·해머 삭제). 숫자 키 1~3으로 그 직업의 가장 좋은 무기를 든다(`Game.switch_class`).
+예전 저장의 쌍단검·해머는 같은 등급·강화의 대검으로, 장신구는 치명타 반지로 바뀐다(`Game.from_save`, 저장 버전 2).
+
+**던전**: 한 판 = 지하 1→2→3층. 층마다 본길(시작 → 전투 방 4 → 계단/보스) + 측면 방(타로 제단 2, 필드 신단 2, 보물 방, 정화의 샘,
+피의 석상, 2~3층은 비룡 둥지)으로 13~14방. 층 이동은 `DungeonRun._next_floor()`가 `Game.run["carry"]`에 전리품·체력을 싣고 씬을 다시 연다.
+3층 보스를 잡으면 방 가운데에 귀환 차원문(`DungeonSpot` kind `exit`)이 열리고 E로 정산한다. 보스가 없는 깊이는 그 막 최종 보스의 '그림자'(체력 50%)가 나온다.
+길찾기는 NavigationRegion2D가 아니라 기존 AStarGrid2D 격자를 그대로 쓴다.
+
+**E로 쓰는 것**: `scripts/DungeonSpot.gd` 한 클래스(fshrine·fountain·treasure·blood·stairs·exit·sign). 신단 버프는 `Game.run["buffs"]`(초 단위).
+
+**비룡 둥지**: `gear.dragons`(붉은·푸른·폭풍). 막 최종 보스 그림을 1.7배로 키우고 `Boss.PATTERNS["dragon_*"]`(breath/breath3 추가)를 쓴다.
+고유 장비(`gear.uniques`, `item["unique"]`)와 저주받은 주문서를 떨어뜨린다. 자동 봇은 `--lair`를 줘야 들어간다.
+
+**황금 목장**: `Game.start_ranch()`(히든 던전 열쇠 1개, 월드맵의 R 버튼). 스테이지 사전은 `Game.ranch_stage()`가 만들며 `mode: "ranch"`.
+
+**장비**: 장착 칸 `weapon·armor·ring1·ring2·earring`. 옵션은 `item["opts"]`, 합계는 `Game.gear(key)`(강화 +1마다 ×1.1, 옷장 도감 보너스 포함).
+장비 상자는 없어지고 `FieldDrop` kind `gear·scroll·cosmetic`이 바닥에 직접 떨어진다(장비는 밟아야 줍는다).
+
+**인챈트**: `Game.enchant(uid, scroll)`. 바르기 직전 수치가 안전 수치(무기·갑옷 6, 장신구 3) 이하면 실패 없음, 그 위는 확률 판정 → 실패면 파괴.
+통과하면 주문서 변동폭 적용(하한 +0). 결과는 함수 안에서 곧바로 저장한다. 테스트용 `--enchantroll=`, `--enchantdelta=`.
+
+**옷장**: `scripts/Wardrobe.gd`(모자 6종 픽셀 그림, 염색 셰이더), `scripts/WardrobeUI.gd`(옷장 거울 또는 O 키).
+염색 셰이더의 색조 범위는 기본 주인공 그림(방랑자의 옷) 실측값이라 다른 갑옷 외형에서는 일부만 물든다.
+
+**검증**: `--scene=town --geartest`(자가 검사 30항목), `--run=<stage> --floor=3 --bossonly`(보스전 시간), `--run=ranch --unlockall`, `--goto=sign --dropshow`(캡처).

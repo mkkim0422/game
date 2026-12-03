@@ -59,6 +59,40 @@ func _icons(at: Callable, clip: Rect2) -> void:
 			var p2: Vector2 = at.call(door)
 			if clip.has_point(p2):
 				_skull(p2)
+	for sp in dungeon._spots:
+		if not is_instance_valid(sp) or (sp.used and sp.kind != "sign") or not dungeon.map_seen(sp.position):
+			continue
+		var q: Vector2 = at.call(sp.position)
+		if not clip.has_point(q):
+			continue
+		match sp.kind:
+			"fshrine":      # 필드 신단: 버프 색 마름모
+				draw_colored_polygon(PackedVector2Array([q + Vector2(0, -5), q + Vector2(4, 0), q + Vector2(0, 5), q + Vector2(-4, 0)]), Color(0.05, 0.05, 0.08))
+				draw_colored_polygon(PackedVector2Array([q + Vector2(0, -4), q + Vector2(3, 0), q + Vector2(0, 4), q + Vector2(-3, 0)]), sp.color)
+			"fountain":
+				draw_circle(q, 4.0, Color(0.05, 0.1, 0.2))
+				draw_circle(q, 3.0, Color(0.35, 0.75, 1.0))
+			"treasure":
+				draw_rect(Rect2(q - Vector2(4, 3), Vector2(8, 6)), Color(0.2, 0.12, 0.0))
+				draw_rect(Rect2(q - Vector2(3, 2), Vector2(6, 4)), Color(1.0, 0.82, 0.25))
+			"blood":
+				draw_rect(Rect2(q - Vector2(3, 5), Vector2(6, 10)), Color(0.2, 0.0, 0.0))
+				draw_rect(Rect2(q - Vector2(2, 4), Vector2(4, 8)), Color(0.85, 0.12, 0.15))
+			"stairs":       # 다음 층 계단: 흰 계단 모양
+				draw_rect(Rect2(q - Vector2(5, 5), Vector2(10, 10)), Color(0.05, 0.05, 0.08))
+				for i in 3:
+					draw_rect(Rect2(q + Vector2(-4 + i * 3, 1 - i * 3), Vector2(8 - i * 3, 3)), Color(0.95, 0.95, 0.9))
+			"exit":
+				draw_circle(q, 5.0, Color(0.3, 0.2, 0.0))
+				draw_arc(q, 4.0, -_t * 4.0, -_t * 4.0 + 4.6, 10, Color(1.0, 0.85, 0.3), 1.5)
+			"sign":         # 비룡 둥지: 뿔 달린 머리
+				draw_colored_polygon(PackedVector2Array([q + Vector2(-6, -6), q + Vector2(-2, -1), q + Vector2(2, -1), q + Vector2(6, -6), q + Vector2(4, 4), q + Vector2(-4, 4)]), Color(0.1, 0.02, 0.02))
+				draw_colored_polygon(PackedVector2Array([q + Vector2(-4, -4), q + Vector2(-1, 0), q + Vector2(1, 0), q + Vector2(4, -4), q + Vector2(3, 3), q + Vector2(-3, 3)]), sp.color)
+	for dr in get_tree().get_nodes_in_group("drops"):      # 전설 이상 전리품: 별
+		if dr is FieldDrop and dr.shiny() and dr.landed():
+			var q2: Vector2 = at.call(dr.global_position)
+			if clip.has_point(q2):
+				_star(q2, 6.0 + sin(_t * 6.0), dr._pillar_color())
 	var portal: Vector2 = dungeon.portal_pos()
 	if portal != Vector2.INF:
 		var p3: Vector2 = at.call(portal)

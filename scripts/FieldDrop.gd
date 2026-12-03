@@ -16,6 +16,7 @@ var id := ""
 var amount := 1
 var grade := ""
 var label := ""               # 주웠을 때 머리 위에 띄울 글
+var item: Dictionary = {}     # kind == "gear" 이면 장비 한 점
 var target: Node2D = null
 var bounds := Rect2()         # 이 방 밖으로는 튕겨 나가지 않는다
 var on_collect: Callable
@@ -40,6 +41,7 @@ static func spawn(parent: Node, pos: Vector2, p: Dictionary) -> FieldDrop:
 	d.amount = int(p.get("amount", 1))
 	d.grade = p.get("grade", "")
 	d.label = p.get("label", "")
+	d.item = p.get("item", {})
 	d.target = p.get("target", null)
 	d.bounds = p.get("bounds", Rect2())
 	d.on_collect = p.get("on_collect", Callable())
@@ -62,10 +64,29 @@ func _ready() -> void:
 			_tex = Game.material_icon("rune")
 		"chest":
 			_tex = CHEST
+		"gear":
+			_tex = Game.item_icon(item)
+		"cosmetic":
+			_tex = Wardrobe.hat_texture(id)
+
+
+## 장비는 직접 밟아야 줍는다(멀리서 빨려 오지 않는다)
+func heavy() -> bool:
+	return kind == "gear"
+
+
+## 전설 이상(고유 포함): 빛기둥이 더 높고 미니맵에 별로 찍힌다
+func shiny() -> bool:
+	return (kind == "gear" or kind == "cosmetic") and (grade == "legendary" or grade == "mythic")
+
+
+func landed() -> bool:
+	return _landed >= 0.0 and not _pull and not _done
 
 
 func pull_all() -> void:
-	_all = true
+	if not heavy():
+		_all = true
 
 
 func _process(delta: float) -> void:
@@ -97,7 +118,7 @@ func _process(delta: float) -> void:
 	if target == null or not is_instance_valid(target) or target.get("dead") == true:
 		return
 	var to := target.global_position - global_position
-	if _landed >= MAGNET_DELAY and (_all or to.length() <= MAGNET_RANGE):
+	if _landed >= MAGNET_DELAY and (_all or to.length() <= (22.0 if heavy() else MAGNET_RANGE)):
 		_pull = true
 	if _pull:
 		_speed = minf(_speed + 1100.0 * delta, 640.0)
@@ -111,6 +132,8 @@ func _process(delta: float) -> void:
 
 
 func _pillar_color() -> Color:
+	if String(item.get("unique", "")) != "":
+		return Color(Game.combat["gear"]["unique_color"])
 	return Game.GRADE_COLOR.get(grade, Color.WHITE)
 
 
@@ -122,7 +145,7 @@ func _draw() -> void:
 		# 등급 색 픽셀 빛기둥: 위로 갈수록 가늘고 옅은 네모 띠를 쌓는다
 		var c := _pillar_color()
 		var rise := minf(1.0, _landed / 0.25)
-		var rows := 9
+		var rows := 16 if shiny() else 9
 		for i in rows:
 			var k := float(i) / rows
 			var w := lerpf(9.0, 3.0, k) + (1.0 if int(_t * 10.0 + i) % 3 == 0 else 0.0)
@@ -150,6 +173,21 @@ func _draw() -> void:
 			draw_rect(Rect2(at + Vector2(-4.0 * squash, -4), Vector2(8.0 * squash, 8)), Color(0.6, 0.38, 0.05))
 			draw_rect(Rect2(at + Vector2(-3.0 * squash, -3), Vector2(6.0 * squash, 6)), Color(1.0, 0.82, 0.25))
 			draw_rect(Rect2(at + Vector2(-1.0 * squash, -2), Vector2(2.0 * squash, 2)), Color(1, 1, 0.8))
+		"scroll":
+			var sc := Color(0.6, 0.85, 1.0) if id == "scroll_blessed" else (Color(0.75, 0.3, 0.9) if id == "scroll_cursed" else Color(0.95, 0.9, 0.75))
+			draw_rect(Rect2(at + Vector2(-5, -6), Vector2(10, 12)), Color(0.2, 0.14, 0.08))
+			draw_rect(Rect2(at + Vector2(-4, -5), Vector2(8, 10)), Color(0.93, 0.87, 0.7))
+			draw_rect(Rect2(at + Vector2(-2, -3), Vector2(4, 2)), sc)
+			draw_rect(Rect2(at + Vector2(-2, 1), Vector2(4, 2)), sc)
+		"cosmetic":
+			if _tex != null:
+				draw_texture_rect(_tex, Rect2(at - Vector2(10, 10), Vector2(20, 16)), false)
+			else:      # 염색약 병
+				var dc := Wardrobe.dye_color(id)
+				draw_rect(Rect2(at + Vector2(-4, -3), Vector2(8, 9)), Color(0.07, 0.06, 0.08))
+				draw_rect(Rect2(at + Vector2(-3, -2), Vector2(6, 7)), dc)
+				draw_rect(Rect2(at + Vector2(-2, -7), Vector2(4, 4)), Color(0.8, 0.8, 0.85))
+				draw_rect(Rect2(at + Vector2(-2, -1), Vector2(1, 3)), Color(1, 1, 1, 0.7))
 		"key":
 			draw_circle(at + Vector2(-3, 0), 3.5, Color(0.2, 0.75, 0.9))
 			draw_circle(at + Vector2(-3, 0), 1.5, Color(0.05, 0.1, 0.15))

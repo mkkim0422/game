@@ -16,6 +16,9 @@ const PATTERNS := {
 	"elite_goblin_chief": [["fan", "charge", "summon"], ["fan", "charge", "summon", "barrage"]],
 	"drowned_king": [["cone", "charge", "summon"], ["cone3", "charge", "shockwave3", "summon"]],
 	"forge_warden": [["slam", "lines3", "summon"], ["slam3", "lines3", "lava", "summon"]],
+	"dragon_red": [["breath", "slam", "charge"], ["breath3", "slam3", "lava", "charge"]],
+	"dragon_blue": [["breath", "lines3", "shockwave3"], ["breath3", "lines3", "shockwave3", "slam3"]],
+	"dragon_storm": [["breath", "barrage", "lines3", "slam3"], ["breath3", "barrage", "lines3", "slam3", "shockwave3"]],
 	"spire_eye": [["lines3", "slam", "barrage"], ["lines3", "slam3", "barrage", "fan"], ["lines3", "slam3", "barrage", "summon", "shockwave3"]],
 }
 const BY_BASE := {
@@ -113,6 +116,23 @@ func _run(pattern: String) -> void:
 				Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "cone", "dir": to, "arc": 100.0, "radius": hit_radius + 75.0,
 					"dur": (0.75 if i == 0 else 0.45) * quick, "color": element_color, "on_fire": _strike.bind(1.0 if pattern == "cone" else 0.7)})
 				await _wait((0.75 if i == 0 else 0.45) * quick + 0.2)
+		"breath", "breath3":
+			# 비룡의 브레스: 길고 좁은 부채꼴. 2페이즈는 좌우로 쓸며 세 번 뿜고, 끝난 자리에 불·서리 장판이 남는다
+			say("브레스!", element_color)
+			var sweep: Array = [-0.55, 0.0, 0.55] if pattern == "breath3" else [0.0]
+			if randf() < 0.5:
+				sweep.reverse()
+			for a in sweep:
+				if not _alive():
+					break
+				Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "cone", "dir": to.rotated(a), "arc": 48.0, "radius": hit_radius + 210.0,
+					"dur": 0.8 * quick, "color": element_color, "on_fire": _strike.bind(1.15)})
+				await _wait((0.8 if pattern == "breath" else 0.5) * quick)
+			await _wait(0.5)
+			if _alive() and dungeon != null and pattern == "breath3":
+				Telegraph.spawn(fx(), {"caster": self, "pos": player.global_position, "shape": "circle", "radius": 70.0, "dur": 0.9 * quick,
+					"color": element_color, "on_fire": _strike.bind(0.9)})
+				await _wait(0.9 * quick)
 		"charge":
 			var length := 230.0
 			Telegraph.spawn(fx(), {"caster": self, "pos": global_position, "shape": "line", "dir": to, "length": length, "width": hit_radius * 2.0 + 8.0,

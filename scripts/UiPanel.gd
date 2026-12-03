@@ -81,6 +81,20 @@ func text(parent: Control, value: String, pos: Vector2, color := Color.WHITE, wi
 	return l
 
 
+## 여러 줄로 접히는 글(폭을 넘으면 줄바꿈, 높이를 넘으면 잘린다)
+func para(parent: Control, value: String, rect: Rect2, color := Color.WHITE) -> Label:
+	var l := Game.label(value, 12, color)
+	l.add_theme_constant_override("line_spacing", -2)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(rect.size.x, 0)
+	l.clip_text = true
+	parent.add_child(l)
+	l.position = rect.position
+	l.size = rect.size
+	return l
+
+
 func button(parent: Control, value: String, rect: Rect2, on_press: Callable, primary := false) -> Button:
 	var b := Button.new()
 	b.text = value

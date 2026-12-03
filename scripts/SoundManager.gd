@@ -122,6 +122,8 @@ func _build() -> void:
 	sounds["card"] = _mix([_tone(0.06, 2600, 700, "noise", 0.2, 7.0), _tone(0.09, 210, 120, "tri", 0.3, 5.0)])
 	sounds["confirm"] = _mix([_seq([_tone(0.05, 1175, 1175, "tri", 0.3, 1.0), _tone(0.24, 1760, 1760, "tri", 0.32, 3.5)]),
 		_tone(0.28, 3520, 3520, "tri", 0.07, 4.0)])
+	sounds["shatter"] = _mix([_tone(0.3, 2400, 300, "noise", 0.55, 3.0), _tone(0.22, 900, 120, "square", 0.3, 4.0)])
+	sounds["bell"] = _mix([_tone(0.9, 392, 388, "tri", 0.5, 2.2), _tone(0.9, 784, 780, "tri", 0.22, 3.0), _tone(0.5, 1176, 1170, "tri", 0.1, 4.0)])
 	sounds["clang"] = _mix([_tone(0.1, 2700, 2000, "square", 0.16, 3.0), _tone(0.05, 5200, 1600, "noise", 0.2, 4.0)])
 	sounds["deny"] = _mix([_tone(0.08, 200, 150, "square", 0.22, 2.5, 0.3)])
 

@@ -475,7 +475,7 @@
       "name": "대장간 강화",
       "min": 0,
       "max": 15,
-      "mult_per_step": 1.12,
+      "mult_per_step": 1.1,
       "applies_to": {
         "weapon": [
           "attack"
@@ -613,7 +613,7 @@
       "name": "대검",
       "class": "warrior",
       "class_name": "전사",
-      "role": "근접 광역 브루저 / 맞히면 적의 공격을 끊고, 휘두르는 동안 덜 아프다",
+      "role": "전사 / 넓게 베고, 맞히면 적의 공격을 끊고, 휘두르는 동안 덜 아프다",
       "base_attack": 24,
       "icons": {
         "common": "res://assets/icons/weapons/weaponsheet_icon_r0_c0.png",
@@ -675,7 +675,7 @@
         "wave_speed": 330,
         "note": "조준 방향으로 한 번 크게 내려찍고(전방 부채꼴) 초승달 검기를 날려 먼 적까지 벤다. 검기는 관통하며, 내려찍기에 맞은 적은 검기에 또 맞지 않는다"
       },
-      "basic_dps_mult": 2.603,
+      "basic_dps_mult": 3.2,
       "form_runes": [
         {
           "id": "gs_form_execution",
@@ -728,14 +728,17 @@
         "swing_damage_reduction": 0.25,
         "stagger": 0.35,
         "knockback": 22,
-        "note": "기본 공격 적중 시 0.35초 경직(예고 중이던 공격이 끊긴다)과 넉백. 검을 휘두르는 동안 받는 피해 -25%"
+        "note": "이동 속도 +8%, 치명타 확률 +10%, 치명타 배율 2.2배. 기본 공격 적중 시 0.35초 경직과 넉백, 휘두르는 동안 받는 피해 -25%. 콤보 3타를 맞히면 대시 즉시 초기화",
+        "move_speed": 0.08,
+        "crit_chance": 0.1,
+        "crit_mult": 0.7
       }
     },
     "bow": {
       "name": "활",
       "class": "archer",
       "class_name": "궁수",
-      "role": "원거리 단일 / 사거리가 길지만 쏘는 동안 느려지고, 화살이 떨어지며, 붙으면 위험하다",
+      "role": "궁수 / 사거리가 길지만 쏘는 동안 느려지고, 화살이 떨어지며, 붙으면 위험하다",
       "base_attack": 14,
       "icons": {
         "common": "res://assets/icons/bows/archer_icon_r0_c0.png",
@@ -766,14 +769,14 @@
         "type": "projectile",
         "hold_to_charge": true,
         "tap": {
-          "damage": 1.6,
+          "damage": 3.2,
           "speed": 420,
           "range": 300,
           "interval": 0.38
         },
         "full_charge": {
           "charge_time": 0.8,
-          "damage": 2.4,
+          "damage": 4.8,
           "speed": 600,
           "range": 420,
           "pierce": 2
@@ -785,13 +788,13 @@
         "input": "right_click",
         "type": "ground_target_aoe",
         "cooldown": 9.0,
-        "damage": 0.5,
+        "damage": 1.0,
         "ticks": 6,
         "duration": 1.5,
         "radius": 60,
         "cast_range": 260
       },
-      "basic_dps_mult": 2.105,
+      "basic_dps_mult": 3.2,
       "form_runes": [
         {
           "id": "bow_form_split",
@@ -847,137 +850,17 @@
           "max": 6,
           "regen_interval": 0.75,
           "shot_cost": 1,
-          "skill_cost": 3
+          "skill_cost": 3,
+          "regen_per_enhance": 0.06
         },
         "note": "쏜 뒤 0.45초 동안 이동 속도 -30%. 화살통 6발, 0.75초마다 1발 회복, 우클릭은 3발 소모. 근접 공격에 맞으면 피해 +15%"
-      }
-    },
-    "daggers": {
-      "name": "쌍단검",
-      "class": "assassin",
-      "class_name": "암살자",
-      "role": "근접 암살자 / 사거리가 짧고 약하지만 가장 빠르고 치명타가 크다",
-      "base_attack": 9,
-      "icons": {
-        "common": "res://assets/icons/weapons/weaponsheet_icon_r0_c5.png",
-        "uncommon": "res://assets/icons/weapons/weaponsheet_icon_r0_c6.png",
-        "rare": "res://assets/icons/weapons/weaponsheet_icon_r0_c7.png",
-        "legendary": "res://assets/icons/weapons/weaponsheet_icon_r0_c8.png",
-        "mythic": "res://assets/icons/weapons/weaponsheet_icon_r0_c9.png"
-      },
-      "pivot": {
-        "offset": [
-          0,
-          -12
-        ],
-        "rest_angle": -20,
-        "swing_arc": 70,
-        "dual": true
-      },
-      "passive": {
-        "backstab_mult": 1.5,
-        "move_speed": 0.15,
-        "dash_cooldown": -0.25,
-        "crit_chance": 0.15,
-        "crit_mult": 1.0,
-        "note": "등 뒤 120도 공격 1.5배. 이동 속도 +15%, 대시 재사용 대기시간 -25%, 치명타 확률 +15%, 치명타 배율 +1.0(2.5배)"
-      },
-      "basic_attack": {
-        "id": "dg_flurry",
-        "name": "난도질",
-        "input": "left_click",
-        "type": "melee_arc",
-        "combo": [
-          {
-            "damage": 0.85,
-            "arc": 70,
-            "range": 30,
-            "windup": 0.05,
-            "recover": 0.1
-          },
-          {
-            "damage": 0.85,
-            "arc": 70,
-            "range": 30,
-            "windup": 0.05,
-            "recover": 0.1
-          },
-          {
-            "damage": 0.85,
-            "arc": 70,
-            "range": 30,
-            "windup": 0.05,
-            "recover": 0.1
-          },
-          {
-            "damage": 1.7,
-            "arc": 90,
-            "range": 34,
-            "windup": 0.08,
-            "recover": 0.22,
-            "lunge": 20
-          }
-        ]
-      },
-      "skill": {
-        "id": "dg_shadowstep",
-        "name": "그림자 걸음",
-        "input": "right_click",
-        "type": "blink_strike",
-        "cooldown": 5.0,
-        "blink_range": 130,
-        "damage": 1.8,
-        "note": "가장 가까운 적의 등 뒤로 순간이동, 다음 공격 1회 확정 치명타"
-      },
-      "basic_dps_mult": 4.0,
-      "form_runes": [
-        {
-          "id": "dg_form_fan",
-          "name": "칼날 부채의 룬",
-          "effect": "순간이동 대신 주변 360도로 단검 12개 투척",
-          "change": {
-            "type": "projectile_ring",
-            "count": 12,
-            "damage": 0.7,
-            "range": 150
-          }
-        },
-        {
-          "id": "dg_form_chain",
-          "name": "연쇄 암습의 룬",
-          "effect": "가까운 적 최대 3명의 등 뒤로 차례로 순간이동하며 벰",
-          "change": {
-            "type": "blink_chain",
-            "targets": 3,
-            "damage": 1.2,
-            "blink_range": 130,
-            "cooldown": 6.5
-          }
-        },
-        {
-          "id": "dg_form_smoke",
-          "name": "연막의 룬",
-          "effect": "발밑에 3초 연막. 안의 적은 대상을 잃고 나는 공격 속도 +30%",
-          "change": {
-            "type": "zone_buff",
-            "radius": 64,
-            "duration": 3.0,
-            "attack_speed": 0.3,
-            "enemy_lose_target": true
-          }
-        }
-      ],
-      "mythic_skill": {
-        "id": "dg_mythic",
-        "name": "천 개의 그림자",
-        "effect": "난도질 4타째에 분신이 같은 공격을 한 번 더 따라 함"
       }
     },
     "staff": {
       "name": "원소 지팡이",
       "class": "mage",
       "class_name": "마법사",
-      "role": "원거리 광역 제어 / 상태이상과 폭발 범위가 크지만 시전 중 느려지고, 마나가 떨어지며, 붙으면 위험하다",
+      "role": "마법사 / 상태이상과 폭발 범위가 크지만 시전 중 느려지고, 마나가 떨어지며, 붙으면 위험하다",
       "base_attack": 12,
       "icons": {
         "common": "res://assets/icons/weapons/weaponsheet_icon_r1_c0.png",
@@ -1007,7 +890,8 @@
           "max": 100,
           "regen_per_sec": 18,
           "shot_cost": 10,
-          "skill_cost": 35
+          "skill_cost": 35,
+          "regen_per_enhance": 0.06
         }
       },
       "basic_attack": {
@@ -1015,7 +899,7 @@
         "name": "원소 탄환",
         "input": "left_click",
         "type": "projectile",
-        "damage": 1.4,
+        "damage": 2.8,
         "speed": 300,
         "range": 280,
         "interval": 0.5,
@@ -1027,12 +911,12 @@
         "input": "right_click",
         "type": "self_aoe",
         "cooldown": 8.0,
-        "damage": 2.6,
+        "damage": 5.2,
         "radius": 96,
         "windup": 0.35,
         "knockback": 90
       },
-      "basic_dps_mult": 2.0,
+      "basic_dps_mult": 3.2,
       "form_runes": [
         {
           "id": "st_form_meteor",
@@ -1078,121 +962,6 @@
         "id": "st_mythic",
         "name": "원소의 화신",
         "effect": "원소 탄환이 적중할 때마다 15% 확률로 원소 폭발이 무료로 발동"
-      }
-    },
-    "hammer": {
-      "name": "전투 해머",
-      "class": "guardian",
-      "class_name": "수호자",
-      "role": "근접 탱커 / 가장 느리지만 한 방이 가장 세고, 맞힐 때마다 보호막이 쌓인다",
-      "base_attack": 30,
-      "icons": {
-        "common": "res://assets/icons/weapons/weaponsheet_icon_r2_c0.png",
-        "uncommon": "res://assets/icons/weapons/weaponsheet_icon_r2_c1.png",
-        "rare": "res://assets/icons/weapons/weaponsheet_icon_r2_c2.png",
-        "legendary": "res://assets/icons/weapons/weaponsheet_icon_r2_c3.png",
-        "mythic": "res://assets/icons/weapons/weaponsheet_icon_r2_c4.png"
-      },
-      "pivot": {
-        "offset": [
-          0,
-          -14
-        ],
-        "rest_angle": -60,
-        "swing_arc": 110,
-        "overhead": true
-      },
-      "passive": {
-        "damage_taken_mult": 0.85,
-        "shield_on_hit_ratio": 0.04,
-        "shield_cap_ratio": 0.3,
-        "hit_stun": 0.25,
-        "note": "받는 피해 -15%. 기본 공격이 적중할 때마다(한 번 휘두를 때 1회) 최대 체력 4%의 보호막(최대 30%), 맞은 적은 0.25초 기절"
-      },
-      "basic_attack": {
-        "id": "hm_smash",
-        "name": "내려찍기",
-        "input": "left_click",
-        "type": "melee_arc",
-        "combo": [
-          {
-            "damage": 1.4,
-            "arc": 90,
-            "range": 44,
-            "windup": 0.22,
-            "recover": 0.34,
-            "stagger": 0.2
-          },
-          {
-            "damage": 2.4,
-            "arc": 360,
-            "range": 48,
-            "windup": 0.36,
-            "recover": 0.5,
-            "stun": 0.6
-          }
-        ]
-      },
-      "skill": {
-        "id": "hm_bulwark",
-        "name": "수호의 일격",
-        "input": "right_click",
-        "type": "guard_counter",
-        "cooldown": 8.0,
-        "guard_duration": 1.0,
-        "damage_reduction": 0.8,
-        "counter": {
-          "damage": 2.4,
-          "radius": 60,
-          "stun": 1.0
-        },
-        "note": "방어 중 피격되면 즉시 반격, 피격되지 않으면 약한 강타(피해 1.0)"
-      },
-      "basic_dps_mult": 2.254,
-      "form_runes": [
-        {
-          "id": "hm_form_leap",
-          "name": "도약의 룬",
-          "effect": "방어 대신 마우스 위치로 뛰어올라 착지 강타",
-          "change": {
-            "type": "leap_slam",
-            "leap_range": 160,
-            "damage": 2.6,
-            "radius": 60,
-            "stun": 0.8
-          }
-        },
-        {
-          "id": "hm_form_shockwave",
-          "name": "균열의 룬",
-          "effect": "방어 대신 전방 직선으로 뻗는 균열. 맞은 적 기절",
-          "change": {
-            "type": "ground_line",
-            "damage": 2.2,
-            "hits": 1,
-            "length": 200,
-            "width": 40,
-            "stun": 0.7
-          }
-        },
-        {
-          "id": "hm_form_aegis",
-          "name": "성역의 룬",
-          "effect": "4초간 성역 전개. 안에서 받는 피해 -50%, 끝날 때 막아낸 피해만큼 폭발",
-          "change": {
-            "type": "zone_guard",
-            "radius": 72,
-            "duration": 4.0,
-            "damage_reduction": 0.5,
-            "release_ratio": 1.0,
-            "release_min_damage": 1.5
-          }
-        }
-      ],
-      "mythic_skill": {
-        "id": "hm_mythic",
-        "name": "대지의 심판",
-        "effect": "기절한 적에게 주는 피해 +60%, 기절한 적 처치 시 주변에 기절 0.5초 전파"
       }
     }
   },
@@ -1806,9 +1575,7 @@
           "combo_finisher_damage": 0.5
         },
         "requires_weapon": [
-          "greatsword",
-          "daggers",
-          "hammer"
+          "greatsword"
         ],
         "max_stacks": 2
       },
@@ -2225,7 +1992,7 @@
       "attack_mult": 0.1
     },
     "trinket": {
-      "name": "반지",
+      "name": "장신구",
       "crit_chance": {
         "common": 0.02,
         "uncommon": 0.04,
@@ -2242,9 +2009,7 @@
       "weapons": [
         "greatsword",
         "bow",
-        "daggers",
-        "staff",
-        "hammer"
+        "staff"
       ]
     }
   },
@@ -2394,14 +2159,481 @@
         "mythic": 0.5
       },
       "gear_slot_weights": {
-        "weapon": 50,
-        "armor": 30,
-        "trinket": 20
+        "weapon": 40,
+        "armor": 25,
+        "ring": 20,
+        "earring": 15
       },
       "material_grade": {
         "ember": "rare",
         "heart": "legendary"
+      },
+      "gear_drop_chance": {
+        "boss": 1.0,
+        "elite": 0.45,
+        "normal": 0.07
+      },
+      "scroll_chance": {
+        "normal": 0.035,
+        "elite": 0.3
+      },
+      "dye_chance": 0.012,
+      "hat_chance": 0.006,
+      "smart_drop": 0.7
+    }
+  },
+  "gear": {
+    "note": "5슬롯(무기·갑옷·반지2·귀걸이) 장비의 랜덤 옵션, 러쉬 인챈트 규칙, 고유 장비, 주문서·염색약·모자",
+    "enchant": {
+      "safe": {
+        "weapon": 6,
+        "armor": 6,
+        "ring": 3,
+        "earring": 3
+      },
+      "chance_main": [
+        0.5,
+        0.35,
+        0.2,
+        0.1
+      ],
+      "chance_accessory": [
+        0.5,
+        0.3,
+        0.15
+      ],
+      "option_per_step": 0.1,
+      "aura": [
+        {
+          "at": 7,
+          "name": "푸른 오라",
+          "color": "#5ab4ff",
+          "size": 1.1
+        },
+        {
+          "at": 9,
+          "name": "황금 오라",
+          "color": "#ffd24a",
+          "size": 1.2
+        },
+        {
+          "at": 11,
+          "name": "붉은 신화 오라",
+          "color": "#ff4a4a",
+          "size": 1.3
+        }
+      ]
+    },
+    "scrolls": {
+      "scroll_normal": {
+        "name": "일반 강화 주문서",
+        "min": 1,
+        "max": 1
+      },
+      "scroll_blessed": {
+        "name": "축복받은 강화 주문서",
+        "min": 1,
+        "max": 3
+      },
+      "scroll_cursed": {
+        "name": "저주받은 강화 주문서",
+        "min": -1,
+        "max": 4
       }
+    },
+    "items": {
+      "broken_crystal": {
+        "name": "부서진 에테르 결정"
+      },
+      "hidden_key": {
+        "name": "히든 던전 열쇠"
+      }
+    },
+    "option_names": {
+      "attack_pct": "공격력",
+      "attack_speed": "공격 속도",
+      "crit_chance": "치명타 확률",
+      "crit_mult": "치명타 배율",
+      "lifesteal": "적중 시 체력 흡수",
+      "skill_cdr": "스킬 쿨타임 감소",
+      "regen": "화살·마나 회복 속도",
+      "max_hp_pct": "최대 체력",
+      "armor_pct": "방어도",
+      "drop_rate": "아이템 드랍률",
+      "gold_gain": "골드 획득량",
+      "xp_gain": "경험치 획득량",
+      "boss_dr": "보스 피해 감소",
+      "elem_dr": "원소 피해 감소",
+      "move_speed": "이동 속도"
+    },
+    "options": {
+      "ring": {
+        "base": {
+          "attack_pct": 0.03
+        },
+        "pool": {
+          "attack_speed": 0.04,
+          "crit_chance": 0.03,
+          "lifesteal": 0.008,
+          "skill_cdr": 0.04,
+          "regen": 0.08
+        }
+      },
+      "earring": {
+        "base": {
+          "max_hp_pct": 0.04,
+          "armor_pct": 0.04
+        },
+        "pool": {
+          "drop_rate": 0.05,
+          "gold_gain": 0.08,
+          "xp_gain": 0.06,
+          "boss_dr": 0.03,
+          "elem_dr": 0.04
+        }
+      },
+      "weapon": {
+        "base": {},
+        "pool": {
+          "attack_speed": 0.04,
+          "crit_chance": 0.03,
+          "lifesteal": 0.008,
+          "crit_mult": 0.12
+        }
+      },
+      "armor": {
+        "base": {},
+        "pool": {
+          "max_hp_pct": 0.05,
+          "boss_dr": 0.03,
+          "elem_dr": 0.04,
+          "move_speed": 0.03
+        }
+      }
+    },
+    "act_mult": [
+      1.0,
+      1.3,
+      1.7
+    ],
+    "grade_mult": {
+      "common": 1.0,
+      "uncommon": 1.15,
+      "rare": 1.3,
+      "legendary": 1.6,
+      "mythic": 2.0
+    },
+    "lines": {
+      "ring": {
+        "common": [
+          1,
+          1
+        ],
+        "uncommon": [
+          1,
+          2
+        ],
+        "rare": [
+          2,
+          2
+        ],
+        "legendary": [
+          2,
+          3
+        ],
+        "mythic": [
+          3,
+          3
+        ]
+      },
+      "earring": {
+        "common": [
+          1,
+          1
+        ],
+        "uncommon": [
+          1,
+          2
+        ],
+        "rare": [
+          2,
+          2
+        ],
+        "legendary": [
+          2,
+          3
+        ],
+        "mythic": [
+          3,
+          3
+        ]
+      },
+      "weapon": {
+        "common": [
+          0,
+          0
+        ],
+        "uncommon": [
+          0,
+          0
+        ],
+        "rare": [
+          0,
+          1
+        ],
+        "legendary": [
+          1,
+          1
+        ],
+        "mythic": [
+          2,
+          2
+        ]
+      },
+      "armor": {
+        "common": [
+          0,
+          0
+        ],
+        "uncommon": [
+          0,
+          0
+        ],
+        "rare": [
+          0,
+          1
+        ],
+        "legendary": [
+          1,
+          1
+        ],
+        "mythic": [
+          2,
+          2
+        ]
+      }
+    },
+    "uniques": {
+      "u_red_sword": {
+        "name": "붉은 비룡의 심장검",
+        "slot": "weapon",
+        "cls": "greatsword",
+        "grade": "legendary",
+        "element": "fire",
+        "opts": {
+          "attack_pct": 0.12,
+          "crit_chance": 0.08,
+          "lifesteal": 0.02
+        }
+      },
+      "u_red_armor": {
+        "name": "붉은 비늘 흉갑",
+        "slot": "armor",
+        "grade": "legendary",
+        "opts": {
+          "max_hp_pct": 0.15,
+          "elem_dr": 0.12,
+          "boss_dr": 0.06
+        }
+      },
+      "u_blue_staff": {
+        "name": "푸른 비룡의 서리지팡이",
+        "slot": "weapon",
+        "cls": "staff",
+        "grade": "legendary",
+        "element": "frost",
+        "opts": {
+          "attack_pct": 0.1,
+          "regen": 0.25,
+          "skill_cdr": 0.12
+        }
+      },
+      "u_blue_robe": {
+        "name": "서리비늘 예복",
+        "slot": "armor",
+        "grade": "legendary",
+        "opts": {
+          "armor_pct": 0.2,
+          "skill_cdr": 0.08,
+          "regen": 0.15
+        }
+      },
+      "u_storm_bow": {
+        "name": "폭풍비룡의 장궁",
+        "slot": "weapon",
+        "cls": "bow",
+        "grade": "legendary",
+        "element": "lightning",
+        "opts": {
+          "attack_speed": 0.15,
+          "crit_chance": 0.1,
+          "regen": 0.2
+        }
+      }
+    },
+    "unique_color": "#ff7a3c",
+    "dragons": {
+      "red": {
+        "name": "작열의 붉은 비룡",
+        "acts": [
+          1,
+          2
+        ],
+        "color": "#ff5a3a",
+        "element": "fire",
+        "drops": [
+          "u_red_sword",
+          "u_red_armor"
+        ],
+        "hp_mult": 1.6,
+        "damage_mult": 1.15
+      },
+      "blue": {
+        "name": "혹한의 푸른 비룡",
+        "acts": [
+          2,
+          3
+        ],
+        "color": "#5ac8ff",
+        "element": "frost",
+        "drops": [
+          "u_blue_staff",
+          "u_blue_robe"
+        ],
+        "hp_mult": 1.6,
+        "damage_mult": 1.15
+      },
+      "storm": {
+        "name": "심연의 폭풍 비룡",
+        "acts": [
+          3
+        ],
+        "color": "#b07aff",
+        "element": "lightning",
+        "drops": [
+          "u_storm_bow"
+        ],
+        "hp_mult": 1.9,
+        "damage_mult": 1.25
+      }
+    },
+    "dyes": {
+      "dye_moss": {
+        "name": "이끼 염색약",
+        "color": "#5f9a4a",
+        "special": false
+      },
+      "dye_rust": {
+        "name": "녹슨 구리 염색약",
+        "color": "#b5683a",
+        "special": false
+      },
+      "dye_sky": {
+        "name": "하늘 염색약",
+        "color": "#6fb4e8",
+        "special": false
+      },
+      "dye_plum": {
+        "name": "자두 염색약",
+        "color": "#8a4f9e",
+        "special": false
+      },
+      "dye_sand": {
+        "name": "모래 염색약",
+        "color": "#c9b07a",
+        "special": false
+      },
+      "dye_black": {
+        "name": "리얼 블랙 염색약",
+        "color": "#18181c",
+        "special": true
+      },
+      "dye_blood": {
+        "name": "블러드 레드 염색약",
+        "color": "#b00f1e",
+        "special": true
+      },
+      "dye_cobalt": {
+        "name": "딥 코발트 염색약",
+        "color": "#1438b8",
+        "special": true
+      },
+      "dye_white": {
+        "name": "퓨어 화이트 염색약",
+        "color": "#f4f4f8",
+        "special": true
+      },
+      "dye_gold": {
+        "name": "로열 골드 염색약",
+        "color": "#f2c230",
+        "special": true
+      }
+    },
+    "hats": {
+      "hat_hood": {
+        "name": "견습생 후드"
+      },
+      "hat_wizard": {
+        "name": "뾰족 마법사 모자"
+      },
+      "hat_feather": {
+        "name": "깃털 모자"
+      },
+      "hat_crown": {
+        "name": "황금 왕관"
+      },
+      "hat_dragon": {
+        "name": "비룡 뿔투구"
+      },
+      "hat_cow": {
+        "name": "황금 젖소 탈"
+      }
+    },
+    "collection": {
+      "drop_rate": 0.005,
+      "gold_gain": 0.01
+    },
+    "shrines": {
+      "xp": {
+        "name": "경험치의 신단",
+        "desc": "45초 동안 경험치 2배",
+        "color": "#7ad1ff",
+        "time": 45
+      },
+      "frenzy": {
+        "name": "광폭화의 신단",
+        "desc": "45초 동안 공격 속도 +40%, 화살·마나 무제한",
+        "color": "#ff6a4a",
+        "time": 45,
+        "attack_speed": 0.4
+      },
+      "wealth": {
+        "name": "재물의 신단",
+        "desc": "45초 동안 처치 시 골드 폭발",
+        "color": "#ffd24a",
+        "time": 45,
+        "coins": 5
+      }
+    },
+    "ranch": {
+      "name": "에테르 황금 목장",
+      "count": 80,
+      "hp_mult": 0.45,
+      "reward_mult": 3.0,
+      "key_cost": 1,
+      "scroll_blessed_chance": 0.06,
+      "hat_chance": 0.03,
+      "dye_chance": 0.05
+    },
+    "drops": {
+      "hidden_key_boss": 0.6,
+      "hidden_key_statue": 0.35,
+      "boss_mythic": 0.12,
+      "boss_shadow_hp": 0.5,
+      "boss_shadow_damage": 0.8,
+      "dragon_dye": 0.6,
+      "dragon_hat": 0.25,
+      "crown_chance": 0.15
     }
   }
 }
