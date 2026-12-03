@@ -33,6 +33,13 @@ var _frames: Array = []
 var _anim := 0.0
 var _dash_hit := false
 var _strafe := 1.0
+var _stuck_t := 0.0
+var _stuck_from := Vector2.ZERO
+var _halt_from := Vector2.ZERO
+var _wanted := false        # 이번 프레임에 걸으려고 했는가
+var _unstick := 0.0         # 끼었을 때: 이 시간 동안은 질러가지 않고 길찾기 칸을 따라간다
+var _halt_t := 0.0          # 걸으려는데 못 움직인 시간
+var _flip_cd := 0.0
 var _adds: Array = []
 var _aim := Vector2.RIGHT     # 플레이어를 향한 실제 방향(조준용). _think의 to는 계단을 거치는 '걸어갈 방향'이다
 var _same_level := true
@@ -100,9 +107,12 @@ func _speed() -> float:
 	return speed * m
 
 
-func _move(dir: Vector2, delta: float, mult := 1.0) -> void:
+## 걸음을 옮긴다. 벽에 막혀 거의 못 움직였으면 false
+func _move(dir: Vector2, delta: float, mult := 1.0) -> bool:
 	if dir == Vector2.ZERO:
-		return
+		return true
+	_wanted = true
+	var was := global_position
 	var step := dir.normalized() * _speed() * mult * delta
 	# 서로 겹치지 않게 살짝 밀어낸다
 	for other in get_tree().get_nodes_in_group("enemies"):
@@ -116,6 +126,7 @@ func _move(dir: Vector2, delta: float, mult := 1.0) -> void:
 	elif _free(Vector2(global_position.x, next.y)):
 		global_position.y = next.y
 	_anim += delta
+	return global_position.distance_to(was) > _speed() * mult * delta * 0.3
 
 
 ## 방 안이고 절벽 턱에 걸리지 않는 자리인가
@@ -133,9 +144,27 @@ func _go(state: String, time: float) -> void:
 	_st = time
 
 
+## 경직: 짧게 멈추고 뒤로 밀린다. 공격을 예고하던 중이면 그 공격이 끊긴다(대검 기본 공격)
+func stagger(seconds: float, push: Vector2) -> void:
+	if cc_immune:
+		seconds *= 0.3
+		push *= 0.3
+	stun(seconds)
+	if _state == "windup":
+		_go("recover", seconds + 0.2)
+		say("끊김", Color(1.0, 0.85, 0.4))
+		Game.test("interrupt", display_name)
+	var steps := 4
+	for i in steps:
+		var next := global_position + push / steps
+		if not _free(next):
+			break
+		global_position = next
+
+
 func _hit_player(mult := 1.0) -> void:
 	if _alive_player():
-		player.take_damage(damage * mult, {"from": self})
+		player.take_damage(damage * mult, {"from": self, "melee": true})
 
 
 func _shoot(dir: Vector2, mult := 1.0, bullet_speed := 150.0) -> void:
@@ -170,16 +199,43 @@ func _process(delta: float) -> void:
 	var dist := to.length()
 	_aim = to
 	if dungeon != null:
-		var via: Vector2 = dungeon.route(global_position, player.global_position)
+		_unstick = maxf(0.0, _unstick - delta)
+		var via: Vector2 = dungeon.route(global_position, player.global_position, _unstick > 0.0)
 		_same_level = via.distance_to(player.global_position) < 1.0
 		if not _same_level:
 			to = via - global_position
+	_flip_cd -= delta
 	if sprite != null and _state != "dash":
-		if absf(to.x) > 4.0:
+		if absf(to.x) > 4.0 and sprite.flip_h != (to.x < 0.0) and _flip_cd <= 0.0:
 			sprite.flip_h = to.x < 0.0
+			_flip_cd = 0.25          # 좌우를 너무 자주 뒤집지 않는다(모서리에서 떠는 것처럼 보인다)
 		if _frames.size() > 1:
 			sprite.texture = _frames[int(_anim / 0.22) % 2]
 	_think(delta, to, dist)
+	# 끼임 감지(자동 테스트용 기록): 1.5초 동안 계속 걸으려 했는데 제자리(순이동 6px 미만)면 남긴다. 제자리에서 떠는 것도 잡힌다
+	# 끼임 복구: 걸으려는데 0.35초 동안 거의 못 움직였으면 1초 동안 길찾기 칸을 그대로 따라가고, 옆걸음 방향도 바꾼다
+	if _wanted and global_position.distance_to(_halt_from) < 1.5:
+		_halt_t += delta
+		if _halt_t > 0.35:
+			_halt_t = 0.0
+			_unstick = 1.0
+			_strafe = -_strafe
+			if _state == "retreat":
+				_go("move", 0.0)
+	else:
+		_halt_t = 0.0
+		_halt_from = global_position
+	if (_state == "move" or _state == "retreat") and _wanted:
+		_stuck_t += delta
+		if _stuck_t >= 1.5:
+			if global_position.distance_to(_stuck_from) < 6.0 and dist > hit_radius + 20.0:
+				Game.test("stuck", "%s %s 위치 (%.0f, %.0f) 플레이어 (%.0f, %.0f) 거리 %.0f 같은층 %s 방향 (%.0f, %.0f) 상태 %s" % [display_name, ai, global_position.x - room.position.x, global_position.y - room.position.y, player.global_position.x - room.position.x, player.global_position.y - room.position.y, dist, _same_level, to.x, to.y, _state])
+			_stuck_t = 0.0
+			_stuck_from = global_position
+	else:
+		_stuck_t = 0.0
+		_stuck_from = global_position
+	_wanted = false
 
 
 ## 상태별 행동. Boss가 덮어쓴다
@@ -232,11 +288,13 @@ func _think(delta: float, to: Vector2, dist: float) -> void:
 
 func _think_ranged(delta: float, to: Vector2, dist: float) -> void:
 	if dist < 85.0:
-		_move(-_aim, delta)
-	elif dist > 165.0:
+		if not _move(-_aim, delta):
+			_move(_aim.orthogonal() * _strafe, delta)        # 등 뒤가 벽이면 옆으로 빠진다
+	elif dist > 165.0 or not _same_level:
 		_move(to, delta)
 	else:
-		_move(to.orthogonal() * _strafe, delta, 0.6)
+		if not _move(to.orthogonal() * _strafe, delta, 0.6):
+			_strafe = -_strafe
 		if randf() < delta * 0.4:
 			_strafe = -_strafe
 	if _cd <= 0.0 and dist < 230.0:

@@ -366,36 +366,71 @@ func _nav_open(nav: AStarGrid2D, c: Vector2i) -> Vector2i:
 	return c
 
 
+## p에서 실제로 걸어서 닿는 가장 가까운 길찾기 칸. 벽이나 턱 가까이(길찾기로는 못 가는 칸)에 서 있을 때,
+## 그냥 가까운 칸을 고르면 턱 너머(다른 층)의 칸이 잡혀 몬스터가 턱 밑에서 제자리걸음을 한다.
+func _nav_near(room: Dictionary, p: Vector2) -> Vector2i:
+	var nav: AStarGrid2D = room["nav"]
+	var c := _nav_cell(room, p)
+	if not nav.is_point_solid(c):
+		return c
+	var best := c
+	var best_d := INF
+	for r in range(1, 5):
+		for x in range(c.x - r, c.x + r + 1):
+			for y in range(c.y - r, c.y + r + 1):
+				var q := Vector2i(x, y)
+				if (absi(x - c.x) == r or absi(y - c.y) == r) and nav.is_in_boundsv(q) and not nav.is_point_solid(q):
+					var center := nav.get_point_position(q)
+					var d := center.distance_to(p)
+					if d < best_d and _nav_clear(room, p, center):
+						best_d = d
+						best = q
+		if best_d < INF:
+			return best
+	return _nav_open(nav, c)
+
+
 ## a에서 b까지 곧장 걸어갈 수 있는가 (8px마다 격자 칸을 본다. 방 밖은 열린 것으로 친다)
 func _nav_clear(room: Dictionary, a: Vector2, b: Vector2) -> bool:
-	var nav: AStarGrid2D = room["nav"]
-	var rect: Rect2 = room["rect"]
-	var steps := int(a.distance_to(b) / 8.0) + 1
-	for i in steps + 1:
+	# 길찾기 칸(16px)이 아니라 몬스터가 실제로 움직일 때 쓰는 규칙(막힌 곳에서 6px 이내는 못 감)으로 4px마다 본다.
+	# 칸으로 보면 벽 가까이(6~14px)에 선 몬스터는 어디로도 '곧장 못 간다'고 나와 모서리에서 제자리걸음을 했다.
+	var steps := int(a.distance_to(b) / 4.0) + 1
+	for i in range(1, steps + 1):
 		var p := a.lerp(b, float(i) / steps)
-		if rect.has_point(p) and nav.is_point_solid(Vector2i(((p - rect.position) / NAV).floor())):
-			return false
+		for blk in room["geo"]["blocked"]:
+			if blk.grow(7.5).has_point(p):
+				return false
 	return true
 
 
 ## from에서 to로 가려면 지금 어디를 향해 걸어야 하는가. 곧장 갈 수 있으면 to 그대로,
 ## 절벽·해자·기둥이 가로막으면 계단·다리·모서리를 도는 길의 다음 지점을 돌려준다.
-func route(from: Vector2, to: Vector2) -> Vector2:
+## plain이면 질러가지 않고 길찾기 칸을 한 칸씩 따라간다(끼었을 때 빠져나오는 용도).
+func route(from: Vector2, to: Vector2, plain := false) -> Vector2:
 	for room in rooms:
 		if room.has("nav") and room["rect"].grow(8.0).has_point(from):
-			if _nav_clear(room, from, to):
+			# 몬스터는 방 벽에서 14px 안쪽까지만 갈 수 있다. 벽에 붙은 플레이어나 가장자리 칸의 중심을 그대로 목표로 주면
+			# 닿지 못할 점을 향해 벽에 대고 제자리걸음을 하므로, 목표와 경유점을 모두 갈 수 있는 범위 안으로 당겨 준다.
+			var inner: Rect2 = room["rect"].grow(-15.0)
+			var goal := to.clamp(inner.position, inner.end)
+			if not plain and _nav_clear(room, from, goal):
 				return to
 			var nav: AStarGrid2D = room["nav"]
-			var a := _nav_open(nav, _nav_cell(room, from))
-			var b := _nav_open(nav, _nav_cell(room, to))
+			var a := _nav_near(room, from)
+			var b := _nav_near(room, goal)
 			var path := nav.get_point_path(a, b, true)
 			if path.size() <= 1:
-				return to
+				return goal
+			if plain:
+				var p0: Vector2 = path[0].clamp(inner.position, inner.end)
+				return p0 if from.distance_to(p0) > 3.0 else path[1].clamp(inner.position, inner.end)
 			# 곧장 보이는 가장 먼 지점까지 질러간다
 			for i in range(mini(path.size(), 16) - 1, 0, -1):
-				if _nav_clear(room, from, path[i]):
-					return path[i]
-			return path[0] if from.distance_to(path[0]) > 5.0 else path[1]
+				var pi: Vector2 = path[i].clamp(inner.position, inner.end)
+				if _nav_clear(room, from, pi):
+					return pi
+			var q0: Vector2 = path[0].clamp(inner.position, inner.end)
+			return q0 if from.distance_to(q0) > 5.0 else path[1].clamp(inner.position, inner.end)
 	return to
 
 
@@ -1282,6 +1317,7 @@ func _finish() -> void:
 			Game.rescued[ms["npc_rescue"]] = true
 		lines.append([ms["summary"], Color(1.0, 0.9, 0.55)])
 	Game.cleared[st["id"]] = int(Game.cleared.get(st["id"], 0)) + 1
+	Game.test("result", "clear %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t, int(Game.run.get("hits", 0)), Game.combat_power()])
 	var bounty_done := Game.on_stage_clear()
 	var day_line := "원정 %d일차" % Game.expedition_day
 	if Game.supply_ready() > 0:
@@ -1298,6 +1334,7 @@ func _finish() -> void:
 
 
 func _on_player_died() -> void:
+	Game.test("result", "dead %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t, int(Game.run.get("hits", 0)), Game.combat_power()])
 	state = "dead"
 	var kills := int(Game.run["kills"])
 	var xp := int(st.get("xp_reward", {}).get("per_kill", 0)) * kills

@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 			else:
 				position += to.normalized() * 13.0 * delta
 				_spr.flip_h = to.x < 0.0
-				_spr.texture = frames[int(_t / 0.3) % frames.size()]
+				_spr.texture = frames[0]          # 걷는 그림을 번갈아 쓰면 두 장의 얼굴이 달라 눈이 깜빡거린다. 한 장으로 두고 위아래 바운스만 준다
 				_spr.position.y = -1.0 * absf(sin(_t / 0.3 * PI))
 		_bubble = maxf(0.0, _bubble - delta)
 	queue_redraw()

@@ -37,12 +37,12 @@
     {"id": "brazier_plaza", "rect": [855, 410, 905, 470]},
     {"id": "smith_table", "rect": [1080, 400, 1200, 450]},
     {"id": "logs_plaza", "rect": [830, 510, 930, 570]},
-    {"id": "wood_cart", "rect": [1700, 440, 1830, 520]},
-    {"id": "ruin_arches", "rect": [1630, 545, 1970, 700]},
+    {"id": "wood_cart", "rect": [1700, 440, 1830, 516]},
+    {"id": "ruin_arches", "rect": [1630, 652, 1995, 700]},
     {"id": "greenhouse", "rect": [2350, 480, 2510, 665]},
     {"id": "ruin_hut", "rect": [1940, 740, 2060, 860]},
-    {"id": "dummy_1", "rect": [2165, 700, 2225, 775]},
-    {"id": "dummy_2", "rect": [2365, 900, 2425, 970]},
+    {"id": "dummy_1", "rect": [2165, 715, 2225, 795]},
+    {"id": "dummy_2", "rect": [2368, 905, 2428, 987]},
     {"id": "weapon_rack", "rect": [2315, 665, 2480, 760]},
     {"id": "fence_north", "rect": [2140, 665, 2235, 705]},
     {"id": "fence_west", "rect": [2115, 705, 2150, 840]},
@@ -79,7 +79,7 @@
     {"id": "nw_plant", "rect": [908, 450, 952, 488]},
     {"id": "ne_buckets_1", "rect": [1540, 400, 1600, 428]},
     {"id": "ne_anvil", "rect": [1507, 422, 1546, 455]},
-    {"id": "ne_loom", "rect": [1697, 412, 1826, 528]},
+    {"id": "ne_loom", "rect": [1697, 412, 1826, 516]},
     {"id": "ne_buckets_2", "rect": [1912, 410, 1986, 472]},
     {"id": "ne_barrels_1", "rect": [2076, 420, 2166, 498]},
     {"id": "ne_pots", "rect": [2246, 410, 2308, 472]},
@@ -102,6 +102,10 @@
     {"id": "barrel_s_right", "rect": [1398, 885, 1442, 950]},
     {"id": "barrel_w_stairs", "rect": [240, 866, 284, 905]},
     {"id": "brazier_north", "rect": [1383, 405, 1442, 425]}
+  ],
+  "occluders": [
+    {"id": "ruin_arches", "sprite": "res://assets/maps/occluders/ruin_arches.png", "rect": [1639.27, 533.41, 1990.55, 700.92], "base": 700,
+     "note": "아치 돌담만 오려 낸 그림(tools/build_occluders.py). 돌담 뒤(위쪽)에 서면 돌담이 캐릭터를 가리고 아치 구멍으로 보인다"}
   ],
   "spots": [
     {"id": "circle", "kind": "info", "district": "center", "name": "에테르 연금 마법진", "role": "무기 연성",

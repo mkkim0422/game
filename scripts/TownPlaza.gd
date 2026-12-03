@@ -212,8 +212,11 @@ func _build_occluders() -> void:
 		s.texture = tex
 		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		s.centered = false
-		s.region_enabled = true
-		s.region_rect = Rect2(r[0] * px, r[1] * px, (r[2] - r[0]) * px, (r[3] - r[1]) * px)
+		if o.has("sprite"):          # 구멍이 뚫린 오려 낸 그림(아치 사이로 캐릭터가 보인다)
+			s.texture = load(o["sprite"])
+		else:
+			s.region_enabled = true
+			s.region_rect = Rect2(r[0] * px, r[1] * px, (r[2] - r[0]) * px, (r[3] - r[1]) * px)
 		s.scale = $Map.scale
 		s.position = Vector2(r[0], o["base"]) * k
 		s.offset = Vector2(0, (r[1] - float(o["base"])) * px)

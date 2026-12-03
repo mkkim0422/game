@@ -19,6 +19,7 @@ const SKILL_COLOR := Color(1.0, 0.9, 0.55)
 var can_move := true          # 패널이 열려 있으면 false (이동·전투 모두 멈춤)
 var hp := 100.0
 var shield := 0.0
+var res := 0.0                # 무기 자원(활: 남은 화살, 지팡이: 마나). 없는 무기는 쓰지 않는다
 var aim := Vector2.RIGHT
 var facing := "down"          # down | up | side
 var facing_left := false
@@ -53,6 +54,10 @@ var _combo := 0
 var _combo_reset := 0.0
 var _swing := 0.0             # 무기 휘두르기 각도(조준 기준)
 var _swing_dir := 1.0
+var _res_t := 0.0             # 화살 회복 타이머
+var _fire_t := 0.0            # 쏜 직후 느려지는 남은 시간(활·지팡이)
+var _shield_atk := -1         # 이 공격으로 보호막을 이미 받았는가(해머: 한 번 휘두를 때 1회)
+var _deny_t := 0.0
 var _engaged := false         # 휘두르는 중(준비~베기 끝). 끝나면 곧바로 대기 자세로 돌아간다
 var _blend := 0.0             # 0 = 대기 자세, 1 = 공격 자세. 손 위치와 무기 각도가 이 값 하나로 같이 움직인다
 var _swing_tw: Tween
@@ -92,6 +97,7 @@ func _ready() -> void:
 	refresh_look()
 	refresh_loadout()
 	hp = Game.max_hp()
+	_build_resource_hud()
 	if Game.dev.has("combotest"):
 		_combo_test.call_deferred()
 	if Game.dev.has("swingtest"):
@@ -154,6 +160,8 @@ func refresh_loadout() -> void:
 	_engaged = false
 	_blend = 0.0
 	_weapon_grow = 1.0
+	res = float(_resource().get("max", 0.0))
+	_res_t = 0.0
 	_swing = _rest()
 	skill_charges = Game.skill_max_charges()
 	skill_cd = 0.0
@@ -183,7 +191,8 @@ func _physics_process(delta: float) -> void:
 		if _dash_t <= 0.0:
 			_dash_end()
 	else:
-		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed")) * (1.0 - hazard_slow)
+		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed")) * (1.0 - hazard_slow) \
+			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0))
 		if _push_t > 0.0:
 			_push_t -= delta
 			velocity += _push
@@ -219,6 +228,17 @@ func _tick(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, 40.0 * delta)
 	_post_dash = maxf(0.0, _post_dash - delta)
 	_strike_t = maxf(0.0, _strike_t - delta)
+	_fire_t = maxf(0.0, _fire_t - delta)
+	_deny_t = maxf(0.0, _deny_t - delta)
+	var rs := _resource()
+	if not rs.is_empty() and res < float(rs["max"]):
+		if rs.has("regen_per_sec"):
+			res = minf(float(rs["max"]), res + float(rs["regen_per_sec"]) * delta)
+		else:
+			_res_t += delta
+			if _res_t >= float(rs["regen_interval"]):
+				_res_t = 0.0
+				res += 1.0
 	_hurt_t = maxf(0.0, _hurt_t - delta)
 	_hurt_inv = maxf(0.0, _hurt_inv - delta)
 	_tick_flames(delta)
@@ -420,7 +440,7 @@ func _dash(input: Vector2) -> void:
 	_dash_t = float(d["duration"])
 	_dash_speed = float(d["distance"]) / float(d["duration"])
 	_invuln = float(d["invulnerable"])
-	dash_cd = float(d["cooldown"]) * maxf(0.3, 1.0 + Game.bless("dash_cooldown"))
+	dash_cd = float(d["cooldown"]) * maxf(0.3, 1.0 + Game.bless("dash_cooldown") + _pas("dash_cooldown"))
 	_post_dash = 1.5
 	_ghost_t = 0.0
 	Sfx.play("dash")
@@ -538,13 +558,13 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	if not is_instance_valid(e):
 		return
 	var attack := Game.attack()
-	var crit: bool = opts.get("crit", false) or randf() < Game.crit_chance()
+	var crit: bool = opts.get("crit", false) or randf() < Game.crit_chance() + _pas("crit_chance")
 	if kind == "basic" and _next_crit:
 		crit = true
 		_next_crit = false
 	var dmg := attack * mult * randf_range(0.93, 1.07)
 	if crit:
-		dmg *= Game.crit_mult()
+		dmg *= Game.crit_mult() + _pas("crit_mult")
 	if kind == "skill":
 		dmg *= (1.0 + Game.cat("skill_damage")) * _skill_mult
 	# 이번 판의 축복
@@ -574,6 +594,15 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	_impact = maxf(_impact, float(opts.get("shake", 2.2)) + (2.0 if crit else 0.0))
 	_impact_crit = _impact_crit or crit
 	_react(e, kind, attack)
+	if kind == "basic" and is_instance_valid(e):
+		if _pas("stagger") > 0.0 and e.has_method("stagger"):
+			e.stagger(_pas("stagger"), (e.center() - center()).normalized() * _pas("knockback"))
+		if _pas("hit_stun") > 0.0 and not opts.has("stun"):
+			e.stun(_pas("hit_stun"))
+		if _pas("shield_on_hit_ratio") > 0.0 and _shield_atk != _atk_id:
+			_shield_atk = _atk_id
+			shield = minf(Game.max_hp() * _pas("shield_cap_ratio"), shield + Game.max_hp() * _pas("shield_on_hit_ratio"))
+			Game.test("hammer_shield", "보호막 %.1f" % shield)
 	if opts.has("stun"):
 		e.say("기절", Color(1, 0.95, 0.5))
 		e.stun(float(opts["stun"]))
@@ -785,6 +814,71 @@ const WALK_TILT := 3.0        # 정면·뒷면 걷기 갸우뚱 각도(도). 7�
 const REST := 115.0           # 대기 자세: 조준각에서 이만큼 뒤로 젖혀 어깨 뒤에 쥔다
 
 
+## 지금 든 무기의 고유 특성 값(combat_build_master.json의 passive)
+func _pas(key: String, default := 0.0) -> float:
+	return float(Game.weapon().get("passive", {}).get(key, default))
+
+
+## 무기 자원 정의(활: 화살통, 지팡이: 마나). 없으면 빈 Dictionary
+func _resource() -> Dictionary:
+	return Game.weapon().get("passive", {}).get("resource", {})
+
+
+## 자원을 쓴다. 모자라면 false(쏘지 못한다). 쏘면 잠깐 느려진다
+func _spend(cost: float) -> bool:
+	if cost > 0.0:
+		if res < cost:
+			if _deny_t <= 0.0:
+				_deny_t = 0.5
+				Sfx.play("deny", 1.0, 0.2)
+				_say("%s 부족" % _resource().get("name", "자원"), Color(0.75, 0.8, 0.9))
+				Game.test("resource_empty", Game.weapon_class)
+			return false
+		res -= cost
+	if _pas("fire_slow") > 0.0:
+		_fire_t = _pas("fire_slow_time", 0.45)
+	return true
+
+
+## 화면 왼쪽 아래에 남은 화살(아이콘)·마나(막대)를 작게 그린다
+class ResourceHud extends Node2D:
+	var player: Node
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		if player == null or not is_instance_valid(player):
+			return
+		var rs: Dictionary = player._resource()
+		if rs.is_empty():
+			return
+		var line := Color(0.05, 0.05, 0.08, 0.9)
+		if rs["kind"] == "ammo":
+			for i in int(rs["max"]):
+				var x := i * 9.0
+				var on: bool = i < int(player.res)
+				var c := Color(0.93, 0.86, 0.6) if on else Color(0.3, 0.3, 0.34, 0.8)
+				draw_rect(Rect2(x - 1, -1, 7, 14), line)
+				draw_colored_polygon(PackedVector2Array([Vector2(x + 2.5, 0), Vector2(x + 5, 4), Vector2(x, 4)]), c)      # 화살촉
+				draw_rect(Rect2(x + 2, 4, 1, 6), c)                                                              # 화살대
+				draw_rect(Rect2(x + 0.5, 9, 4, 2), Color(0.55, 0.75, 0.5) if on else c)                           # 깃
+		else:
+			var k := clampf(player.res / float(rs["max"]), 0.0, 1.0)
+			draw_rect(Rect2(-1, 2, 66, 8), line)
+			draw_rect(Rect2(0, 3, 64, 6), Color(0.14, 0.16, 0.26))
+			draw_rect(Rect2(0, 3, 64.0 * k, 6), Color(0.35, 0.65, 1.0))
+			draw_rect(Rect2(0, 3, 64.0 * k, 2), Color(0.7, 0.88, 1.0))
+
+
+func _build_resource_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	var hud := ResourceHud.new()
+	hud.player = self
+	hud.position = Vector2(8, 272)
+	layer.add_child(hud)
+
+
 func _melee_class() -> bool:
 	return Game.weapon()["basic_attack"]["type"] == "melee_arc"
 
@@ -940,6 +1034,9 @@ func _basic() -> void:
 	else:
 		# 활·지팡이: 꾹 누르면 interval마다 한 발
 		var shot: Dictionary = b.get("tap", b)
+		if not _spend(float(_resource().get("shot_cost", 0.0))):
+			_atk_cd = 0.12
+			return
 		_atk_cd = float(shot["interval"]) / speed
 		_pose_t = 0.15
 		_kick = 4.0
@@ -1018,6 +1115,8 @@ func _skill() -> void:
 		return
 	if skill_charges <= 0:
 		Sfx.play("deny", 1.0, 0.2)
+		return
+	if not _spend(float(_resource().get("skill_cost", 0.0))):
 		return
 	var s := Game.skill_def()
 	if skill_charges == Game.skill_max_charges():
@@ -1424,6 +1523,12 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 			_counter(_guard_counter, float(_guard_counter["damage"]))
 	if not info.get("true_damage", false):
 		amount *= 1.0 - Game.damage_reduction()
+		amount *= _pas("damage_taken_mult", 1.0)
+		if info.get("melee", false):
+			amount *= 1.0 + _pas("melee_damage_taken")
+		if _engaged and _pas("swing_damage_reduction") > 0.0:
+			amount *= 1.0 - _pas("swing_damage_reduction")
+			Game.test("swing_guard", "휘두르는 중 피해 감소")
 	amount *= 1.0 + Game.bless("damage_taken")
 	var absorbed := minf(shield, amount)
 	shield -= absorbed
