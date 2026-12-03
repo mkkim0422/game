@@ -1,0 +1,159 @@
+{
+  "armor_look": "wanderer",
+  "bounties": [
+    {
+      "have": 12,
+      "limit": 0,
+      "need": 14,
+      "reward": {
+        "gold": 60.0,
+        "materials": {
+          "mana": 3.0,
+          "scrap": 10.0
+        }
+      },
+      "target": "goblin_thrower",
+      "type": "kill"
+    },
+    {
+      "have": 0,
+      "limit": 0,
+      "need": 1,
+      "reward": {
+        "fallback": {
+          "mana": 6.0
+        },
+        "materials": {
+          "mana": 2.0,
+          "scrap": 8.0
+        },
+        "rune": "any"
+      },
+      "target": "greatsword",
+      "type": "weapon_clear"
+    },
+    {
+      "have": 1,
+      "limit": 6,
+      "need": 1,
+      "reward": {
+        "fallback": {
+          "mana": 6.0
+        },
+        "materials": {
+          "ember": 1.0,
+          "mana": 5.0
+        },
+        "rune": "any"
+      },
+      "target": "",
+      "type": "low_hit"
+    }
+  ],
+  "cleared": {
+    "a1_s04": 1
+  },
+  "crafts": 2,
+  "equipped": {
+    "armor": 6,
+    "trinket": -1,
+    "weapon": 8
+  },
+  "expedition_day": 2,
+  "gender": "female",
+  "gold": 179,
+  "inventory": [
+    {
+      "cls": "greatsword",
+      "element": "",
+      "enhance": 2,
+      "grade": "common",
+      "slot": "weapon",
+      "uid": 1
+    },
+    {
+      "cls": "bow",
+      "element": "",
+      "enhance": 0,
+      "grade": "common",
+      "slot": "weapon",
+      "uid": 2
+    },
+    {
+      "cls": "daggers",
+      "element": "",
+      "enhance": 0,
+      "grade": "common",
+      "slot": "weapon",
+      "uid": 3
+    },
+    {
+      "cls": "staff",
+      "element": "",
+      "enhance": 0,
+      "grade": "common",
+      "slot": "weapon",
+      "uid": 4
+    },
+    {
+      "cls": "hammer",
+      "element": "",
+      "enhance": 0,
+      "grade": "common",
+      "slot": "weapon",
+      "uid": 5
+    },
+    {
+      "cls": "",
+      "element": "",
+      "enhance": 0,
+      "grade": "common",
+      "slot": "armor",
+      "uid": 6
+    },
+    {
+      "cls": "greatsword",
+      "element": "",
+      "enhance": 0,
+      "grade": "uncommon",
+      "slot": "weapon",
+      "uid": 7
+    },
+    {
+      "cls": "bow",
+      "element": "",
+      "enhance": 0,
+      "grade": "uncommon",
+      "slot": "weapon",
+      "uid": 8
+    },
+    {
+      "cls": "bow",
+      "element": "",
+      "enhance": 0,
+      "grade": "uncommon",
+      "slot": "weapon",
+      "uid": 9
+    }
+  ],
+  "level": 4,
+  "materials": {
+    "mana": 11,
+    "scrap": 46
+  },
+  "next_uid": 10,
+  "pity": 2.0,
+  "plaza_buff": 0,
+  "rescued": {},
+  "runes": {
+    "catalyst": "",
+    "form": "",
+    "modifier": ""
+  },
+  "runes_owned": {},
+  "saved_at": "2026-12-03T12:39:57",
+  "supply_claimed": 1,
+  "unlocked": {},
+  "version": 1,
+  "xp": 143
+}
