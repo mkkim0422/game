@@ -309,8 +309,8 @@ func _refresh() -> void:
 		_style(b, Color(1.0, 0.5, 0.35) if on else Color(0.35, 0.3, 0.22), Color(0.3, 0.1, 0.07, 0.95) if on else Color(0.12, 0.09, 0.07, 0.9))
 		b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.7) if on else Color(0.72, 0.7, 0.64))
 
-	var hk := Game.hidden_keys()
-	_ranch.text = "R  %s  (히든 던전 열쇠 %d)" % [Game.combat["gear"]["ranch"]["name"], hk]
+	var hk := Game.hidden_keys() if not Game.all_unlocked() else maxi(1, Game.hidden_keys())
+	_ranch.text = "R  %s  (%s)" % [Game.combat["gear"]["ranch"]["name"], "관리자 해금" if Game.all_unlocked() else "히든 던전 열쇠 %d" % hk]
 	_style(_ranch, Game.GOLD if hk > 0 else Color(0.35, 0.3, 0.22), Color(0.4, 0.3, 0.05, 0.97) if hk > 0 else Color(0.12, 0.09, 0.07, 0.9))
 	_ranch.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6) if hk > 0 else Color(0.6, 0.58, 0.52))
 	var reason := Game.stage_lock_reason(st)
@@ -330,7 +330,7 @@ func _refresh() -> void:
 func _enter_ranch() -> void:
 	if _leaving:
 		return
-	if Game.hidden_keys() <= 0 and not Game.dev.has("unlockall"):
+	if Game.hidden_keys() <= 0 and not Game.all_unlocked():
 		Sfx.play("deny", 1.0, 0.2)
 		return
 	_leaving = true

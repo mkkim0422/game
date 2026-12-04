@@ -197,12 +197,16 @@ func _ready() -> void:
 	_build_hud()
 	pet = Pet.make(player, self)
 	player.get_parent().add_child(pet)
+	# 층 이동·워프마다 이 층의 펫은 정확히 한 마리(멈춰 둔 던전의 펫은 세지 않는다)
+	Game.test("pet_count", "%d마리" % get_tree().get_nodes_in_group("pets").filter(func(p) -> bool: return is_ancestor_of(p)).size())
 	_build_map()
 	_build_atmosphere()
 	if Game.dev.has("droptest"):
 		_drop_test.call_deferred()
 	if Game.dev.has("mapopen"):     # --mapopen : Tab 전체 지도를 켠 채로 시작(캡처용)
 		_minimap.overlay = true
+	if Game.dev.has("admintest"):      # --admintest : 던전 안에서 관리자 지도 밝히기·황금 차원문(→ 목장 안에서는 중복 방지)
+		_admin_test.call_deferred()
 	if Game.run.has("warp"):      # 관리자 워프: 목표 방 입구로 바로 옮긴다(펫도 따라온다). 한 번만(다음 층에서는 평소대로)
 		_warp_arrive.call_deferred(String(Game.run["warp"]))
 		Game.run.erase("warp")
@@ -1703,6 +1707,8 @@ func _next_floor() -> void:
 	state = "leaving"
 	player.can_move = false
 	set_process_unhandled_input(false)
+	player.cancel_cast()
+	get_tree().call_group("skill_fields", "queue_free")      # 잔류 장판은 그 층에만 있다
 	Game.run["carry"] = {"loot": loot, "gold": _gold_found, "lines": _end_lines, "hp": player.hp}
 	Game.run["time"] = float(Game.run.get("time", 0.0)) + _t
 	Game.run["floor"] = floor_n + 1
@@ -2388,6 +2394,46 @@ func _reveal(p: Vector2) -> void:
 					changed = true
 	if changed:
 		_map_tex.update(_map_seen)
+
+
+func _admin_test() -> void:
+	await get_tree().create_timer(1.0).timeout
+	Game.toggle_admin()
+	await get_tree().create_timer(0.2).timeout
+	var ad: AdminPanel = Game.admin
+	if ad == null:
+		return
+	var seen0 := seen_ratio()
+	Game.test("admintest_reveal", "%s · 밝혀진 비율 %.2f → %.2f" % [ad.reveal_map(), seen0, seen_ratio()])
+	Game.test("admintest_gate", ad.summon_ranch_gate())
+	Game.test("admintest_gate2", ad.summon_ranch_gate())
+	ad.close()
+	if ranch:
+		Game.dev.erase("admintest")
+		return
+	await get_tree().create_timer(1.0).timeout
+	var gates := get_tree().get_nodes_in_group("ranch_gate")
+	if not gates.is_empty():
+		player.global_position = gates[0].global_position      # 차원문 안으로 들어선다
+		Game.test("admintest_enter", "플레이어 → 차원문")
+
+
+## 관리자: 이 층의 모든 방·복도·비밀방·신단·보스방을 미니맵과 Tab 지도에 공개. 새로 밝힌 픽셀 수
+func reveal_all() -> int:
+	var before := 0
+	for y in _map_seen.get_height():
+		for x in _map_seen.get_width():
+			if _map_seen.get_pixel(x, y).a > 0.0:
+				before += 1
+	_map_seen.copy_from(_map_full)
+	_map_tex.update(_map_seen)
+	var total := 0
+	for y in _map_full.get_height():
+		for x in _map_full.get_width():
+			if _map_full.get_pixel(x, y).a > 0.0:
+				total += 1
+	Game.test("map_reveal_all", "%d → %d 픽셀" % [before, total])
+	return total - before
 
 
 func map_px(world: Vector2) -> Vector2:

@@ -89,7 +89,11 @@ func set_zoom(z: float) -> void:
 	Game.cheat["zoom"] = z
 	var p := _player()
 	if p != null and p.has_node("Camera"):
-		p.get_node("Camera").zoom = Vector2.ONE * z
+		var cam: Camera2D = p.get_node("Camera")
+		if cam.has_method("set_base_zoom"):
+			cam.set_base_zoom(z)
+		else:
+			cam.zoom = Vector2.ONE * z
 	_done("카메라 줌 %.2f" % z)
 
 
@@ -329,6 +333,64 @@ func _page_pets() -> void:
 	_btn("WARNING! 미리보기", 418, 190, 190, func() -> void:
 		preview_warning()
 		_done("WARNING 미리보기"))
+	text(_body, "맵 · 필드 · 진행도%s" % ("  (세이브 보호 ON: 이번 실행에만 적용)" if Game.admin_save_guard else "  (세이브 보호 OFF: 저장에도 남는다)"), Vector2(26, 220), Game.GOLD, 590)
+	_btn("전체 액트(1~3막) & 전 필드 즉시 해금", 26, 240, 290, func() -> void: _done(unlock_all_fields()), Game.progress_view == "all")
+	_btn("현재 던전 전체 맵 시야 밝히기", 322, 240, 290, func() -> void: _done(reveal_map()))
+	_btn("비밀 황금 목장 포탈 즉시 소환", 26, 262, 290, func() -> void: _done(summon_ranch_gate()))
+	_btn("진행도 초기화 (1막 시작 상태)", 322, 262, 290, func() -> void: _done(reset_progress()), Game.progress_view == "fresh")
+
+
+## 1~3막 모든 스테이지·보스방·비룡 둥지·황금 목장 진입 조건을 연다(마을 지도 창이 열려 있으면 바로 갱신)
+func unlock_all_fields() -> String:
+	var saved := Game.admin_progress("all")
+	_refresh_maps()
+	return "전체 액트·필드 해금 (%s)" % ("저장함" if saved else "이번 실행만")
+
+
+## 액트 잠금을 1막 시작 상태로
+func reset_progress() -> String:
+	var saved := Game.admin_progress("fresh")
+	_refresh_maps()
+	return "진행도 1막 시작 상태 (%s)" % ("저장함 — 클리어 기록 삭제" if saved else "이번 실행만")
+
+
+func _refresh_maps() -> void:
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if n.has_method("_refresh") and n.has_method("_set_act"):      # 월드맵(액트 선택) 창
+			n._refresh()
+
+
+## 던전 안에서만: 이 층 지도를 전부 밝힌다
+func reveal_map() -> String:
+	var dg := _dungeon()
+	if dg == null or not dg.has_method("reveal_all"):
+		Game.feed.emit("던전 내부에서만 사용 가능합니다", Color(1.0, 0.6, 0.5))
+		return "던전 내부에서만 사용 가능합니다"
+	return "지도 공개 (+%d칸)" % dg.reveal_all()
+
+
+## 플레이어 근처 빈 바닥에 황금 목장 직통 차원문. 이미 있거나 목장 안이면 만들지 않는다
+func summon_ranch_gate() -> String:
+	var s := _scene()
+	var pl := _player()
+	if s == null or pl == null:
+		return "플레이어가 없다"
+	if s.get("ranch") == true:
+		Game.feed.emit("이미 황금 목장 안이다", Color(1.0, 0.85, 0.4))
+		return "이미 황금 목장 안이다"
+	for g in get_tree().get_nodes_in_group("ranch_gate"):
+		if is_instance_valid(g) and not g.used and s.is_ancestor_of(g):
+			Game.feed.emit("황금 차원문이 이미 열려 있다", Color(1.0, 0.85, 0.4))
+			return "황금 차원문이 이미 열려 있다"
+	var gate := RanchGate.new()
+	gate.player = pl
+	var at := RanchGate.safe_spot(pl, _dungeon())
+	var parent: Node = pl.get_parent()
+	parent.add_child(gate)
+	gate.global_position = at
+	Sfx.play("skill", 0.8)
+	Game.test("ranch_gate", "(%.0f, %.0f) 플레이어와 %.0fpx" % [at.x, at.y, at.distance_to(pl.global_position)])
+	return "황금 차원문 소환 — 들어가면 황금 목장"
 
 
 func unlock_all_pets() -> int:

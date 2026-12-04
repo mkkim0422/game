@@ -1185,6 +1185,11 @@ func _check(name: String, ok: bool, detail := "") -> void:
 
 func _gear_selftest() -> void:
 	await _wait(0.3)
+	if Game.dev.has("skillpettest"):      # 개발용: 마지막 묶음(스킬·펫·관리자 맵)만 빠르게
+		await _skill_pet_map_selftest()
+		print("TEST geartest done")
+		get_tree().quit()
+		return
 	# ① 예전 저장(버전 1: 쌍단검·해머·장신구 3칸) 불러오기
 	var old := Game.to_save()
 	old["version"] = 1
@@ -1406,6 +1411,7 @@ func _gear_selftest() -> void:
 	await _stat_pet_selftest()
 	await _vfx_proc_selftest()
 	await _rescale_admin_selftest()
+	await _skill_pet_map_selftest()
 	print("TEST geartest done")
 	get_tree().quit()
 
@@ -1536,13 +1542,15 @@ func _vfx_proc_selftest() -> void:
 	var k1: Dictionary = ac["greatsword"]["skill"]
 	var k2: Dictionary = ac["bow"]["skill"]
 	var k3: Dictionary = ac["staff"]["skill"]
-	_check("advance_spec_values", int(k1["radius"]) == 180 and is_equal_approx(float(k1["damage"]), 1.85) and is_equal_approx(float(k1["stagger"]), 0.35)
-		and int(k2["width"]) == 36 and int(k2["range"]) == 520 and is_equal_approx(float(k2["damage"]), 3.1)
-		and int(k3["radius"]) == 105 and is_equal_approx(float(k3["damage"]), 2.6) and int(k3["chain_range"]) == 135 and int(k3["chain_bounces"]) == 4 and is_equal_approx(float(k3["chain_falloff"]), 0.85)
+	_check("advance_spec_values", int(k1["radius"]) == 185 and is_equal_approx(float(k1["damage"]), 1.95) and is_equal_approx(float(k1["stagger"]), 0.35)
+		and k1["rings"].map(func(v) -> int: return int(v)) == [70, 125, 185] and int(k1["leap"]) == 130 and int(k1["pull_radius"]) == 200 and int(k1["field_radius"]) == 150
+		and int(k2["width"]) == 40 and int(k2["range"]) == 540 and is_equal_approx(float(k2["damage"]), 2.4) and int(k2["backstep"]) == 65 and int(k2["pillars"]) == 5 and is_equal_approx(float(k2["pillar_damage"]), 1.0)
+		and int(k3["radius"]) == 115 and is_equal_approx(float(k3["damage"]), 2.5) and int(k3["chain_range"]) == 135 and int(k3["chain_bounces"]) == 4 and is_equal_approx(float(k3["chain_damage"]), 0.85)
+		and int(k3["vortex_radius"]) == 135 and int(k3["crater_radius"]) == 110
 		and is_equal_approx(float(ac["greatsword"]["passive"]["max_hp_pct"]), 0.12) and is_equal_approx(float(ac["greatsword"]["passive"]["damage_reduction"]), 0.1)
 		and is_equal_approx(float(ac["bow"]["passive"]["crit_mult"]), 0.3) and is_equal_approx(float(ac["bow"]["passive"]["pierce_damage"]), 0.15)
 		and is_equal_approx(float(ac["staff"]["passive"]["area"]), 0.15) and is_equal_approx(float(ac["staff"]["passive"]["mana_regen"]), 0.2)
-		and float(k2["damage"]) > float(k3["damage"]) and float(k3["damage"]) > float(k1["damage"]) and float(k1["radius"]) > float(k3["radius"]))
+		and float(k2["damage"]) + float(k2["pillar_damage"]) > float(k3["damage"]) and float(k3["damage"]) > float(k1["damage"]) and float(k1["radius"]) > float(k3["radius"]))
 	# ② 2D 글로우: HDR 1.05·세기 0.25, 게임 화면(층 0)만 번진다
 	var env: Environment = Game.world_env.environment if Game.world_env != null else null
 	_check("glow_env", env != null and env.glow_enabled and is_equal_approx(env.glow_hdr_threshold, 1.05) and is_equal_approx(env.glow_intensity, 0.25)
@@ -1658,7 +1666,7 @@ func _rescale_admin_selftest() -> void:
 	_check("camera_zoom_default", is_equal_approx(cam.zoom.x, 0.9) and is_equal_approx(cam.zoom.y, 0.9) and cam.limit_right - cam.limit_left >= int(640.0 / 0.8)
 		and cam.limit_bottom - cam.limit_top >= int(360.0 / 0.8), "줌 %.2f 경계 %d×%d (0.80이면 %d×%d 필요)" % [cam.zoom.x, cam.limit_right - cam.limit_left, cam.limit_bottom - cam.limit_top, int(640 / 0.8), int(360 / 0.8)])
 	_check("renderer_mobile", String(ProjectSettings.get_setting("rendering/renderer/rendering_method")) == "mobile" and bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d")))
-	# 스킬 반경은 줄지 않는다: 하보크 쇼크가 175px 떨어진 적까지 맞힌다(판정 180px)
+	# 스킬 반경은 줄지 않는다: 하보크 쇼크(제자리 도약)가 175px 떨어진 적까지 맞힌다(외곽 185px)
 	Game.level = maxi(Game.level, 15)
 	Game.advanced = true
 	Game.switch_class("greatsword")
@@ -1668,10 +1676,13 @@ func _rescale_admin_selftest() -> void:
 	await _wait(0.1)
 	var hits0: int = far._log.size()
 	player._skill_lock = 0.0
+	player.test_aim = player.global_position
 	player._cast(Game.skill_def())
 	await _wait(0.6)
-	_check("skill_radius_kept", far._log.size() > hits0 and int(Game.combat["player_progression"]["advancement"]["classes"]["bow"]["skill"]["range"]) == 520
-		and int(Game.combat["player_progression"]["advancement"]["classes"]["staff"]["skill"]["radius"]) == 105, "175px 적중 %d회" % (far._log.size() - hits0))
+	player.test_aim = Vector2.INF
+	_check("skill_radius_kept", far._log.size() > hits0 and int(Game.combat["player_progression"]["advancement"]["classes"]["bow"]["skill"]["range"]) == 540
+		and int(Game.combat["player_progression"]["advancement"]["classes"]["staff"]["skill"]["radius"]) == 115, "175px 적중 %d회" % (far._log.size() - hits0))
+	get_tree().call_group("skill_fields", "queue_free")
 	far.queue_free()
 	player.can_move = true
 	# 보스 1.3배: 같은 보스를 1배·1.3배로 만들어 판정 반경을 비교
@@ -1920,8 +1931,13 @@ func _advance_selftest() -> void:
 					tally["dmg"] = float(tally["dmg"]) + amount
 					tally["hit"][dm.get_instance_id()] = true)
 			await _wait(0.1)
+			# 조준: 무리 검사에서 기사는 무리 한가운데로(제자리 도약), 나머지는 첫 허수아비를 노린다
+			player.test_aim = apos if (ring and cls == "greatsword") else ds[0].global_position
 			await player._cast(Game.skill_def())
 			await _wait(0.25)
+			player.test_aim = Vector2.INF
+			player.global_position = apos
+			get_tree().call_group("skill_fields", "queue_free")
 			if ring:
 				multi_n[cls] = tally["hit"].size()
 				multi_d[cls] = float(tally["dmg"]) / Game.attack()
@@ -1957,6 +1973,260 @@ func _advance_selftest() -> void:
 	_check("horde_counts_by_act", horde_ok, "1막 4~6 · 2막 7~10 · 3막 10~15")
 	_check("horde_extra_is_light_swarm", regular_same and float(swd["hp_mult"]) >= 0.35 and float(swd["hp_mult"]) <= 0.45 and float(swd["speed_mult"]) > 1.0 and float(swd["damage_mult"]) < 1.0,
 		"무리 체력 x%.2f · 속도 x%.2f · 피해 x%.2f" % [float(swd["hp_mult"]), float(swd["speed_mult"]), float(swd["damage_mult"])])
+	player.can_move = true
+
+
+## 우클릭 3단계 입체 스킬 · 펫 애니메이션/AI/진화 · 관리자 맵·필드 해금 자가 검사
+func _skill_pet_map_selftest() -> void:
+	var ac: Dictionary = Game.combat["player_progression"]["advancement"]["classes"]
+	var pc: Dictionary = Game.combat["gear"]["on_hit_proc"]
+	var pc_keep := [float(pc["chance"]), float(pc["icd"])]
+	Game.level = maxi(Game.level, 15)
+	Game.advanced = true
+	player.can_move = false
+	var home := player.global_position
+	var cam: Camera2D = player.get_node("Camera")
+	# ---- ① 기사 하보크 쇼크: 도약(공중) → 3단 링(안·중간·외곽 각 한 번) → 용암 균열 5틱, 장판 지속 피해는 벼락·유성 없음
+	Game.switch_class("greatsword")
+	player.refresh_loadout()
+	Game.weapon_element = ""
+	Game.weapon_enhance = 15      # 벼락·유성 조건(+7 이상)
+	pc["chance"] = 0.0            # 링 적중 수만 세려고 먼저 벼락·유성을 끈다
+	var ds: Array = [_test_dummy(home + Vector2(55, 0)), _test_dummy(home + Vector2(115, 0)), _test_dummy(home + Vector2(178, 0))]
+	await _wait(0.1)
+	player.test_aim = home      # 제자리 도약(높이만)
+	player._skill_lock = 0.0
+	var fields0 := get_tree().get_nodes_in_group("skill_fields").size()
+	player._cast(Game.skill_def())
+	await _wait(0.09)
+	var air: float = player.z_lift
+	var air_shadow: float = player.shadow.scale.x
+	var lv: SkillField = null
+	for i in 40:      # 3단 링이 끝나고 균열이 생길 때까지
+		await _wait(0.02)
+		var lava: Array = get_tree().get_nodes_in_group("skill_fields").filter(func(f) -> bool: return f.kind == "lava")
+		if not lava.is_empty():
+			lv = lava[0]
+			break
+	var ring_hits: Array = ds.map(func(d) -> int: return d._log.size())
+	var lv_r: float = lv.radius if lv != null else -1.0
+	await _wait(2.9)
+	_check("havoc_3stage", air < -10.0 and air_shadow < 1.0 and ring_hits == [1, 1, 1] and is_equal_approx(lv_r, 150.0 * player._area())
+		and is_zero_approx(player.z_lift), "높이 %.0f 그림자 %.2f 링 적중 %s(안 55·중간 115·외곽 178px) 균열 %.0f" % [air, air_shadow, str(ring_hits), lv_r])
+	_check("lava_field_ticks", ds[0]._log.size() == 1 + 5 and ds[1]._log.size() == 1 + 5
+		and get_tree().get_nodes_in_group("skill_fields").size() == fields0, "안 %d 중간 %d (본타 1 + 균열 5틱) · 2.5초 뒤 사라짐" % [ds[0]._log.size(), ds[1]._log.size()])
+	# 벼락·유성을 100%로 켜고 한 번 더: 본타는 발동, 균열 지속 피해 동안은 0
+	pc["chance"] = 1.0
+	pc["icd"] = 0.0
+	player._skill_lock = 0.0
+	var procs0: int = player.procs
+	player._cast(Game.skill_def())
+	var p_before_field := -1
+	for i in 40:
+		await _wait(0.02)
+		if get_tree().get_nodes_in_group("skill_fields").size() > fields0:
+			p_before_field = player.procs
+			break
+	await _wait(2.9)
+	_check("field_no_proc", p_before_field - procs0 >= 1 and player.procs == p_before_field, "본타 발동 %d · 균열 동안 %d" % [p_before_field - procs0, player.procs - p_before_field])
+	pc["chance"] = 0.0      # 나머지 적중 수 검사에 벼락·유성이 섞이지 않게(끝에서 되돌린다)
+	for d in ds:
+		d.queue_free()
+	# ---- 스킬 중 무기 교체: 공중에서 바꾸면 즉시 땅(0), 남은 단계·장판 없음
+	player.global_position = home
+	player._skill_lock = 0.0
+	player._cast(Game.skill_def())
+	await _wait(0.08)
+	var mid_air: float = player.z_lift
+	Game.switch_class("bow")
+	player.refresh_loadout()
+	var after_swap: float = player.z_lift
+	await _wait(0.6)
+	_check("swap_resets_z", mid_air < -5.0 and is_zero_approx(after_swap) and is_zero_approx(player.z_lift) and is_zero_approx(player.look.position.y)
+		and get_tree().get_nodes_in_group("skill_fields").is_empty() and player._armor_t <= 0.0, "공중 %.0f → 교체 직후 %.0f" % [mid_air, after_swap])
+	# ---- ② 호크아이 피어싱 스톰: 백스텝 → 관통 → 0.24초 뒤 화살기둥(직선 위 적마다 한 번)
+	Game.weapon_element = ""
+	player.global_position = home
+	player.test_aim = home + Vector2(300, 0)
+	await _wait(0.05)
+	var ps: Array = [_test_dummy(home + Vector2(110, 22)), _test_dummy(home + Vector2(330, 22))]
+	await _wait(0.1)
+	player._skill_lock = 0.0
+	var x0: float = player.global_position.x
+	player._cast(Game.skill_def())
+	await _wait(0.07)
+	var hop: float = player.z_lift
+	await _wait(0.12)
+	var shot_hits: Array = ps.map(func(d) -> int: return d._log.size())
+	await _wait(0.5)
+	var all_hits: Array = ps.map(func(d) -> int: return d._log.size())
+	_check("piercing_3stage", hop < -5.0 and player.global_position.x < x0 - 20.0 and shot_hits == [1, 1] and all_hits == [2, 2] and is_zero_approx(player.z_lift),
+		"높이 %.0f 백스텝 %.0fpx 관통 %s → 화살기둥 후 %s" % [hop, x0 - player.global_position.x, str(shot_hits), str(all_hits)])
+	for d in ps:
+		d.queue_free()
+	# ---- ③ 아크메이지 아케인 메테오: 부양 → 0.28초 유성 → 감전 분화구
+	Game.switch_class("staff")
+	player.refresh_loadout()
+	Game.weapon_element = ""
+	player.global_position = home
+	var mp := home + Vector2(150, 0)
+	player.test_aim = mp
+	var ms: Array = [_test_dummy(mp + Vector2(0, 13)), _test_dummy(mp + Vector2(70, 13))]
+	await _wait(0.1)
+	player._skill_lock = 0.0
+	player._cast(Game.skill_def())
+	await _wait(0.16)
+	var hover: float = player.z_lift
+	var pre_hits: int = ms[0]._log.size()
+	await _wait(0.3)
+	var shock: Array = get_tree().get_nodes_in_group("skill_fields").filter(func(f) -> bool: return f.kind == "shock")
+	_check("meteor_3stage", hover < -8.0 and pre_hits == 0 and ms[0]._log.size() >= 1 and ms[1]._log.size() >= 1 and shock.size() == 1
+		and is_equal_approx(shock[0].radius, 110.0 * player._area()) and is_equal_approx(shock[0].stagger, 0.15),
+		"부양 %.0f · 유성 전 %d · 적중 %d/%d · 분화구 %s" % [hover, pre_hits, ms[0]._log.size(), ms[1]._log.size(), str(shock[0].radius) if not shock.is_empty() else "없음"])
+	# 층 이동·포탈: 장판은 그 층에만(정리), 시전자가 사라지면 스스로 사라진다
+	var ghost := Node2D.new()
+	add_child(ghost)
+	var orphan := SkillField.make(player.fx_root(), ghost, home, "lava", 60.0, 2.5, 0.05, 0.1)
+	ghost.queue_free()
+	get_tree().call_group("skill_fields", "queue_free")
+	await _wait(0.15)
+	_check("field_cleanup", get_tree().get_nodes_in_group("skill_fields").is_empty() and not is_instance_valid(orphan))
+	for d in ms:
+		d.queue_free()
+	# ---- 줌 펀치는 지금 줌(0.80 / 0.90 / 1.00)의 상대값이고 끝나면 정확히 그 줌으로 돌아온다
+	var zs: Array = []
+	for z in [0.8, 0.9, 1.0]:
+		cam.set_base_zoom(z)
+		player.zoom_punch(0.05, 0.2)
+		await _wait(0.06)
+		var peak: float = cam.zoom.x
+		await _wait(0.25)
+		zs.append([z, peak, cam.zoom.x])
+	cam.set_base_zoom(Game.camera_zoom())
+	pc["chance"] = pc_keep[0]
+	pc["icd"] = pc_keep[1]
+	_check("zoom_punch_relative", zs.all(func(r) -> bool: return r[1] > r[0] and is_equal_approx(r[2], r[0])) and is_equal_approx(cam.zoom.x, Game.camera_zoom()), str(zs))
+	player.test_aim = Vector2.INF
+	Game.switch_class("greatsword")
+	player.refresh_loadout()
+	player.global_position = home
+	# ---- ④ 펫: 프레임 수·프레임이 서로 다름 · 그림자·몸 분리 · 진화 · 강아지 루팅 안전장치 · 요정 치유 · 한 마리만
+	var fr_ok := true
+	var fr_txt: Array = []
+	for id in Game.combat["pets"]["order"]:
+		var f: Dictionary = Pet.frames(id)
+		var flyer := Pet._is_air_id(id)
+		var need := 4 if flyer else 2
+		var a0: Image = f["idle" if flyer else "run"][0].get_image()
+		var a1: Image = f["idle" if flyer else "run"][2 if flyer else 1].get_image()
+		var ok: bool = f["idle"].size() == need and f["run"].size() >= 2 and f["cast"].size() == 1 and a0.get_data() != a1.get_data()
+		fr_ok = fr_ok and ok
+		fr_txt.append("%s %d/%d/%d" % [id, f["idle"].size(), f["run"].size(), f["cast"].size()])
+	_check("pet_frames", fr_ok, " · ".join(fr_txt))
+	for id in Game.combat["pets"]["order"]:
+		Game.unlock_pet(String(id))
+	Game.set_pet("dog")
+	Game.pets_owned["dog"] = 1
+	await _wait(0.1)
+	var sc: Array = []
+	for plv in [1, 3, 5]:
+		Game.pets_owned["dog"] = plv
+		await _wait(0.05)
+		sc.append([plv, snappedf(pet._sprite.scale.x, 0.01), pet.stage()])
+	_check("pet_evolution", sc == [[1, 1.0, 1], [3, 1.12, 2], [5, 1.22, 3]], str(sc))
+	# 달리기: 다리 교차 2프레임이 실제로 번갈아 나오고, 방향 따라 뒤집히고, 몸이 기운다
+	pet.frames_seen = {}
+	player.global_position = home + Vector2(120, 0)
+	var tilt_max := 0.0
+	var flips := {}
+	for i in 30:
+		await _wait(0.02)
+		tilt_max = maxf(tilt_max, absf(pet._sprite.rotation))
+		flips[pet._sprite.flip_h] = true
+	player.global_position = home
+	for i in 30:
+		await _wait(0.02)
+		flips[pet._sprite.flip_h] = true
+	var run_seen: int = pet.frames_seen.get("run", {}).size()
+	_check("pet_run_anim", run_seen >= 2 and flips.size() == 2 and tilt_max > 0.05 and pet._body.get_parent() == pet and pet._sprite.get_parent() == pet._body,
+		"달리기 프레임 %d · 좌우 %d · 기울기 %.2f" % [run_seen, flips.size(), tilt_max])
+	# 강아지: 가까운 골드는 달려가 물어 오고, 320px 넘게 벌어지면 즉시 복귀, 2.5초가 넘으면 포기
+	var near := FieldDrop.spawn($Enemies, home + Vector2(0, 120), {"kind": "gold", "amount": 1, "burst": 0.0})
+	var far := FieldDrop.spawn($Enemies, home + Vector2(0, 700), {"kind": "gold", "amount": 1, "burst": 0.0})
+	await _wait(0.8)
+	var f0: int = pet.fetches
+	pet.fetch(near)
+	for i in 60:
+		await _wait(0.03)
+		if pet.fetches > f0:
+			break
+	var fetched: bool = pet.fetches > f0
+	await _wait(0.4)
+	var t0: int = pet.fetch_timeouts
+	pet.fetch(far)
+	for i in 60:
+		await _wait(0.03)
+		if pet.fetch_timeouts > t0:
+			break
+	var gave_up_far: bool = pet.fetch_timeouts > t0 and pet.state in ["return", "follow"] and pet.global_position.distance_to(player.global_position) < 330.0
+	await _wait(0.5)
+	var drop3 := FieldDrop.spawn($Enemies, home + Vector2(0, 150), {"kind": "gold", "amount": 1, "burst": 0.0})
+	await _wait(0.8)
+	pet.fetch(drop3)
+	pet._st_t = 2.6      # 벽에 막혀 2.5초가 지났다고 친다
+	await _wait(0.05)
+	var gave_up_time: bool = pet.fetch_timeouts > t0 + 1 and pet.state in ["return", "follow"]
+	_check("dog_fetch_safety", fetched and gave_up_far and gave_up_time, "물어옴 %s · 320px 복귀 %s · 2.5초 복귀 %s" % [fetched, gave_up_far, gave_up_time])
+	for d in [near, far, drop3]:
+		if is_instance_valid(d):
+			d.queue_free()
+	# 요정: HP 80% 이하 → 머리 위로 날아가 한 바퀴 돈 뒤 치유 빛기둥
+	Game.set_pet("fairy")
+	Game.pets_owned["fairy"] = 5
+	await _wait(0.1)
+	player.hp = Game.max_hp() * 0.5
+	var hp0: float = player.hp
+	pet._skill()
+	var states := {}
+	for i in 60:
+		await _wait(0.03)
+		states[pet.state] = true
+		if pet.state == "follow" and states.has("heal_spin"):
+			break
+	_check("fairy_heal_flight", states.has("heal_fly") and states.has("heal_spin") and player.hp > hp0 and pet.trail_points() > 2 and pet.z > 8.0,
+		"상태 %s · HP %.0f → %.0f · 꼬리 %d점" % [str(states.keys()), hp0, player.hp, pet.trail_points()])
+	player.hp = Game.max_hp()
+	var pets_here: Array = get_tree().get_nodes_in_group("pets").filter(func(p) -> bool: return is_ancestor_of(p))
+	_check("pet_single", pets_here.size() == 1)
+	Game.set_pet("dog")
+	# ---- ⑤ 관리자: 전체 해금 / 1막 시작 상태(세이브 보호 ON이면 저장에 안 남음) · 마을 지도 밝히기 예외 · 황금 차원문
+	Game.toggle_admin()
+	await _wait(0.1)
+	var ad: AdminPanel = Game.admin
+	var cleared_keep: Dictionary = Game.cleared.duplicate()
+	Game.admin_save_guard = true
+	var last_stage: Dictionary = Game.stage("a3_s20")
+	ad.unlock_all_fields()
+	var open_all := Game.stage_lock_reason(last_stage) == "" and Game.all_unlocked() and not Game.unlocked.has("admin_all")
+	ad.reset_progress()
+	var fresh := Game.stage_lock_reason(Game.stage("a1_s01")) == "" and Game.stage_lock_reason(Game.stage("a1_s06")) != "" and Game.stage_lock_reason(last_stage) != ""
+	var kept := Game.cleared == cleared_keep and not JSON.stringify(Game.to_save()).contains("progress_view")
+	Game.progress_view = ""
+	_check("admin_unlock_fields", open_all and fresh and kept, "전체 %s · 초기 %s · 저장 그대로 %s" % [open_all, fresh, kept])
+	var msg := ad.reveal_map()
+	_check("admin_reveal_town_guard", msg == "던전 내부에서만 사용 가능합니다")
+	var g1 := ad.summon_ranch_gate()
+	var g2 := ad.summon_ranch_gate()
+	var gates: Array = get_tree().get_nodes_in_group("ranch_gate")
+	var gd: float = gates[0].global_position.distance_to(player.global_position) if not gates.is_empty() else -1.0
+	var free_spot: bool = not gates.is_empty() and not player.test_move(Transform2D(0.0, gates[0].global_position), Vector2.ZERO)
+	_check("admin_ranch_gate", gates.size() == 1 and gd >= 30.0 and gd <= 90.0 and free_spot and g2.contains("이미"), "%s / %s · 거리 %.0f" % [g1, g2, gd])
+	for g in gates:
+		g.queue_free()
+	ad.close()
+	await _wait(0.1)
+	Game.weapon_enhance = 0
+	Game.apply_equipped()
 	player.can_move = true
 
 

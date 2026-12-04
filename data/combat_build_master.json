@@ -696,14 +696,28 @@
             "input": "right_click",
             "type": "havoc_shock",
             "cooldown": 6.0,
-            "damage": 1.85,
-            "radius": 180,
-            "windup": 0.2,
+            "damage": 1.95,
+            "radius": 185,
+            "windup": 0.18,
             "stagger": 0.35,
             "knockback": 46,
-            "pillars": 7,
-            "note": "대검을 내리찍어 주변 360도 반경 180px을 휩쓴다. 맞은 일반 몬스터는 바깥으로 밀려나며 0.35초 경직",
-            "brief": "주변 360도 반경 175px 광역 · 피해 1.85배 · 밀쳐내며 경직"
+            "note": "① 커서 쪽으로 최대 130px 도약(높이 26px)하며 착지점 200px 안의 일반 몬스터를 35px 끌어모은다 → ② 내리찍어 안쪽 70 → 중간 125 → 외곽 185px 충격파가 0.06초 간격으로 터진다(적마다 한 번, 1.95배, 밀쳐내며 경직) → ③ 용암 균열(반경 150px)이 2.5초 남아 0.5초마다 0.25배",
+            "brief": "도약 흡입 → 3단 충격파 185px 1.95배 → 용암 균열 2.5초",
+            "leap": 130,
+            "leap_height": 26,
+            "pull_radius": 200,
+            "pull": 35,
+            "rings": [
+              70,
+              125,
+              185
+            ],
+            "ring_gap": 0.06,
+            "hitstop": 0.04,
+            "field_radius": 150,
+            "field_time": 2.5,
+            "field_tick": 0.5,
+            "field_damage": 0.25
           }
         },
         "bow": {
@@ -721,12 +735,18 @@
             "input": "right_click",
             "type": "piercing_storm",
             "cooldown": 7.0,
-            "damage": 3.1,
-            "width": 36,
-            "range": 520,
-            "windup": 0.22,
-            "note": "전방 일직선(폭 36px, 사거리 520px)을 끝까지 꿰뚫는 저격탄. 광역은 없지만 한 발이 가장 세다",
-            "brief": "전방 520px 일직선 관통 · 피해 3.1배 (단일 최강)"
+            "damage": 2.4,
+            "width": 40,
+            "range": 540,
+            "windup": 0.14,
+            "note": "① 조준 반대쪽으로 65px 백스텝(높이 14px) → ② 전방 일직선(폭 40px, 사거리 540px) 관통 저격 2.4배 + 경로에 음속 고리 5개(밀쳐냄) → ③ 0.24초 뒤 궤적 위로 빛의 화살기둥 5개가 연쇄로 떨어져 1.0배",
+            "brief": "백스텝 → 540px 관통 2.4배 → 화살기둥 1.0배 (직선 극딜)",
+            "backstep": 65,
+            "hop": 14,
+            "rings": 5,
+            "pillar_delay": 0.24,
+            "pillars": 5,
+            "pillar_damage": 1.0
           }
         },
         "staff": {
@@ -744,15 +764,23 @@
             "input": "right_click",
             "type": "arcane_meteor",
             "cooldown": 7.0,
-            "damage": 2.6,
-            "radius": 105,
+            "damage": 2.5,
+            "radius": 115,
             "cast_range": 280,
-            "delay": 0.45,
+            "delay": 0.28,
             "chain_range": 135,
             "chain_bounces": 4,
-            "chain_falloff": 0.85,
-            "note": "지정한 곳 반경 105px에 운석이 떨어지고, 맞은 적에게서 135px 안의 다른 적으로 번개가 최대 4번 튄다(튈 때마다 0.85배)",
-            "brief": "지정 지점 반경 105px 운석 2.6배 + 연쇄 번개 4번"
+            "note": "① 몸이 16px 떠오르고 지정 지점(반경 135px)에 중력 소용돌이가 몹을 모은다 → ② 0.28초에 거대 유성(반경 115px) 2.5배 + 135px 안으로 번개가 4번 튄다(각 0.85배) → ③ 감전 분화구(반경 110px)가 2.5초 남아 0.5초마다 0.25배와 짧은 경직",
+            "brief": "부양 중력장 → 유성 115px 2.5배 + 번개 4번 → 감전 분화구 2.5초",
+            "vortex_radius": 135,
+            "pull": 30,
+            "hover": 16,
+            "chain_damage": 0.85,
+            "crater_radius": 110,
+            "crater_time": 2.5,
+            "crater_tick": 0.5,
+            "crater_damage": 0.25,
+            "crater_stagger": 0.15
           }
         }
       }
@@ -880,7 +908,8 @@
         "wave_range": 230,
         "wave_width": 60,
         "wave_speed": 330,
-        "note": "조준 방향으로 한 번 크게 내려찍고(전방 부채꼴) 초승달 검기를 날려 먼 적까지 벤다. 검기는 관통하며, 내려찍기에 맞은 적은 검기에 또 맞지 않는다"
+        "note": "조준 방향으로 한 번 크게 내려찍고(전방 부채꼴) 초승달 검기를 날려 먼 적까지 벤다. 검기는 관통하며, 내려찍기에 맞은 적은 검기에 또 맞지 않는다",
+        "dash": 55
       },
       "basic_dps_mult": 3.2,
       "form_runes": [
@@ -991,16 +1020,17 @@
         }
       },
       "skill": {
-        "id": "bow_volley",
-        "name": "화살비",
+        "id": "bow_backstep_fan",
+        "name": "반동 연사",
         "input": "right_click",
-        "type": "ground_target_aoe",
-        "cooldown": 9.0,
-        "damage": 0.75,
-        "ticks": 6,
-        "duration": 1.5,
-        "radius": 60,
-        "cast_range": 260
+        "type": "backstep_fan",
+        "cooldown": 8.0,
+        "backstep": 45,
+        "count": 3,
+        "spread": 24,
+        "damage": 1.5,
+        "range": 320,
+        "note": "조준 반대쪽으로 45px 물러나며(높이 8px) 부채꼴로 화살 3발을 쏜다. 가까운 적 하나에 3발이 모두 맞으면 4.5배(예전 화살비와 같은 최대치)"
       },
       "basic_dps_mult": 3.2,
       "form_runes": [
@@ -1122,7 +1152,10 @@
         "damage": 3.9,
         "radius": 96,
         "windup": 0.35,
-        "knockback": 90
+        "knockback": 90,
+        "bolts": 3,
+        "bolt_damage": 0.45,
+        "note": "주변 반경 96px 비전 충격파(3.9배) — 맞은 일반 몬스터를 90px 밀어내고, 가까운 적 3명에게 작은 낙뢰(0.45배)"
       },
       "basic_dps_mult": 3.2,
       "form_runes": [
@@ -2955,7 +2988,7 @@
     }
   },
   "pets": {
-    "note": "수호 펫. 한 마리만 데리고 다닌다(캐릭터 창 C의 펫 탭). 충돌이 없고(Node2D), 주인과 멀어지면(포탈·층 이동) 곧바로 옆에 나타난다. 모든 펫은 주인 근처의 골드·재료를 끌어당겨 준다. 레벨 1~5, 레벨마다 고유 능력 효율 +15%, 크기 +8%, Lv.2부터 발광 오라",
+    "note": "수호 펫. 한 마리만 데리고 다닌다(캐릭터 창 C의 펫 탭). 충돌이 없고(Node2D), 주인과 멀어지면(포탈·층 이동) 곧바로 옆에 나타난다. 모든 펫은 주인 근처의 골드·재료를 끌어당겨 준다. 레벨 1~5, 레벨마다 고유 능력 효율 +15%, 몸집은 진화 단계(1.0/1.12/1.22배), Lv.2부터 발광 오라",
     "max_level": 5,
     "per_level": 0.15,
     "scale_per_level": 0.08,
@@ -2995,11 +3028,11 @@
         "unlock_text": "에테르 레벨 5 달성",
         "skill": {
           "interval": 5.0,
-          "range": 70,
+          "range": 110,
           "stun": 0.4,
           "damage": 0.3
         },
-        "desc": "5초마다 가까운 적에게 짖어 0.4초 경직 + 약한 피해. 떨어진 것을 물어 온다"
+        "desc": "떨어진 골드·재료로 달려가 물어 온다. 적이 110px 안에 오면 5초마다 짖어 밀어내고 0.4초 경직"
       },
       "calf": {
         "name": "황금 송아지",
@@ -3013,7 +3046,8 @@
           "magnet": 0.7,
           "drop_rate": 0.15
         },
-        "desc": "자석 범위 +70% · 골드·아이템 드랍률 +15%"
+        "desc": "자석 범위 +70% · 골드·아이템 드랍률 +15% · 6초마다 황금 자석 파동",
+        "wave_interval": 6.0
       },
       "fairy": {
         "name": "치유 요정 루미나",
@@ -3077,6 +3111,19 @@
         "chance": 0.35,
         "pet": "drake_blue"
       }
+    },
+    "evolve": {
+      "scale": [
+        1.0,
+        1.0,
+        1.12,
+        1.12,
+        1.22
+      ],
+      "note": "Lv.1~2 아기 1.0배 · Lv.3~4 1.12배 + 빛나는 눈·원소 궤적 입자 · Lv.5 1.22배 + 황금 왕관(비룡은 원소 뿔) + 발밑 회전 오라 링 (Pet.EVOLVE와 같다)"
     }
+  },
+  "field_rules": {
+    "note": "우클릭 잔류 장판(용암 균열·감전 분화구)의 지속 피해는 타격 시 벼락·유성과 스킬 처치 연쇄 폭발을 일으키지 않는다. 장판은 지금 층 Fx 밑에 붙어 층을 옮기면 사라진다"
   }
 }

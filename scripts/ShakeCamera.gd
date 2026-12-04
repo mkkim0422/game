@@ -5,10 +5,44 @@ extends Camera2D
 ##   부모(플레이어)의 cam_lag: 공격 전진 스텝으로 순간 이동한 만큼 카메라를 뒤에 남겨 두었다가 천천히 따라잡게 한다.
 
 var _kick := Vector2.ZERO
+var _punch_base := Vector2.ONE      # 펀치를 시작할 때의 줌(0.80/0.90/1.00 무엇이든). 끝나면 정확히 여기로 돌아온다
+var _punch_k := 0.0
+var _punch_tw: Tween
+var punching := false
+
+
+## 줌 펀치: 지금 줌의 (1+k)배로 갔다가 돌아온다. 줌 설정 자체는 바꾸지 않는다
+func punch(k: float, time: float) -> void:
+	if not punching:
+		_punch_base = zoom
+	punching = true
+	if _punch_tw != null:
+		_punch_tw.kill()
+	_punch_tw = create_tween()
+	_punch_tw.tween_method(_set_punch, _punch_k, k, maxf(time * 0.4, 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_punch_tw.tween_method(_set_punch, k, 0.0, maxf(time * 0.6, 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_punch_tw.tween_callback(_end_punch)
+
+
+func _set_punch(v: float) -> void:
+	_punch_k = v
+	zoom = _punch_base * (1.0 + v)
+
+
+func _end_punch() -> void:
+	_punch_k = 0.0
+	zoom = _punch_base
+	punching = false
+
+
+## 관리자 줌 버튼: 펀치 중이어도 기준 줌을 바꾼다
+func set_base_zoom(z: float) -> void:
+	_punch_base = Vector2.ONE * z
+	zoom = _punch_base * (1.0 + _punch_k)
 
 
 func _ready() -> void:
-	# 시야 확장: 줌 0.82(더 넓게 본다). 마을 캡처용 --zoom 은 TownPlaza가 나중에 덮어쓴다
+	# 시야: 기본 줌 0.90(관리자 패널에서 0.80/1.00로 바꿀 수 있다). 마을 캡처용 --zoom 은 TownPlaza가 나중에 덮어쓴다
 	zoom = Vector2.ONE * Game.camera_zoom()
 
 

@@ -1282,19 +1282,47 @@ func stage(id: String) -> Dictionary:
 	return d if not d.is_empty() else _find(stages["hidden_dungeons"], id)
 
 
+## 관리자 진행도 보기: "" 평소 · "all" 1~3막 전 스테이지·보스방·둥지·황금 목장 모두 열림 · "fresh" 1막 시작 상태.
+## 이번 실행에만 적용된다. 세이브 보호가 꺼져 있을 때만 저장에도 남긴다(admin_progress)
+var progress_view := ""
+
+
+func all_unlocked() -> bool:
+	if progress_view == "fresh":
+		return false
+	return dev.has("unlockall") or progress_view == "all" or bool(unlocked.get("admin_all", false))
+
+
+## 관리자: mode = "all"(전체 해금) | "fresh"(1막 시작 상태로). 저장에 남겼으면 true
+func admin_progress(mode: String) -> bool:
+	progress_view = mode
+	var saved := false
+	if not admin_save_guard:
+		if mode == "all":
+			unlocked["admin_all"] = true
+		else:
+			unlocked.erase("admin_all")
+			cleared = {}
+		Save.save()
+		saved = true
+	test("admin_progress", "%s · 저장 %s" % [mode, "함" if saved else "안 함(세이브 보호)"])
+	return saved
+
+
 ## 잠겨 있으면 이유를, 열려 있으면 빈 문자열을 돌려준다
 func stage_lock_reason(st: Dictionary) -> String:
-	if dev.has("unlockall"):
+	if all_unlocked():
 		return ""
+	var done: Dictionary = {} if progress_view == "fresh" else cleared
 	if st.has("mode"):      # 열쇠 던전
 		var need: Dictionary = stage(st["requires_stage"])
-		if not cleared.has(st["requires_stage"]):
+		if not done.has(st["requires_stage"]):
 			return "%d막 깊이 %d '%s' 클리어 필요" % [need["act"], need["stage"], need["name"]]
 		for key in st["entry_cost"]:
 			if int(materials.get(key, 0)) < int(st["entry_cost"][key]):
 				return "%s %d개 필요 (보유 %d)" % [stages["keys"][key]["name"], st["entry_cost"][key], materials.get(key, 0)]
 		return ""
-	if OPEN_FROM_START.has(st["id"]) or st["requires"] == null or cleared.has(st["requires"]):
+	if OPEN_FROM_START.has(st["id"]) or st["requires"] == null or done.has(st["requires"]):
 		return ""
 	var prev: Dictionary = stage(st["requires"])
 	return "%d막 깊이 %d '%s' 클리어 필요" % [prev["act"], prev["stage"], prev["name"]]
@@ -1309,6 +1337,10 @@ func portal_to_town(dungeon: Node) -> void:
 	if _busy or parked != null:
 		return
 	_busy = true
+	var dp = dungeon.get("player")
+	if dp != null and is_instance_valid(dp) and dp.has_method("cancel_cast"):
+		dp.cancel_cast()      # 시전 중 포탈: 공중에 뜬 채 멈추지 않게 땅으로, 남은 단계는 버린다
+	get_tree().call_group("skill_fields", "queue_free")      # 잔류 장판은 그 층에만 있다
 	# 화면이 어두워지는 0.3초 동안에도 던전이 돌아가면, 날아가던 공격에 적이 쓰러지다 만 채로 멈춰
 	# 돌아왔을 때 한 마리가 사라진 것처럼 보였다(29 → 28). 포탈을 타는 순간 던전 전체를 멈춘다(화면은 그대로 보인다)
 	dungeon.process_mode = Node.PROCESS_MODE_DISABLED
@@ -1372,7 +1404,7 @@ func act_depths(act_index: int) -> Array:
 func start_run(id: String, contracts: Array) -> void:
 	drop_parked()
 	var st := stage(id)
-	if st.has("entry_cost") and not dev.has("unlockall"):
+	if st.has("entry_cost") and not all_unlocked():
 		for key in st["entry_cost"]:
 			materials[key] = int(materials.get(key, 0)) - int(st["entry_cost"][key])
 	if not dev.has("run"):
@@ -1406,11 +1438,13 @@ func hidden_keys() -> int:
 
 
 ## 히든 던전 열쇠 하나를 써서 황금 목장으로 들어간다. 열쇠가 없으면 false
-func start_ranch() -> bool:
-	if hidden_keys() < int(combat["gear"]["ranch"]["key_cost"]) and not dev.has("unlockall"):
+## free: 관리자 황금 차원문(열쇠를 쓰지 않는다)
+func start_ranch(free := false) -> bool:
+	var no_key := free or all_unlocked()
+	if hidden_keys() < int(combat["gear"]["ranch"]["key_cost"]) and not no_key:
 		return false
 	drop_parked()
-	if not dev.has("unlockall"):
+	if not no_key:
 		materials["hidden_key"] = hidden_keys() - int(combat["gear"]["ranch"]["key_cost"])
 	apply_equipped()
 	run = {"stage": ranch_stage(), "contracts": [], "blessings": {}, "stat": {}, "kills": 0, "picks_left": 0, "revive_used": false, "seed": randi(),
