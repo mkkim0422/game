@@ -456,19 +456,63 @@ func _page_stage() -> void:
 	for i in Game.arena_count():
 		var a := i / per
 		_btn(Game.arena_code(i), 26 + (i % per) * 58, 80 + a * 22, 54, goto_stage.bind(i), i == Game.arena_stage)
-	text(_body, "보스 · 성장", Vector2(26, 152), Game.GOLD)
-	_btn("스테이지 보스 즉시 소환", 26, 172, 290, func() -> void: _done(summon_stage_boss()))
-	_btn("하단 골드 업그레이드 전종 +100레벨", 322, 172, 290, func() -> void: _done("성장 카드 %d종 +100 (합계 +%d레벨)" % [Game.UPG_IDS.size(), upgrade_all(100)]))
-	_btn("성장 카드 레벨 초기화", 26, 194, 290, func() -> void: _done(reset_upgrades()))
-	_btn("골드 +1.00B", 322, 194, 290, func() -> void:
+	text(_body, "보스 · 궁극기 · 카드 · 장비", Vector2(26, 148), Game.GOLD)
+	_btn("최종 보스 즉시 소환(3단계)", 26, 166, 290, func() -> void: _done(summon_stage_boss()))
+	_btn("하단 골드 업그레이드 전종 +100레벨", 322, 166, 290, func() -> void: _done("성장 카드 %d종 +100 (합계 +%d레벨)" % [Game.UPG_IDS.size(), upgrade_all(100)]))
+	_btn("1차 중간 보스 소환", 26, 188, 290, func() -> void: _done(summon_mid(1)))
+	_btn("2차 중간 보스 소환", 322, 188, 290, func() -> void: _done(summon_mid(2)))
+	_btn("필살 궁극기 즉시 발동", 26, 210, 290, func() -> void: _done(trigger_ult()))
+	_btn("3지선다 카드 즉시 열기", 322, 210, 290, func() -> void: _done(open_draft_now()))
+	_btn("합성 테스트용 대검·활·지팡이 세트 & 장비 도면 +500", 26, 232, 586, func() -> void: _done(give_merge_set()))
+	_btn("돌발 몹 러시 즉시 발동", 26, 254, 290, func() -> void: _done(trigger_rush()))
+	_btn("골드 +1.00B", 322, 254, 290, func() -> void:
 		Game.gold += 1000000000
 		_done("골드 +1.00B → %s" % Game.big(Game.gold)))
-	_btn("%s  자동 사냥" % ("ON " if Game.auto_hunt else "OFF"), 26, 216, 290, func() -> void: _toggle_arena("hunt"), Game.auto_hunt)
-	_btn("%s  보스 자동 도전" % ("ON " if Game.auto_boss else "OFF"), 322, 216, 290, func() -> void: _toggle_arena("boss"), Game.auto_boss)
-	_btn("돌발 몹 러시 즉시 발동", 26, 238, 290, func() -> void: _done(trigger_rush()))
+	_btn("%s  자동전투" % ("ON " if Game.auto_hunt else "OFF"), 26, 276, 190, func() -> void: _toggle_arena("hunt"), Game.auto_hunt)
+	_btn("%s  보스직행" % ("ON " if Game.auto_boss else "OFF"), 222, 276, 190, func() -> void: _toggle_arena("boss"), Game.auto_boss)
+	_btn("성장 카드 초기화", 418, 276, 194, func() -> void: _done(reset_upgrades()))
 	for i in Game.UPG_IDS.size():
 		var id: String = Game.UPG_IDS[i]
-		text(_body, "%s Lv.%d  %s" % [Game.upg_def(id)["name"], Game.upg_level(id), Game.upg_text(id)], Vector2(26 + (i % 3) * 197, 262 + (i / 3) * 16), Color.WHITE, 192)
+		text(_body, "%s Lv.%d  %s" % [Game.upg_def(id)["name"], Game.upg_level(id), Game.upg_text(id)], Vector2(26 + (i % 3) * 197, 300 + (i / 3) * 15), Color.WHITE, 192)
+
+
+## 사냥터: n차 중간 보스를 바로 부른다(보스전 중이면 바꿔 부른다)
+func summon_mid(n: int) -> String:
+	var ar := _arena()
+	if ar == null:
+		return "사냥터에서만 사용 가능합니다"
+	if not ar.summon_phase_boss(true, n):
+		return "지금은 소환할 수 없다(%s)" % ar.mode
+	return "%d차 중간 보스 소환: %s" % [n, String(ar._boss.get("name", ""))]
+
+
+func trigger_ult() -> String:
+	var ar := _arena()
+	if ar == null:
+		return "사냥터에서만 사용 가능합니다"
+	ar.ult._slash = {}
+	ar.ult._volley = {}
+	ar.ult._storm = {}
+	return "필살 궁극기: %s" % ar.ult.cls_name() if ar.ult.fire(true) else "지금은 쓸 수 없다"
+
+
+func open_draft_now() -> String:
+	var ar := _arena()
+	if ar == null:
+		return "사냥터에서만 사용 가능합니다"
+	close()
+	var d: DraftPopup = ar.open_draft(false)
+	return "3지선다 카드: %s" % ", ".join(d.cards.map(func(c) -> String: return String(c["name"]))) if d != null else "열 수 없다"
+
+
+## 합성 시험용: 대검·활·지팡이 일반 등급 3개씩 + 장비 도면 500
+func give_merge_set() -> String:
+	for cls in Game.WEAPON_KEYS:
+		for i in 3:
+			Game.add_item("weapon", "common", cls)
+	Game.materials["blueprint"] = int(Game.materials.get("blueprint", 0)) + 500
+	Game.test("admin", "합성 세트")
+	return "일반 대검·활·지팡이 3개씩 + 장비 도면 +500 (도면 %d)" % int(Game.materials["blueprint"])
 
 
 func _arena() -> Node:
@@ -493,9 +537,9 @@ func summon_stage_boss() -> String:
 		return "사냥터에서만 사용 가능합니다"
 	if ar.mode == "boss":
 		return "이미 보스전 중이다"
-	if not ar.challenge():
+	if not ar.summon_phase_boss(true, 3):
 		return "지금은 소환할 수 없다(%s)" % ar.mode
-	return "%s 보스 소환: %s" % [Game.arena_code(), String(ar._boss.get("name", ""))]
+	return "%s 최종 보스 소환: %s" % [Game.arena_code(), String(ar._boss.get("name", ""))]
 
 
 ## 사냥터에서 돌발 몹 러시(25~35마리)를 바로 일으킨다

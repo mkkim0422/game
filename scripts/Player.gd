@@ -287,6 +287,11 @@ func refresh_loadout() -> void:
 		var ac := Color(String(aura["color"]))
 		weapon_spr.modulate = Color(1.0 + ac.r * 0.9, 1.0 + ac.g * 0.9, 1.0 + ac.b * 0.9)
 		weapon_spr.scale = Vector2(0.72, 0.72) * (1.0 + (float(aura["size"]) - 1.0) * 0.6)
+	var go := Game.GRADES.find(Game.weapon_grade)
+	if aura.is_empty() and go >= 2:      # 합성으로 희귀 이상이 되면 무기가 등급 색으로 빛난다(전설·신화는 더 밝게)
+		var gc: Color = Game.GRADE_COLOR.get(Game.weapon_grade, Color.WHITE)
+		var k := 0.45 if go == 2 else 0.8
+		weapon_spr.modulate = Color(1.0 + gc.r * k, 1.0 + gc.g * k, 1.0 + gc.b * k)
 	refresh_wardrobe()
 	offhand.modulate = weapon_spr.modulate
 	_combo = 0
@@ -357,7 +362,7 @@ func _physics_process(delta: float) -> void:
 			_dash_end()
 	else:
 		sprinting = _wants_sprint(input)
-		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed") + Game.potion("move_speed") + Game.stat("move_speed")) * (1.0 - hazard_slow) \
+		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed") + Game.run_mod("shoes") + Game.potion("move_speed") + Game.stat("move_speed")) * (1.0 - hazard_slow) \
 			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0)) * _sprint_mult() * float(Game.cheat["move"])
 		if _push_t > 0.0:
 			_push_t -= delta

@@ -1,13 +1,15 @@
 class_name UpgradeBar
 extends Control
-## 화면 맨 아래 경험치 바 바로 위의 실시간 골드 성장 카드 8종(기본 스탯 5 + 무한 지속 스킬 3) + 오른쪽 [x1 / x10 / MAX] 구매 배수.
+## 영구 골드 성장 카드 5종([장비 · 성장] 창의 2번 탭) + 오른쪽 [x1 / x10 / MAX] 구매 배수.
 ## 창을 열지 않고 사냥 중에 바로 눌러 강해진다. 꾹 누르고 있으면 점점 빨라지며 연속으로 산다.
 ##   공격력(피해 지수 상승) · 공격 속도(공격·스킬 회전) · 치명타 확률(100% 넘치면 치명타 피해로) · 치명타 피해 · 체력·재생
 ## 수치와 비용은 data/combat_build_master.json의 idle.upgrades, 계산은 Game.upg_*.
 
-const Y := 305.0
-const CARD := Vector2(70, 45)      # 세 줄: 이름 · 효과 · Lv와 비용
-const GAP := 3.0
+var y_pos := 305.0                 # 카드 줄 위치(허브에서 바꿔 쓴다)
+var card := Vector2(70, 45)        # 세 줄: 이름 · 효과 · Lv와 비용
+var gap := 3.0
+var x0 := 4.0
+var right := 636.0
 const HOLD_FIRST := 0.32      # 꾹 누르면 이만큼 뒤부터 연속 구매
 const HOLD_MIN := 0.04
 const ICON_COL := {"atk": Color(0.86, 0.3, 0.22), "aspd": Color(0.95, 0.66, 0.18), "crit": Color(0.62, 0.3, 0.82), "critdmg": Color(0.8, 0.2, 0.45), "hp": Color(0.24, 0.66, 0.36),
@@ -31,8 +33,8 @@ func _ready() -> void:
 		var id: String = Game.UPG_IDS[i]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.position = Vector2(4 + i * (CARD.x + GAP), Y)
-		b.size = CARD
+		b.position = Vector2(x0 + i * (card.x + gap), y_pos)
+		b.size = card
 		b.set_meta("ui_keep", true)
 		for st_name in ["normal", "hover", "pressed", "disabled"]:
 			var sb := Game.button_style("plain", st_name)
@@ -56,8 +58,8 @@ func _ready() -> void:
 	mode_b = Button.new()
 	mode_b.focus_mode = Control.FOCUS_NONE
 	var n_cards := Game.UPG_IDS.size()
-	mode_b.position = Vector2(4 + n_cards * (CARD.x + GAP), Y)
-	mode_b.size = Vector2(640 - 4 - (4 + n_cards * (CARD.x + GAP)), CARD.y)
+	mode_b.position = Vector2(x0 + n_cards * (card.x + gap), y_pos)
+	mode_b.size = Vector2(right - (x0 + n_cards * (card.x + gap)), card.y)
 	mode_b.set_meta("ui_keep", true)
 	mode_b.add_theme_font_override("font", Game.BOLD)
 	mode_b.add_theme_font_size_override("font_size", 12)
@@ -78,7 +80,7 @@ func _l(parent: Control, pos: Vector2, col: Color, bold: bool, fs := 12) -> Labe
 	if bold:
 		l.add_theme_font_override("font", Game.BOLD)
 	l.position = pos
-	l.size = Vector2(CARD.x - pos.x - 3, 14)
+	l.size = Vector2(card.x - pos.x - 3, 14)
 	l.clip_text = true
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)

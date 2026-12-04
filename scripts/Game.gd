@@ -8,8 +8,8 @@ const TITLE := "res://scenes/Title.tscn"
 const TOWN := "res://scenes/TownPlaza.tscn"
 const DUNGEON := "res://scenes/DungeonRun.tscn"
 const ARENA := "res://scenes/ArenaRun.tscn"
-const UPG_IDS := ["atk", "aspd", "crit", "critdmg", "hp", "blade", "field", "drone"]      # 하단 실시간 골드 성장 카드: 기본 스탯 5 + 무한 지속 스킬 3
-const SKILL_IDS := ["blade", "field", "drone"]
+const UPG_IDS := ["atk", "aspd", "crit", "critdmg", "hp"]      # [장비 · 성장] 영구 골드 성장 5종
+const SKILL_IDS := ["blade", "field", "drone", "molotov", "boomerang", "main"]      # 판 한정 보조 무기(3지선다)
 const OPEN_FROM_START := ["a1_s01", "a1_s02", "a1_s03", "a1_s04", "a1_s05"]   # 초기 테스트용 기본 개방
 const GOLD := Color(0.93, 0.76, 0.36)
 const INK := Color(0.06, 0.06, 0.1, 0.93)      # (예전 어두운 창 바탕. panel_style이 밝은 크림으로 바꿔 그린다)
@@ -52,7 +52,7 @@ var rescued: Dictionary = {}    # 구출한 NPC id -> true
 var run: Dictionary = {}        # 진행 중인 던전 한 판. 마을에서는 비어 있다
 # 보유 장비. 한 점 = {"uid", "slot": weapon|armor|trinket, "cls"(무기만), "grade", "enhance", "element"}
 var inventory: Array = []
-var equipped: Dictionary = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1, "earring": -1}   # 장착 칸 -> uid (-1이면 없음)
+var equipped: Dictionary = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1, "earring": -1, "helm": -1, "neck": -1, "gloves": -1, "boots": -1}   # 장착 칸 -> uid (-1이면 없음)
 # 옷장: 전투 스탯과 무관한 외형. 모자·염색은 한 번 해금하면 계속 쓴다
 var hats_owned: Dictionary = {}
 var dyes_owned: Dictionary = {}
@@ -82,7 +82,11 @@ var loop_phase := 0             # 자동 순환 검증(--loop)이 어디까지 �
 # ---- 방치형 전투 루프(아레나): 스테이지 1-1~3-10 · 자동 사냥 · 하단 실시간 골드 성장
 var arena_stage := 0            # 지금 스테이지(0 = 1-1 … 29 = 3-10)
 var arena_best := 0             # 가장 멀리 간 스테이지
-var upgrades: Dictionary = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0, "blade": 0, "field": 0, "drone": 0}   # 골드 성장 카드 레벨
+var upgrades: Dictionary = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}   # 골드 성장 카드 레벨
+var build: Dictionary = {}      # 판 한정 빌드: 보조 무기·패시브 id -> Lv(1~5). 판이 끝나면 비운다(저장하지 않는다)
+var evo: Dictionary = {}        # 초월 진화한 보조 무기 id -> true
+var auto_card := false          # 3지선다 자동 선택
+var slot_lv: Dictionary = {}    # [장비 · 성장] 6부위 슬롯 레벨(장비를 바꿔 껴도 남는다)
 var pet_team: Array = []        # 동행 펫(최대 2마리). 비어 있으면 보유 펫에서 지상 1 + 공중 1을 자동으로 고른다
 var auto_hunt := true           # [자동 사냥 ON/OFF]
 var auto_boss := false          # [보스 자동 도전 ON/OFF]
@@ -94,9 +98,9 @@ const ITEM_ICON := "res://assets/icons/items/alchemy_icon_r%d_c%d.png"
 const MATERIAL_ICON := {"scrap": [3, 0], "mana": [3, 2], "ember": [3, 3], "heart": [3, 4], "rune": [3, 1]}
 const GRADE_COLOR := {"common": Color(0.82, 0.84, 0.88), "uncommon": Color(0.45, 0.9, 0.5), "rare": Color(0.4, 0.7, 1.0),
 	"legendary": Color(1.0, 0.62, 0.2), "mythic": Color(1.0, 0.35, 0.45)}
-const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "ring": "반지", "earring": "귀걸이"}
-const EQUIP_SLOTS := ["weapon", "armor", "ring1", "ring2", "earring"]
-const EQUIP_NAME := {"weapon": "무기", "armor": "갑옷", "ring1": "반지 1", "ring2": "반지 2", "earring": "귀걸이"}
+const SLOT_NAME := {"weapon": "무기", "armor": "갑옷", "ring": "반지", "earring": "귀걸이", "helm": "투구", "neck": "목걸이", "gloves": "장갑", "boots": "신발"}
+const EQUIP_SLOTS := ["weapon", "armor", "ring1", "ring2", "earring", "helm", "neck", "gloves", "boots"]      # 뒤 넷은 [장비 · 성장] 6부위용
+const EQUIP_NAME := {"weapon": "무기", "armor": "갑옷", "ring1": "반지 1", "ring2": "반지 2", "earring": "귀걸이", "helm": "투구", "neck": "목걸이", "gloves": "장갑", "boots": "신발"}
 const WEAPON_KEYS := ["greatsword", "bow", "staff"]      # 숫자 키 1~3
 
 var combat: Dictionary = {}
@@ -243,13 +247,13 @@ func attack() -> float:
 	var w: Dictionary = combat["weapon_classes"][weapon_class]
 	return float(w["base_attack"]) * pow(float(p["aether_level"]["attack_growth_per_level"]), level - 1) \
 		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct")) \
-		* (1.0 + stat("attack_pct")) * upg_value("atk") * (1.0 + pet_collection("atk")) * float(cheat["atk"])
+		* (1.0 + stat("attack_pct")) * upg_value("atk") * (1.0 + pet_collection("atk")) * gear6_mult("atk") * (1.0 + run_mod("gloves")) * main_atk_mult() * float(cheat["atk"])
 
 
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) * upg_value("hp") * (1.0 + pet_collection("hp")) + bless("max_hp") + stat("max_hp"))
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) * upg_value("hp") * (1.0 + pet_collection("hp")) * gear6_mult("hp") * (1.0 + run_mod("armor")) + bless("max_hp") + stat("max_hp"))
 
 
 # ---------------------------------------------------------------- 전직(승급)
@@ -468,7 +472,7 @@ func new_game() -> void:
 	unlocked = {}
 	run = {}
 	inventory = []
-	equipped = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1, "earring": -1}
+	equipped = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1, "earring": -1, "helm": -1, "neck": -1, "gloves": -1, "boots": -1}
 	hats_owned = {}
 	dyes_owned = {}
 	hat = ""
@@ -492,10 +496,13 @@ func new_game() -> void:
 	bounties = []
 	arena_stage = 0
 	arena_best = 0
-	upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0, "blade": 0, "field": 0, "drone": 0}
+	upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}
+	slot_lv = {}
+	auto_card = false
+	reset_build()
 	pet_team = []
 	auto_hunt = true
-	auto_boss = false
+	auto_boss = true      # [보스직행] 기본 ON: 게이지가 차면 그 단계 보스가 바로 나온다
 	buy_mode = 1
 	fill_bounties()
 	var st: Dictionary = alchemy()["starter"]
@@ -638,6 +645,8 @@ func item_icon(it: Dictionary) -> Texture2D:
 	var order: int = GRADES.find(it["grade"])
 	if it["slot"] == "weapon":
 		return load(combat["weapon_classes"][it["cls"]]["icons"][it["grade"]])
+	if ["helm", "neck", "gloves", "boots"].has(it["slot"]):
+		return GearIcons.icon(String(it["slot"]), String(it["grade"]))
 	return load(ITEM_ICON % [1 if it["slot"] == "armor" else 2, order])
 
 
@@ -996,7 +1005,7 @@ func to_save() -> Dictionary:
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
 		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
 		"expedition_day": expedition_day, "supply_claimed": supply_claimed, "bounties": bounties,
-		"arena": {"stage": arena_stage, "best": arena_best, "upgrades": upgrades.duplicate(), "auto_hunt": auto_hunt, "auto_boss": auto_boss, "buy_mode": buy_mode},
+		"arena": {"stage": arena_stage, "best": arena_best, "upgrades": upgrades.duplicate(), "auto_hunt": auto_hunt, "auto_boss": auto_boss, "buy_mode": buy_mode, "slot_lv": slot_lv.duplicate(), "auto_card": auto_card},
 		"pet_team": pet_team}
 
 
@@ -1138,8 +1147,13 @@ func from_save(d: Dictionary) -> void:
 			for k7 in UPG_IDS:
 				upgrades[k7] = maxi(0, int(ar["upgrades"].get(k7, 0)))
 		auto_hunt = bool(ar.get("auto_hunt", true))
-		auto_boss = bool(ar.get("auto_boss", false))
+		auto_boss = bool(ar.get("auto_boss", true))
 		buy_mode = int(ar.get("buy_mode", 1)) if [0, 1, 10].has(int(ar.get("buy_mode", 1))) else 1
+		auto_card = bool(ar.get("auto_card", false))
+		slot_lv = {}
+		if ar.get("slot_lv") is Dictionary:
+			for k8 in ar["slot_lv"]:
+				slot_lv[String(k8)] = maxi(1, int(ar["slot_lv"][k8]))
 	pet_team = []
 	if d.get("pet_team") is Array:
 		for id in d["pet_team"]:
@@ -2408,6 +2422,24 @@ func arena_stage_def(i := -1) -> Dictionary:
 	b["damage"] = float(fb["damage"]) * dmg_g * float(ic["boss_damage_mult"])
 	b["count"] = 1
 	st["boss"] = b
+	# 1·2단계 중간 보스: 이 막의 중간 보스 중 최종 보스와 다른 것을 골라 최종 보스 체력의 35%·55%
+	var ph: Dictionary = idle_cfg()["phases"]
+	var pool: Array = []
+	for id in ids:
+		var s3 := stage(String(id))
+		if s3.has("boss") and String(s3["boss"].get("kind", "")) == "mid_boss" and String(s3["boss"]["name"]) != String(b["name"]):
+			pool.append(s3["boss"])
+	if pool.is_empty():
+		pool.append(b)
+	var mids: Array = []
+	for j in 2:
+		var mb: Dictionary = (pool[(k + j) % pool.size()] as Dictionary).duplicate(true)
+		mb["hp"] = float(b["hp"]) * float(ph["mid_hp"][j])
+		mb["damage"] = float(b["damage"]) * 0.8
+		mb["count"] = 1
+		mb["kind"] = "mid_boss"
+		mids.append(mb)
+	st["mid_bosses"] = mids
 	return st
 
 
@@ -2454,8 +2486,6 @@ func upg_value(id: String, lv := -1) -> float:
 		return 1.0 if id == "atk" or id == "hp" else 0.0
 	var d := upg_def(id)
 	var l := upg_level(id) if lv < 0 else lv
-	if SKILL_IDS.has(id):      # 무한 지속 스킬: 실제 레벨(처음부터 Lv.1)
-		return float(l + 1)
 	match id:
 		"atk", "hp":
 			return pow(float(d["growth"]), l) * (1.0 + float(d["linear"]) * l)
@@ -2526,54 +2556,335 @@ func upg_text(id: String) -> String:
 			return "배율 ×%s" % big_mult(crit_mult())
 		"hp":
 			return "×%s+%.1f%%" % [big_mult(upg_value("hp")), upg_regen() * 100.0]
-		"blade":
-			return "%d자루 ×%s" % [skill_blades(), big_mult(skill_mult("blade"))]
-		"field":
-			return "폭%d ×%s" % [int(skill_field_radius()), big_mult(skill_mult("field"))]
-		"drone":
-			return "%.2fs ×%s" % [skill_drone_interval(), big_mult(skill_mult("drone"))]
 	return ""
 
 
-# ---------------------------------------------------------------- 무한 지속 스킬(사냥터)
+# ---------------------------------------------------------------- 판 한정 빌드(3지선다): 보조 무기 6 · 패시브 6 · 초월 진화
+## build: id -> Lv(1~5). 보조 무기(blade·field·drone·molotov·boomerang·main)와 패시브(magnet·explosive·cube·shoes·gloves·armor)를 같은 사전에 둔다.
+## evo: 진화한 보조 무기 id -> true. 판이 끝나면(돌파·사망·장면 이동) reset_build()로 비운다
+func reset_build() -> void:
+	build = {}
+	evo = {}
+
+
+func draft_cfg() -> Dictionary:
+	return idle_cfg()["draft"]
+
+
+func is_draft_weapon(id: String) -> bool:
+	return (draft_cfg()["weapons"] as Array).has(id)
+
+
+func build_name(id: String) -> String:
+	if is_draft_weapon(id):
+		return String(skill_cfg(id)["evo"]["name"] if evo.has(id) else skill_cfg(id)["name"])
+	return String(draft_cfg()["passives"][id]["name"])
+
+
+## 패시브 효과(판 한정): magnet 줍는 거리 · explosive 범위 · cube 재사용 감소 · shoes 이동 · gloves 피해 · armor 체력
+func run_mod(key: String) -> float:
+	if build.is_empty() or combat.is_empty() or not combat.has("idle"):
+		return 0.0
+	var ps: Dictionary = draft_cfg()["passives"]
+	return float(ps[key]["per_level"]) * int(build.get(key, 0)) if ps.has(key) else 0.0
+
+
+func build_count(weapons: bool) -> int:
+	var n := 0
+	for id in build:
+		if is_draft_weapon(id) == weapons:
+			n += 1
+	return n
+
+
+## 초월 진화 가능: 보조 무기 Lv.5 + 짝 패시브 보유 + 아직 진화 전
+func evo_ready() -> Array:
+	var out: Array = []
+	var pairs: Dictionary = draft_cfg()["evo_pairs"]
+	for id in pairs:
+		if int(build.get(id, 0)) >= int(draft_cfg()["max_level"]) and int(build.get(pairs[id], 0)) > 0 and not evo.has(id):
+			out.append(id)
+	return out
+
+
+## 3지선다 카드 n장. 진화할 수 있는 무기가 있으면 맨 앞에 반드시 넣는다(chest면 진화 카드가 2장까지).
+## 카드: {"kind": "weapon"|"passive"|"evo"|"gold"|"heal", "id", "name", "desc", "lv"(뽑으면 될 레벨)}
+func draft_options(n := 3, chest := false) -> Array:
+	var out: Array = []
+	for id in evo_ready():
+		if out.size() < (2 if chest else 1):
+			var pair: String = draft_cfg()["evo_pairs"][id]
+			out.append({"kind": "evo", "id": id, "name": String(skill_cfg(id)["evo"]["name"]), "desc": "초월 진화! (%s Lv.5 + %s)" % [skill_cfg(id)["name"], draft_cfg()["passives"][pair]["name"]], "lv": 5})
+	var pool: Array = []
+	var cap := int(draft_cfg()["max_level"])
+	var slots := int(draft_cfg()["slots"])
+	for id in draft_cfg()["weapons"]:
+		var lv := int(build.get(id, 0))
+		if (lv > 0 and lv < cap and not evo.has(id)) or (lv == 0 and build_count(true) < slots):
+			pool.append({"kind": "weapon", "id": id, "name": String(skill_cfg(id)["name"]), "desc": build_desc(id, lv + 1), "lv": lv + 1})
+	for id in draft_cfg()["passives"]:
+		var lv2 := int(build.get(id, 0))
+		if (lv2 > 0 and lv2 < cap) or (lv2 == 0 and build_count(false) < slots):
+			pool.append({"kind": "passive", "id": id, "name": String(draft_cfg()["passives"][id]["name"]), "desc": String(draft_cfg()["passives"][id]["desc"]), "lv": lv2 + 1})
+	pool.shuffle()
+	for c in pool:
+		if out.size() >= n:
+			break
+		out.append(c)
+	if out.is_empty():      # 다 키웠으면 골드·회복
+		out.append({"kind": "gold", "id": "gold", "name": "황금 주머니", "desc": "골드 듬뿍", "lv": 0})
+		out.append({"kind": "heal", "id": "heal", "name": "통구이 고기", "desc": "체력 회복", "lv": 0})
+	return out
+
+
+func build_desc(id: String, lv: int) -> String:
+	match id:
+		"blade":
+			return "빛나는 검 %d자루가 주위를 돈다" % mini(6, lv + 1)
+		"field":
+			return "발밑 전기 장판: 감속 + 0.25초마다 전격"
+		"drone":
+			return "어깨 위 드론이 유도탄·레이저 난사"
+		"molotov":
+			return "적 무리에 화염병: 불바다 지속 피해"
+		"boomerang":
+			return "날아갔다 돌아오며 관통하는 부메랑"
+		"main":
+			return "기본 공격 +12% · 궁극기 +15%"
+	return ""
+
+
+## 카드 하나를 고른다. 진화면 그 무기를 진화, 무기·패시브면 Lv+1, 골드·회복은 바로
+func draft_pick(c: Dictionary) -> void:
+	var id := String(c["id"])
+	match String(c["kind"]):
+		"evo":
+			evo[id] = true
+		"weapon", "passive":
+			build[id] = mini(int(draft_cfg()["max_level"]), int(build.get(id, 0)) + 1)
+		"gold":
+			gold += int(200.0 * pow(float(idle_cfg()["arena"]["gold_growth"]), arena_stage))
+	test("draft_pick", "%s %s Lv.%d" % [c["kind"], id, int(build.get(id, 0))])
+
+
+# ---------------------------------------------------------------- 보조 무기(판 한정, AutoSkills)
 func skill_cfg(id: String) -> Dictionary:
 	return idle_cfg()["skills"][id]
 
 
 func skill_level(id: String) -> int:
-	return upg_level(id) + 1
+	return int(build.get(id, 0))
 
 
-## 공격력에 곱하는 한 번 피해 배율
+## 공격력에 곱하는 한 번 피해 배율(진화하면 evo.mult배)
 func skill_mult(id: String) -> float:
 	var c := skill_cfg(id)
-	return float(c["base"]) + float(c["per_level"]) * (skill_level(id) - 1)
+	var m := float(c["base"]) + float(c["per_level"]) * maxi(0, skill_level(id) - 1)
+	return m * (float(c["evo"]["mult"]) if evo.has(id) else 1.0)
 
 
-## 회전검 수: 기본 2자루, count_every 레벨마다 1자루씩, 최대 6자루
+## 회전검 수: Lv.1 2자루 → Lv.5 6자루, 진화 8자루
 func skill_blades() -> int:
 	var c := skill_cfg("blade")
-	return mini(int(c["count"][1]), int(c["count"][0]) + (skill_level("blade") - 1) / int(c["count_every"]))
+	if evo.has("blade"):
+		return int(c["evo"]["count"])
+	return mini(int(c["count"][1]), int(c["count"][0]) + maxi(0, skill_level("blade") - 1) / int(c["count_every"]))
 
 
 func skill_blade_awake() -> bool:
-	return skill_level("blade") >= int(skill_cfg("blade")["awaken_level"])
+	return evo.has("blade")
 
 
-## 회전 속도(rad/s): 레벨마다 빨라지고 각성하면 최대
 func skill_blade_spin() -> float:
-	var sp: Array = skill_cfg("blade")["spin"]
-	return float(sp[2]) if skill_blade_awake() else minf(float(sp[2]), float(sp[0]) + float(sp[1]) * (skill_level("blade") - 1))
+	var c := skill_cfg("blade")
+	var sp: Array = c["spin"]
+	return float(c["evo"]["spin"]) if evo.has("blade") else minf(float(sp[2]), float(sp[0]) + float(sp[1]) * maxi(0, skill_level("blade") - 1))
+
+
+func skill_blade_radius() -> float:
+	var c := skill_cfg("blade")
+	return float(c["evo"]["radius"] if evo.has("blade") else c["radius"]) * (1.0 + run_mod("explosive"))
 
 
 func skill_field_radius() -> float:
-	var r: Array = skill_cfg("field")["radius"]
-	return minf(float(r[2]), float(r[0]) + float(r[1]) * (skill_level("field") - 1))
+	var c := skill_cfg("field")
+	var r: Array = c["radius"]
+	var base := float(c["evo"]["radius"]) if evo.has("field") else minf(float(r[2]), float(r[0]) + float(r[1]) * maxi(0, skill_level("field") - 1))
+	return base * (1.0 + run_mod("explosive"))
+
+
+## 재사용 간격 공통: 에너지 큐브만큼 줄고 공격 속도의 절반만큼 빨라진다
+func skill_interval(base: float) -> float:
+	return base * maxf(0.3, 1.0 - run_mod("cube")) / (1.0 + upg_value("aspd") * 0.5)
 
 
 func skill_drone_interval() -> float:
 	var iv: Array = skill_cfg("drone")["interval"]
-	return maxf(float(iv[2]), float(iv[0]) - float(iv[1]) * (skill_level("drone") - 1)) / (1.0 + upg_value("aspd") * 0.5)
+	return skill_interval(maxf(float(iv[2]), float(iv[0]) - float(iv[1]) * maxi(0, skill_level("drone") - 1)))
+
+
+## 주무기 강화: 기본 공격(공격력)과 궁극기 배율
+func main_atk_mult() -> float:
+	var c := skill_cfg("main")
+	return 1.0 + float(c["atk_per_level"]) * skill_level("main") + (float(c["evo"]["atk"]) if evo.has("main") else 0.0)
+
+
+# ---------------------------------------------------------------- 필살 궁극기(장착한 주무기 하나)
+func ult_cfg() -> Dictionary:
+	return idle_cfg()["ultimate"]
+
+
+func ult_def(cls := "") -> Dictionary:
+	return ult_cfg()[cls if cls != "" else weapon_class]
+
+
+func ult_cooldown() -> float:
+	return float(ult_cfg()["cooldown"]) * (float(skill_cfg("main")["evo"]["ult_cd_mult"]) if evo.has("main") else 1.0)
+
+
+## 궁극기 피해 배율(주무기 강화 반영)
+func ult_mult() -> float:
+	return 1.0 + float(skill_cfg("main")["ult_per_level"]) * skill_level("main")
+
+
+## 장착 무기 등급 순위(일반 0 … 신화 4): 합성으로 오르면 궁극기 고유 옵션이 붙는다
+func weapon_grade_order() -> int:
+	return maxi(0, GRADES.find(weapon_grade))
+
+
+# ---------------------------------------------------------------- [장비 · 성장] 6부위
+func gear6() -> Dictionary:
+	return idle_cfg()["gear6"]
+
+
+func slot_level(slot: String) -> int:
+	return maxi(1, int(slot_lv.get(slot, 1)))
+
+
+## 다음 레벨 비용 [골드, 장비 도면]
+func slot_up_cost(slot: String) -> Array:
+	var g := gear6()
+	var lv := slot_level(slot)
+	return [int(round(float(g["base_gold"]) * pow(float(g["gold_growth"]), lv - 1))), 1 + (lv - 1) / int(g["blueprint_every"])]
+
+
+func slot_level_up(slot: String) -> bool:
+	var c := slot_up_cost(slot)
+	if gold < int(c[0]) or int(materials.get("blueprint", 0)) < int(c[1]):
+		return false
+	gold -= int(c[0])
+	materials["blueprint"] = int(materials.get("blueprint", 0)) - int(c[1])
+	slot_lv[slot] = slot_level(slot) + 1
+	test("slot_level", "%s Lv.%d" % [slot, slot_level(slot)])
+	return true
+
+
+## 6부위가 공격력(무기·목걸이·장갑) / 체력(투구·갑옷·신발)에 곱하는 값: 슬롯 레벨 성장 × 끼운 장신구 등급 × 합성 등급 보너스
+func gear6_mult(kind: String) -> float:
+	if combat.is_empty() or not combat.has("idle"):
+		return 1.0
+	var g := gear6()
+	var m := 1.0
+	for s2 in g["slots"]:
+		var is_atk: bool = (g["atk_slots"] as Array).has(s2)
+		if is_atk != (kind == "atk"):
+			continue
+		m *= pow(float(g["growth"]), slot_level(s2) - 1)
+		if s2 != "weapon" and s2 != "armor":      # 무기·갑옷 등급은 원래 공식에 이미 들어 있다
+			var it := item(int(equipped.get(s2, -1)))
+			if not it.is_empty():
+				m *= (1.0 + float(g["piece"][kind]) * grade_mult(it["grade"])) * (1.0 + merge_bonus(it))
+		elif s2 == "armor":
+			var ar := item(int(equipped.get("armor", -1)))
+			if not ar.is_empty():
+				m *= 1.0 + merge_bonus(ar)
+	return m
+
+
+## 등급이 오를수록 붙는 고유 추가 옵션(무기 외 부위는 공격력/체력 %, 일반 0 · 고급 8% · 희귀 16% …)
+func merge_bonus(it: Dictionary) -> float:
+	return float(gear6()["merge_per_grade"]) * maxi(0, GRADES.find(it["grade"]))
+
+
+func merge_bonus_text(it: Dictionary) -> String:
+	var o := maxi(0, GRADES.find(it["grade"]))
+	if o == 0:
+		return ""
+	if it["slot"] == "weapon":
+		match String(it["cls"]):
+			"greatsword":
+				return "검기 폭 +%d%%" % (15 * o)
+			"bow":
+				return "추가 화살 +%d" % (4 * o)
+			"staff":
+				return "스킬 범위 +%d%%" % (15 * o)
+		return ""
+	var kind := "공격력" if (gear6()["atk_slots"] as Array).has(it["slot"]) else "최대 체력"
+	return "%s +%d%%" % [kind, int(round(merge_bonus(it) * 100.0))]
+
+
+## 합성 묶음 열쇠: 부위 + 계열 + 등급(고유 장비는 합성하지 않는다)
+func merge_key(it: Dictionary) -> String:
+	return "%s|%s|%s" % [it["slot"], it["cls"], it["grade"]]
+
+
+## 3개 이상 모인 묶음들 {열쇠: [장비…]} (신화는 더 오를 곳이 없어 빠진다)
+func merge_groups() -> Dictionary:
+	var out: Dictionary = {}
+	for it in inventory:
+		if String(it.get("unique", "")) != "" or it["grade"] == GRADES[-1] or it["slot"] == "ring" or it["slot"] == "earring":
+			continue
+		var k := merge_key(it)
+		if not out.has(k):
+			out[k] = []
+		out[k].append(it)
+	for k in out.keys():
+		if out[k].size() < int(gear6()["merge_count"]):
+			out.erase(k)
+	return out
+
+
+## 같은 부위·계열·등급 3개 → 다음 등급 1개. 끼고 있던 것이 섞였으면 새 장비를 그 자리에 끼운다. 강화 수치는 셋 중 가장 높은 값을 잇는다
+func merge(key: String) -> Dictionary:
+	var groups := merge_groups()
+	if not groups.has(key):
+		return {}
+	var list: Array = groups[key]
+	list.sort_custom(func(a, b) -> bool: return int(is_equipped(a)) > int(is_equipped(b)) or (is_equipped(a) == is_equipped(b) and int(a["enhance"]) > int(b["enhance"])))
+	var use: Array = list.slice(0, int(gear6()["merge_count"]))
+	var first: Dictionary = use[0]
+	var worn := ""
+	for s2 in equipped:
+		for it in use:
+			if int(equipped[s2]) == int(it["uid"]):
+				worn = s2
+	var nxt: String = GRADES[GRADES.find(first["grade"]) + 1]
+	var enh := 0
+	for it in use:
+		enh = maxi(enh, int(it["enhance"]))
+		inventory.erase(it)
+	var made := add_item(String(first["slot"]), nxt, String(first["cls"]), String(first["element"]))
+	made["enhance"] = enh
+	if worn != "":
+		equipped[worn] = made["uid"]
+		apply_equipped()
+	test("merge", "%s → %s" % [key, item_name(made)])
+	return made
+
+
+## [일괄 합성]: 합칠 수 있는 묶음이 없어질 때까지(낮은 등급부터, 올라간 것도 다시 합친다). 만든 개수
+func merge_all() -> int:
+	var n := 0
+	for guard in 200:
+		var groups := merge_groups()
+		if groups.is_empty():
+			break
+		var keys: Array = groups.keys()
+		keys.sort_custom(func(a, b) -> bool: return GRADES.find(String(a).get_slice("|", 2)) < GRADES.find(String(b).get_slice("|", 2)))
+		if merge(String(keys[0])).is_empty():
+			break
+		n += 1
+	return n
 
 
 # ---------------------------------------------------------------- 동행 펫(최대 2) · 보유 패시브

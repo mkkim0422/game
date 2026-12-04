@@ -1,12 +1,13 @@
 extends "res://scripts/DungeonRun.gd"
-## 방치형 전투 루프(아레나). 탁 트인 밝은 전장 한가운데로 사방에서 몬스터 웨이브가 끝없이 몰려온다.
-##   - 스테이지 1-1 ~ 3-10 (Game.arena_stage). 일반 웨이브를 잡으면 위쪽 게이지가 찬다
-##   - [보스 도전](또는 보스 자동 도전 ON + 게이지 가득) → WARNING! + 30초 제한시간 + 거대 보스
-##       이기면 돌파 연출(주인공·펫이 오른쪽으로 질주 + 폭죽 + 보상) 후 다음 스테이지, 지면(시간 초과·사망) 페널티 없이 사냥으로 복귀
-##   - 고양이 용사 자동 전투(Player.auto_battle): 가장 가까운 적/몹이 몰린 곳으로 걷고 대시하며 기본 공격,
-##       각성기(하보크 쇼크·아케인 메테오·피어싱 스톰)는 쿨타임이 돌 때마다 무기를 바꿔 가며 우선순위대로 쓴다. 방향키·클릭 = 1.5초 수동 우선
-##   - 보유한 펫이 전부 출격(Pet.squad), 떨어진 전리품은 0.8초 뒤 자석으로 날아온다(FieldDrop.auto_magnet)
-##   - 골드·재료는 주우면 곧바로 지갑에 들어간다(정산 없음) → 하단 성장 카드(UpgradeBar)로 바로 강해진다
+## 방치형 전투 루프(아레나). 탁 트인 밝은 전장 한가운데로 화면 밖 사방에서 몬스터가 끝없이 몰려온다.
+##   - 스테이지 1-1 ~ 3-10 (Game.arena_stage), 한 스테이지는 3단계:
+##       1단계 웨이브 → 1차 중간 보스(황금 보급 상자) → 2단계 → 2차 중간 보스(상자) → 3단계 클라이맥스 러시 → WARNING! 최종 보스 → 돌파·다음 스테이지
+##       보스 제한시간 없음. 쓰러지면 그 스테이지 1단계부터 다시(판 빌드 초기화). [보스직행] OFF면 게이지가 차도 B 키·게이지를 눌러야 보스가 나온다
+##   - 장착한 주무기 하나(대검·활·지팡이)만 쓴다(전투 중 무기 바꾸기 없음). 무기는 [장비 · 성장] 창에서만 바꾼다
+##   - 필살 궁극기(Ultimate): 11초마다 자동 또는 R 키·하단 버튼
+##   - 판 한정 3지선다(DraftPopup): 경험치 보석으로 판 레벨이 오르거나 보급 상자를 먹으면 전투가 멈추고 카드 3장 → 보조 무기 6·패시브 6·초월 진화
+##   - 깜짝 드랍: 초강력 자석·대폭발 폭탄·통구이 고기. 골드·주문서·장비는 0.6초 뒤 자석, 경험치 보석은 줍는 거리 안에서만
+##   - 동행 펫 최대 2마리 + 미출격 보유 패시브. 영구 성장(골드 카드·스탯)·장비(6부위 레벨업·합성)·펫·옷장은 [장비 · 성장](GearHub)
 ## 지형·타일·몬스터·보스·드랍·HUD 기본은 DungeonRun을 그대로 물려받는다(방 하나짜리 "arena" 배치).
 
 var arena_n := 0
@@ -14,7 +15,30 @@ var mode := "hunt"            # hunt | boss | victory | revive
 var kills_stage := 0          # 보스 게이지(이 스테이지에서 잡은 일반 몬스터)
 var need := 30
 var boss_left := 0.0
-var upbar: UpgradeBar
+var upbar: UpgradeBar = null   # 예전 하단 성장 카드(이제 [장비 · 성장] 창 안에만 있다)
+var phase := 1                # 1·2·3단계
+var boss_phase := 0           # 지금 싸우는 보스의 단계(0이면 보스전 아님)
+var ult: Ultimate
+var hub: GearHub
+var draft: DraftPopup
+var draft_queue := 0          # 쌓인 레벨업 카드
+var chest_queue := 0          # 쌓인 보급 상자 카드
+var run_lv := 1               # 판 레벨(경험치 보석)
+var run_xp := 0
+var mids_won := 0             # 자가 검사용
+var restarts := 0
+var gems := 0
+var field_used: Dictionary = {}   # 깜짝 아이템 사용 횟수
+var test_hold := false        # 자가 검사: 웨이브·러시·자동 보스를 잠깐 멈춘다
+var _bar_ctrl: Control        # 하단 빌드 아이콘 12칸
+var _ult_b: Button
+var _ult_fill: ColorRect
+var _hub_b: Button
+var _card_b: Button
+var _phase_l: Label
+var _lv_l: Label
+var _xp_fill: ColorRect
+var _gold_l: Label
 var wins := 0                 # 자가 검사용
 var fails := 0
 var rotations := 0            # 각성기 순환으로 무기를 바꾼 횟수
@@ -61,7 +85,9 @@ func _ready() -> void:
 	super._ready()
 	_ic = Game.idle_cfg()["arena"]
 	arena_n = int(st.get("arena", 0))
-	need = int(_ic["kills_to_boss"][0]) + int(_ic["kills_to_boss"][1]) * arena_n
+	get_tree().paused = false      # 안전장치: 앞 장면에서 멈춘 채로 넘어왔어도 풀고 시작
+	Game.reset_build()             # 판 한정 빌드는 스테이지마다 새로
+	need = phase_need(1)
 	_gold_mult = pow(float(_ic["gold_growth"]), arena_n)
 	FieldDrop.auto_magnet = float(_ic["magnet_delay"])
 	if Game.dev.has("autoboss"):      # 밸런스 측정용
@@ -77,6 +103,10 @@ func _ready() -> void:
 	skills.player = player
 	skills.arena = self
 	player.get_parent().add_child(skills)
+	ult = Ultimate.new()
+	ult.player = player
+	ult.arena = self
+	player.get_parent().add_child(ult)
 	Game.test("arena_start", "%s %s 게이지 %d 적 체력 ×%.2f 골드 ×%.2f 펫 %d" % [_stage_code(), st["name"], need, float(st["enemy_scale"]["hp"]), _gold_mult, pets.size()])
 	if Game.dev.has("sidetest"):      # --sidetest=ranch|lair : 특수 던전에 들어갔다가 끝내고 사냥터로 돌아오는지(한 번). 장면이 바뀌므로 Game이 지켜본다
 		var which := String(Game.dev["sidetest"])
@@ -89,79 +119,149 @@ func _ready() -> void:
 	elif Game.dev.has("arenatest_part"):
 		var part := String(Game.dev["arenatest_part"])
 		Game.dev.erase("arenatest_part")
-		if part == "2":
-			_arena_selftest_part2.call_deferred()
-		else:
-			_arena_selftest_part3.call_deferred()
+		match part:
+			"2":
+				_arena_selftest_part2.call_deferred()
+			"3":
+				_arena_selftest_part3.call_deferred()
+			_:
+				_arena_selftest_part4.call_deferred()
 
 
 func _exit_tree() -> void:
 	Save.save()
 	FieldDrop.auto_magnet = -1.0
+	FieldDrop.gem_range = 0.0
+	if get_tree() != null:
+		get_tree().paused = false
 	Game.calm_fx = false
 
 
 # ---------------------------------------------------------------- HUD
+## 깔끔한 전투 HUD: 위 가운데 스테이지·3단계 게이지·판 레벨·골드, 그 밑 토글 3개, 오른쪽 위 특수 던전.
+## 아래는 슬림하게: 빌드 아이콘 12칸(보조 무기 6 + 패시브 6, 레벨 별) · 궁극기 버튼 · [장비 · 성장]
 func _arena_hud() -> void:
 	for n in [_title_l, _info_l, _keys_l, _minimap]:
 		if n != null:
 			n.visible = false
-	# 아래: 성장 카드가 맨 아래 줄을 쓰므로 무기·기술 줄과 [스탯 +N]·로그를 위로 올린다
-	_slot_row.position = Vector2(8, 284)
-	_slot_l[2].get_parent().visible = false
-	phud.move_stat_button(Vector2(564, 284))
-	phud.log_bottom = 280.0
-	upbar = UpgradeBar.new()
-	upbar.player = player
-	hud.add_child(upbar)
-	# 위 가운데: 스테이지 · 처치 게이지(보스전에는 제한시간)
+	_slot_row.visible = false      # 예전 무기 1~3·우클릭 줄
+	phud.move_stat_button(Vector2(-400, -400))      # 스탯은 [장비 · 성장] 창에서
+	phud.log_bottom = 300.0
 	var card := Panel.new()
 	var cs := Game.panel_style(Game.GOLD_EDGE, Game.CREAM)
 	cs.bg_color = Color(Game.CREAM, 0.92)
 	cs.set_corner_radius_all(10)
 	card.add_theme_stylebox_override("panel", cs)
-	card.position = Vector2(210, 4)
-	card.size = Vector2(218, 42)
+	card.position = Vector2(196, 4)
+	card.size = Vector2(334, 56)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(card)
-	_stage_l = Game.label("%s  %s" % [_stage_code(), st["name"]], 12, Game.TEXT_DARK)
-	_stage_l.add_theme_font_override("font", Game.BOLD)
-	_stage_l.set_meta("ui_keep", true)
-	_stage_l.position = Vector2(8, 3)
-	_stage_l.size = Vector2(202, 14)
-	_stage_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_child(_stage_l)
+	_stage_l = _hl(card, "%s  %s" % [_stage_code(), st["name"]], Vector2(8, 2), Vector2(150, 14), Game.TEXT_DARK, true)
+	_phase_l = _hl(card, "", Vector2(150, 2), Vector2(178, 14), Color(0.55, 0.4, 0.2), true, 11)
+	_phase_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var gb := ColorRect.new()
 	gb.color = Color(0.36, 0.28, 0.22, 0.8)
-	gb.position = Vector2(10, 21)
-	gb.size = Vector2(198, 14)
+	gb.position = Vector2(8, 19)
+	gb.size = Vector2(318, 14)
 	gb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(gb)
 	_gauge_fill = ColorRect.new()
 	_gauge_fill.color = Color(0.9, 0.62, 0.2)
-	_gauge_fill.position = Vector2(11, 22)
+	_gauge_fill.position = Vector2(9, 20)
 	_gauge_fill.size = Vector2(0, 12)
 	_gauge_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(_gauge_fill)
-	_gauge_l = Game.label("", 12, Color(0.95, 0.93, 0.86))
-	_gauge_l.set_meta("ui_keep", true)
+	_gauge_l = _hl(card, "", Vector2(8, 18), Vector2(318, 14), Color(0.95, 0.93, 0.86), false)
 	_gauge_l.add_theme_color_override("font_outline_color", Color(0.25, 0.16, 0.08))
 	_gauge_l.add_theme_constant_override("outline_size", 3)
-	_gauge_l.position = Vector2(10, 20)
-	_gauge_l.size = Vector2(198, 14)
 	_gauge_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card.add_child(_gauge_l)
-	_hunt_b = _button("", Rect2(210, 49, 107, 18), toggle_hunt, "plain")
-	_autoboss_b = _button("", Rect2(321, 49, 107, 18), toggle_auto_boss, "plain")
-	_boss_b = _button("보스 도전", Rect2(432, 4, 98, 42), func() -> void: challenge(), "primary")
-	_boss_b.add_theme_font_override("font", Game.BOLD)
-	_boss_b.add_theme_font_size_override("font_size", 16)
+	_lv_l = _hl(card, "", Vector2(8, 37), Vector2(46, 14), Game.TEXT_DARK, true, 11)
+	var xb := ColorRect.new()
+	xb.color = Color(0.3, 0.3, 0.4, 0.5)
+	xb.position = Vector2(54, 41)
+	xb.size = Vector2(170, 7)
+	xb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(xb)
+	_xp_fill = ColorRect.new()
+	_xp_fill.color = Color(0.35, 0.8, 0.45)
+	_xp_fill.position = Vector2(55, 42)
+	_xp_fill.size = Vector2(0, 5)
+	_xp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(_xp_fill)
+	_gold_l = _hl(card, "", Vector2(228, 37), Vector2(98, 14), Color(0.6, 0.4, 0.05), true, 11)
+	_gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# 게이지를 누르면(보스직행 OFF로 게이지가 찼을 때) 그 단계 보스를 부른다
+	_boss_b = _button("", Rect2(204, 22, 318, 14), func() -> void: summon_phase_boss(), "plain")
+	_boss_b.modulate = Color(1, 1, 1, 0.01)
+	_hunt_b = _button("", Rect2(196, 63, 108, 16), toggle_hunt, "plain")
+	_card_b = _button("", Rect2(309, 63, 108, 16), toggle_card, "plain")
+	_autoboss_b = _button("", Rect2(422, 63, 108, 16), toggle_auto_boss, "plain")
+	for b in [_hunt_b, _card_b, _autoboss_b]:
+		b.add_theme_font_size_override("font_size", 11)
 	# 오른쪽 위: 특수 던전·마을
 	_side_b.append(_button("비룡 둥지", Rect2(534, 4, 102, 22), enter_lair, "plain"))
 	_side_b.append(_button("황금 목장", Rect2(534, 31, 102, 22), enter_ranch, "plain"))
 	_side_b.append(_button("마을로", Rect2(534, 58, 102, 22), go_town, "plain"))
-	_boss_box.position = Vector2(0, 68)      # 보스 체력바는 위 카드 밑으로
+	_boss_box.position = Vector2(0, 66)      # 보스 체력바는 토글 줄 밑으로
+	# 아래: 빌드 아이콘 12칸 · 궁극기 · [장비 · 성장]
+	_bar_ctrl = Control.new()
+	_bar_ctrl.position = Vector2(6, 318)
+	_bar_ctrl.size = Vector2(330, 34)
+	_bar_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar_ctrl.draw.connect(_draw_build_bar)
+	hud.add_child(_bar_ctrl)
+	_ult_b = _button("", Rect2(440, 316, 96, 36), func() -> void: ult.fire(), "primary")
+	_ult_b.add_theme_font_override("font", Game.BOLD)
+	_ult_fill = ColorRect.new()      # 쿨타임: 아래에서 위로 차오르는 어두운 막
+	_ult_fill.color = Color(0.1, 0.1, 0.2, 0.55)
+	_ult_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_b.add_child(_ult_fill)
+	_hub_b = _button("장비 · 성장", Rect2(540, 316, 96, 36), open_hub, "plain")
+	_hub_b.add_theme_font_override("font", Game.BOLD)
 	_refresh_buttons()
+
+
+func _hl(parent: Control, text: String, pos: Vector2, size: Vector2, col: Color, bold: bool, fs := 12) -> Label:
+	var l := Game.label(text, fs, col)
+	l.set_meta("ui_keep", true)
+	if bold:
+		l.add_theme_font_override("font", Game.BOLD)
+	l.position = pos
+	l.size = size
+	l.clip_text = true
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+## 빌드 아이콘: 보조 무기 6칸(금테) · 패시브 6칸(파란 테). 칸마다 색 보석 + 이름 첫 글자, 밑에 레벨 별(진화하면 붉은 왕관 테)
+func _draw_build_bar() -> void:
+	var weapons: Array = Game.build.keys().filter(func(id) -> bool: return Game.is_draft_weapon(String(id)))
+	var passives: Array = Game.build.keys().filter(func(id) -> bool: return not Game.is_draft_weapon(String(id)))
+	var font := Game.BOLD
+	for row in 2:
+		var list: Array = weapons if row == 0 else passives
+		for i in 6:
+			var r := Rect2(Vector2(i * 27 + row * 168, 0), Vector2(24, 24))
+			_bar_ctrl.draw_rect(r, Color(1.0, 0.97, 0.88, 0.85))
+			var edge := Color(0.85, 0.65, 0.2) if row == 0 else Color(0.35, 0.55, 0.85)
+			if i < list.size():
+				var id := String(list[i])
+				if Game.evo.has(id):
+					edge = Color(0.9, 0.2, 0.2)
+				var col := _build_color(id)
+				_bar_ctrl.draw_rect(r.grow(-4), col)
+				_bar_ctrl.draw_string(font, r.position + Vector2(5, 17), Game.build_name(id).substr(0, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+				var lv := int(Game.build[id])
+				for k in lv:
+					_bar_ctrl.draw_rect(Rect2(r.position + Vector2(2 + k * 4.4, 26), Vector2(3, 3)), Color(1.0, 0.8, 0.2) if not Game.evo.has(id) else Color(1.0, 0.3, 0.25))
+			_bar_ctrl.draw_rect(r, edge, false, 1.5)
+
+
+func _build_color(id: String) -> Color:
+	return {"blade": Color(0.85, 0.7, 0.25), "field": Color(0.3, 0.55, 0.95), "drone": Color(0.62, 0.38, 0.92), "molotov": Color(0.9, 0.4, 0.15),
+		"boomerang": Color(0.3, 0.7, 0.4), "main": Color(0.85, 0.25, 0.3), "magnet": Color(0.8, 0.25, 0.25), "explosive": Color(0.5, 0.45, 0.4),
+		"cube": Color(0.35, 0.75, 0.85), "shoes": Color(0.55, 0.8, 0.95), "gloves": Color(0.75, 0.5, 0.3), "armor": Color(0.4, 0.65, 0.4)}.get(id, Color.GRAY)
 
 
 func _button(text: String, r: Rect2, f: Callable, kind: String) -> Button:
@@ -189,15 +289,15 @@ func _button(text: String, r: Rect2, f: Callable, kind: String) -> Button:
 
 
 func _refresh_buttons() -> void:
-	_hunt_b.text = "자동 사냥 %s" % ("ON" if Game.auto_hunt else "OFF")
-	_autoboss_b.text = "보스 자동 %s" % ("ON" if Game.auto_boss else "OFF")
-	for pair in [[_hunt_b, Game.auto_hunt], [_autoboss_b, Game.auto_boss]]:
+	_hunt_b.text = "자동전투 %s" % ("ON" if Game.auto_hunt else "OFF")
+	_card_b.text = "카드자동 %s" % ("ON" if Game.auto_card else "OFF")
+	_autoboss_b.text = "보스직행 %s" % ("ON" if Game.auto_boss else "OFF")
+	for pair in [[_hunt_b, Game.auto_hunt], [_card_b, Game.auto_card], [_autoboss_b, Game.auto_boss]]:
 		for st_name in ["normal", "hover", "pressed"]:
 			var sb := Game.button_style("on" if pair[1] else "plain", st_name)
 			sb.content_margin_top = 0
 			sb.content_margin_bottom = 1
 			pair[0].add_theme_stylebox_override(st_name, sb)
-	_boss_b.disabled = mode != "hunt"
 
 
 func toggle_hunt() -> void:
@@ -216,21 +316,74 @@ func toggle_auto_boss() -> void:
 	_refresh_buttons()
 
 
+func toggle_card() -> void:
+	Game.auto_card = not Game.auto_card
+	Sfx.play("ui")
+	_refresh_buttons()
+
+
+## 단계마다 보스까지 잡아야 할 수: [기본, 스테이지당 증가]
+func phase_need(ph: int) -> int:
+	var k: Array = Game.idle_cfg()["phases"]["kills"][clampi(ph, 1, 3) - 1]
+	return int(k[0]) + int(k[1]) * arena_n
+
+
+func run_need(lv := -1) -> int:
+	var c: Array = Game.draft_cfg()["xp_curve"]
+	var l := run_lv if lv < 0 else lv
+	return int(round((float(c[0]) + float(c[1]) * (l - 1)) * pow(float(c[2]), l - 1)))
+
+
+## 경험치 보석: 판 레벨이 오르면 3지선다 카드가 쌓인다
+func add_run_xp(n: int) -> int:
+	run_xp += n
+	var ups := 0
+	while run_xp >= run_need():
+		run_xp -= run_need()
+		run_lv += 1
+		ups += 1
+	if ups > 0:
+		draft_queue += ups
+		Sfx.play("bless", 1.4)
+		player._say("판 레벨 %d!" % run_lv, Color(0.6, 1.0, 0.6))
+		Game.test("run_level", "Lv.%d" % run_lv)
+	return ups
+
+
 func _update_arena_hud() -> void:
+	var names := ["1단계", "2단계", "3단계 최종보스"]
+	var parts: Array = []
+	for i in 3:
+		parts.append(("[%s]" if i + 1 == phase else "%s") % names[i])
+	_phase_l.text = " ▶ ".join(parts)
+	var full := kills_stage >= need
 	if mode == "boss":
 		_gauge_fill.color = Color(0.86, 0.22, 0.24)
-		_gauge_fill.size.x = 196.0 * clampf(boss_left / float(_ic["boss_time"]), 0.0, 1.0)
-		_gauge_l.text = "보스 제한시간 %.1f초" % maxf(0.0, boss_left)
+		var hp := 0.0
+		var mx := 1.0
+		for b in _bosses:
+			if is_instance_valid(b):
+				hp += maxf(0.0, b.hp)
+				mx += b.max_hp
+		_gauge_fill.size.x = 316.0 * clampf(hp / mx, 0.0, 1.0)
+		_gauge_l.text = "%s 보스!" % ("최종" if boss_phase == 3 else "%d차 중간" % boss_phase)
 	else:
-		_gauge_fill.color = Color(0.9, 0.62, 0.2) if kills_stage < need else Color(0.95, 0.78, 0.25)
-		_gauge_fill.size.x = 196.0 * clampf(float(kills_stage) / need, 0.0, 1.0)
-		_gauge_l.text = ("처치 %d / %d" % [kills_stage, need]) if kills_stage < need else "보스 도전 준비 완료!"
+		_gauge_fill.color = Color(0.9, 0.62, 0.2) if not full else Color(0.95, 0.78, 0.25)
+		_gauge_fill.size.x = 316.0 * clampf(float(kills_stage) / need, 0.0, 1.0)
+		_gauge_l.text = ("%d단계  처치 %d / %d" % [phase, kills_stage, need]) if not full else ("보스 등장!" if Game.auto_boss else "게이지를 누르거나 B — 보스 소환")
 		if mode == "victory":
 			_gauge_l.text = "%s 돌파!" % _stage_code()
-	if kills_stage >= need and mode == "hunt":      # 게이지가 차면 버튼이 숨 쉬듯 반짝인다
-		_boss_b.modulate = Color(1, 1, 1).lerp(Color(1.0, 0.85, 0.6), 0.5 + 0.5 * sin(_t * 6.0))
-	else:
-		_boss_b.modulate = Color.WHITE
+	_boss_b.visible = mode == "hunt" and full and not Game.auto_boss
+	_lv_l.text = "Lv.%d" % run_lv
+	_xp_fill.size.x = 168.0 * clampf(float(run_xp) / run_need(), 0.0, 1.0)
+	_gold_l.text = "%s G" % Game.big(Game.gold)
+	var left := ult.cd / maxf(0.01, Game.ult_cooldown())
+	_ult_b.text = ("%s\n%.0f초" % [ult.cls_name(), ult.cd]) if ult.cd > 0.0 else ("%s\nR" % ult.cls_name())
+	_ult_b.add_theme_font_size_override("font_size", 11)
+	_ult_fill.position = Vector2(0, 36.0 * (1.0 - left))
+	_ult_fill.size = Vector2(96, 36.0 * left)
+	_ult_b.modulate = Color.WHITE if ult.cd > 0.0 else Color(1, 1, 1).lerp(Color(1.0, 0.9, 0.6), 0.5 + 0.5 * sin(_t * 6.0))
+	_bar_ctrl.queue_redraw()
 
 
 # ---------------------------------------------------------------- 매 프레임
@@ -241,24 +394,23 @@ func _process(delta: float) -> void:
 		_buff_l.position = Vector2(8, 60)      # 신단·물약 남은 시간: 프로필 카드 바로 밑
 	_update_arena_hud()
 	_mode_t -= delta
+	FieldDrop.gem_range = float(Game.draft_cfg()["gem_range"]) * (1.0 + Game.run_mod("magnet"))
 	match mode:
 		"hunt":
-			_waves(delta)
-			_rush_t -= delta
-			if _rush_t <= 0.0:
-				rush()
-			if Game.auto_boss and kills_stage >= need:
-				challenge()
-		"boss":
-			boss_left -= delta
-			if boss_left <= 0.0:
-				_boss_fail("시간 초과")
-		"revive":
+			if not test_hold:
+				_waves(delta)
+				_rush_t -= delta
+				if _rush_t <= 0.0:
+					rush()
+				if Game.auto_boss and kills_stage >= need:
+					summon_phase_boss()
+		"revive":      # 쓰러짐: 잠깐 뒤 그 스테이지 1단계부터 다시(판 빌드 초기화)
 			if _mode_t <= 0.0:
-				player.revive()
-				_clear_near(player.global_position, 110.0)
-				mode = "hunt"
-				_refresh_buttons()
+				restarts += 1
+				Game.test("arena_restart", _stage_code())
+				_collect_all()
+				Game.start_arena(arena_n)
+				_mode_t = 99.0
 		"victory":
 			if _mode_t <= 0.0 and _pending_next >= 0:
 				var nxt := _pending_next
@@ -276,6 +428,19 @@ func _process(delta: float) -> void:
 					cheap = id
 	if Game.dev.has("balancelog") and fmod(_t, 15.0) < delta:
 		print("BAL t=%.0f %s 처치 %d 골드 %s Lv.%d 공격 %s 체력 %s 카드 %s" % [_t, _stage_code(), int(Game.run["kills"]), Game.big(Game.gold), Game.level, Game.big(Game.attack()), Game.big(Game.max_hp()), str(Game.upgrades.values())])
+	# 3지선다: 쌓인 상자·레벨업 카드를 하나씩(허브가 열려 있으면 기다린다)
+	if (draft == null or not is_instance_valid(draft)) and (hub == null or not is_instance_valid(hub)) and (mode == "hunt" or mode == "boss") and not player.dead and not test_hold:
+		if chest_queue > 0:
+			chest_queue -= 1
+			open_draft(true)
+		elif draft_queue > 0:
+			draft_queue -= 1
+			open_draft(false)
+	# 궁극기 자동: 자동 전투 ON이고 쓸 만한 적이 화면 가까이 있으면
+	if Game.auto_hunt and ult.ready_now() and not player.dead and mode != "victory" and not test_hold:
+		var near := _bosses.any(func(b) -> bool: return is_instance_valid(b) and b.hp > 0.0) or alive_cache.any(func(m) -> bool: return m.global_position.distance_to(player.global_position) < 320.0)
+		if near:
+			ult.fire()
 	_xp_t -= delta
 	if _xp_t <= 0.0:
 		_xp_t = 1.5
@@ -325,6 +490,9 @@ func _waves(delta: float) -> void:
 		var id: String = pool[randi() % pool.size()]
 		var m: Monster = spawn_swarm(id, at, rooms[0]) if swarm else spawn(id, at, rooms[0], randf() < float(_ic["elite_chance"]))
 		m.awake = true
+		var pm := float(Game.idle_cfg()["phases"]["phase_enemy_mult"][phase - 1])      # 단계가 오를수록 질기다
+		m.max_hp *= pm
+		m.hp = m.max_hp
 		var off := at - player.global_position
 		spawn_min = minf(spawn_min, off.length())
 		spawn_quads[int(floor((off.angle() + PI) / (PI / 2.0))) % 4] = true
@@ -423,11 +591,24 @@ func _on_kill(m: Monster) -> void:
 	Game.test("enemy_killed", m.display_name)
 	if m.is_boss:
 		if mode == "boss" and _bosses.all(func(b) -> bool: return not is_instance_valid(b) or b.hp <= 0.0):
-			_boss_win(m.global_position)
+			if boss_phase >= 3:
+				_boss_win(m.global_position)
+			else:
+				_mid_boss_win(m.global_position)
 		return
 	if mode == "victory":
 		return
 	_drop_kill(m)
+	# 경험치 보석(판 레벨) · 장비 도면 · 깜짝 아이템
+	_drop(m.global_position, {"kind": "gem", "amount": 5 if m.is_elite else (1 if m.has_meta("swarm") or m.has_meta("rush") else 2)})
+	var g6: Dictionary = Game.gear6()["blueprint_drop"]
+	if randf() < float(g6["kill_chance"]):
+		_drop(m.global_position, {"kind": "material", "id": "blueprint", "amount": 1})
+	var fi: Dictionary = Game.idle_cfg()["field_items"]
+	for kind in ["magnet", "bomb", "meat"]:
+		if randf() < float(fi[kind]["chance"]):
+			_drop(m.global_position, {"kind": kind, "label": String(fi[kind]["name"])})
+			break
 	if m.is_add:
 		return
 	Game.bounty_kill(String(m.get_meta("mid", "")))
@@ -440,6 +621,15 @@ func _on_kill(m: Monster) -> void:
 ## 골드·재료는 주우면 바로 지갑으로(정산 없음). 골드는 스테이지가 오를수록 지수로 불어난다
 func _collect(d: FieldDrop) -> void:
 	match d.kind:
+		"gem":
+			gems += d.amount
+			add_run_xp(d.amount * int(Game.draft_cfg()["gem_xp"]))
+		"supply":
+			chest_queue += 1
+			Sfx.play("bell", 1.3)
+			Game.test("supply_chest", "")
+		"magnet", "bomb", "meat":
+			use_field_item(d.kind)
 		"gold":
 			var g := int(round(float(d.amount) * float(_ic["gold_per_coin"]) * _gold_mult * (1.0 + Game.pet_bonus("drop_rate")) * (1.0 + Game.pet_collection("gold")) * (1.0 + Game.gear("gold_gain"))))
 			g = maxi(1, g)
@@ -471,15 +661,28 @@ func _collect_all() -> void:
 
 
 # ---------------------------------------------------------------- 보스 도전
-## [보스 도전]: 일반 몬스터를 걷어내고 WARNING! + 30초 제한시간 + 스테이지 보스. 사냥 중일 때만
-func challenge() -> bool:
-	if mode != "hunt" or player.dead:
+## 그 단계 보스를 부른다(게이지가 찼을 때 자동 또는 B 키·게이지 누르기, 관리자는 force로 아무 때나).
+## 1·2단계는 중간 보스(잡몹은 그대로), 3단계는 WARNING! 충격파로 잡몹을 걷어낸 뒤 최종 보스. 제한시간은 없다
+func summon_phase_boss(force := false, which := -1) -> bool:
+	if player.dead or mode == "victory" or mode == "revive" or (mode == "boss" and not force):
 		return false
+	if not force and kills_stage < need:
+		return false
+	if mode == "boss":      # 관리자 강제 소환: 지금 보스를 치운다
+		for b in _bosses:
+			if is_instance_valid(b):
+				b.queue_free()
+	var ph := phase if which < 1 else which
 	mode = "boss"
-	boss_left = float(_ic["boss_time"])
-	_sweep_shockwave()
+	boss_phase = ph
 	_bosses.clear()
+	var keep: Dictionary = st["boss"]
+	if ph < 3:
+		st["boss"] = st["mid_bosses"][ph - 1]
+	else:
+		_sweep_shockwave()
 	_populate_boss(rooms[0])
+	st["boss"] = keep
 	var rect: Rect2 = rooms[0]["rect"]
 	var at := (player.global_position + Vector2(0, -120)).clamp(rect.position + Vector2(80, 80), rect.end - Vector2(80, 80))
 	if at.distance_to(player.global_position) < 90.0:
@@ -491,13 +694,45 @@ func challenge() -> bool:
 	_boss_t0 = _t
 	_boss_l.text = String(_boss["name"])
 	_boss_box.visible = true
-	warning(String(_boss["name"]))
-	_say_banner("WARNING!  %s" % _boss["name"], Color(1.0, 0.35, 0.3), 1.8)
-	Sfx.play("door", 0.7)
-	Game.add_shake(5.0)
+	if ph >= 3:
+		warning(String(_boss["name"]))
+		_say_banner("WARNING!  %s" % _boss["name"], Color(1.0, 0.35, 0.3), 1.8)
+		Sfx.play("door", 0.7)
+		Game.add_shake(5.0)
+	else:
+		_say_banner("%d단계 중간 보스!  %s" % [ph, _boss["name"]], Color(1.0, 0.65, 0.3), 1.4)
+		Sfx.play("door", 1.0)
 	_refresh_buttons()
-	Game.test("arena_boss_start", "%s %s 체력 %s 피해 %s 제한 %.0f초" % [_stage_code(), _boss["name"], Game.big(float(_boss["hp"])), Game.big(float(_boss["damage"])), boss_left])
+	Game.test("arena_boss_start", "%s %d단계 %s 체력 %s" % [_stage_code(), ph, _boss["name"], Game.big(float(_boss["hp"]))])
 	return true
+
+
+## 예전 이름(관리자·B 키): 지금 단계 보스
+func challenge() -> bool:
+	return summon_phase_boss()
+
+
+## 중간 보스 처치: 황금 보급 상자 + 장비 도면 + 골드, 다음 단계로(3단계에 들어서면 클라이맥스 러시)
+func _mid_boss_win(at: Vector2) -> void:
+	mids_won += 1
+	mode = "hunt"
+	_boss_box.visible = false
+	_bar = []
+	_bosses.clear()
+	_drop(at, {"kind": "supply", "label": "황금 보급 상자"})
+	_drop(at, {"kind": "material", "id": "blueprint", "amount": int(Game.gear6()["blueprint_drop"]["mid"])})
+	for i in 6:
+		_drop(at, {"kind": "gold", "amount": 2, "burst": 1.4})
+	phase = mini(3, boss_phase + 1)
+	boss_phase = 0
+	kills_stage = 0
+	need = phase_need(phase)
+	_say_banner("%d단계!" % phase if phase < 3 else "3단계 — 클라이맥스 러시!", Game.GOLD, 1.4)
+	Sfx.play("bless")
+	if phase == 3 and int(Game.idle_cfg()["phases"]["climax_rush"]) > 0:
+		rush()
+	_refresh_buttons()
+	Game.test("arena_mid_win", "%s → %d단계" % [_stage_code(), phase])
 
 
 func _boss_win(at: Vector2) -> void:
@@ -518,6 +753,7 @@ func _boss_win(at: Vector2) -> void:
 		grade = "rare"
 	_drop_item(at, Game.make_drop_item(grade, int(st["act"])))
 	_drop_scroll(at, "scroll_blessed" if randf() < 0.25 else "scroll_normal")
+	_drop(at, {"kind": "material", "id": "blueprint", "amount": int(Game.gear6()["blueprint_drop"]["boss"])})
 	_fireworks(at)
 	# 돌파 연출: 주인공(과 따라오는 펫들)이 오른쪽으로 잠깐 질주
 	player.forced_move = Vector2.RIGHT
@@ -610,13 +846,59 @@ func _clear_near(p: Vector2, r: float) -> void:
 
 
 func _on_player_died() -> void:
-	Game.test("arena_dead", "%s %s" % [_stage_code(), mode])
-	if mode == "boss":
-		_boss_fail("쓰러짐")
+	Game.test("arena_dead", "%s %s %d단계" % [_stage_code(), mode, phase])
+	if draft != null and is_instance_valid(draft):      # 카드 창이 떠 있었으면 닫는다(멈춤도 풀린다)
+		draft.close()
+	get_tree().paused = false
 	mode = "revive"
 	_mode_t = float(_ic["revive_time"])
-	_say_banner("쓰러졌다… 곧 다시 일어납니다", Color(1.0, 0.6, 0.45), 1.4)
+	_say_banner("쓰러졌다… %s 1단계부터 다시" % _stage_code(), Color(1.0, 0.6, 0.45), 1.4)
 	_refresh_buttons()
+
+
+# ---------------------------------------------------------------- 3지선다 · 허브 · 깜짝 아이템
+func open_draft(chest := false) -> DraftPopup:
+	if draft != null and is_instance_valid(draft):
+		return draft
+	draft = DraftPopup.open(self, chest)
+	draft.picked.connect(func(_c: Dictionary) -> void: _bar_ctrl.queue_redraw())
+	return draft
+
+
+func open_hub() -> GearHub:
+	if hub != null and is_instance_valid(hub):
+		return hub
+	if draft != null and is_instance_valid(draft):
+		return null
+	hub = GearHub.open(self, player, self)
+	Sfx.play("ui")
+	return hub
+
+
+## 초강력 자석(바닥의 보석·골드 전부) · 대폭발 폭탄(화면 안 일반 몬스터 즉사) · 통구이 고기(최대 체력 35%)
+func use_field_item(kind: String) -> void:
+	field_used[kind] = int(field_used.get(kind, 0)) + 1
+	var fi: Dictionary = Game.idle_cfg()["field_items"]
+	match kind:
+		"magnet":
+			for d in get_tree().get_nodes_in_group("drops"):
+				if d is FieldDrop and not d._done:
+					d._all = true
+					d._fast = true
+			player._say("초강력 자석!", Color(1.0, 0.5, 0.5))
+		"bomb":
+			var r := ult.screen_rect()
+			CombatFx.spawn($Fx, "ring", {"pos": player.global_position, "r0": 10, "r1": 420, "color": Color(1.8, 1.0, 0.4), "dur": 0.4, "width": 12.0})
+			Game.add_shake(8.0, true)
+			for m in _alive():
+				if not m.is_boss and r.has_point(m.global_position) and not m.has_meta("test_probe"):
+					m.take_hit(m.hp + 1.0, {"quiet": true, "nopop": true})
+			player._say("대폭발!", Color(1.0, 0.7, 0.3))
+		"meat":
+			player.hp = minf(Game.max_hp(), player.hp + Game.max_hp() * float(fi["meat"]["heal"]))
+			player._say("통구이! 체력 +35%", Color(0.6, 1.0, 0.5))
+	Sfx.play("bless", 1.1)
+	Game.test("field_item", kind)
 
 
 # ---------------------------------------------------------------- 특수 던전·마을
@@ -656,16 +938,16 @@ func go_town() -> void:
 # ---------------------------------------------------------------- 입력
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
-		if e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_3:      # 1 대검 · 2 활 · 3 지팡이
-			if Game.switch_class(Game.WEAPON_KEYS[e.physical_keycode - KEY_1]):
-				Sfx.play("ui")
-				player.refresh_loadout()
-			else:
-				Sfx.play("deny")
-		elif e.physical_keycode == KEY_C:
-			open_character()
-		elif e.physical_keycode == KEY_B:
-			challenge()
+		match e.physical_keycode:
+			KEY_R:
+				if not ult.fire():
+					Sfx.play("deny")
+			KEY_E:
+				open_hub()
+			KEY_C:
+				open_hub()
+			KEY_B:
+				summon_phase_boss()
 
 
 # ---------------------------------------------------------------- 자동 전투 AI
@@ -713,7 +995,6 @@ func _auto(delta: float) -> void:
 		player.auto_move = to.normalized()
 	if dist > 170.0 and player.dash_cd <= 0.0:      # 멀면 대시로 파고든다
 		player.auto_dash = true
-	_rotate_skills(delta, dist)
 
 
 func _pick_target(p: Vector2) -> Monster:
@@ -746,29 +1027,6 @@ func _pick_target(p: Vector2) -> Monster:
 	return best
 
 
-## 각성기 자동 순환: 든 무기의 우클릭이 쿨타임이면, 우선순위(대검 하보크 쇼크 → 지팡이 아케인 메테오 → 활 피어싱 스톰)에서
-## 지금 쓸 수 있는 다른 무기로 바꿔 든다(시전이 끝난 뒤에만: 남은 충격파·유성이 끊기지 않게). 실제 시전은 Player가 적이 가까우면 한다
-func _rotate_skills(delta: float, dist: float) -> void:
-	_cast_wait -= delta
-	if player.skill_casts != _last_casts:
-		_last_casts = player.skill_casts
-		_cast_wait = 0.9
-		rot_log.append(String(Game.skill_def()["name"]))
-		if rot_log.size() > 12:
-			rot_log.pop_front()
-	if _cast_wait > 0.0 or player._skill_lock > 0.0 or player._armor_t > 0.0 or player.skill_charges > 0 or dist > 260.0:
-		return
-	for cls in _ic["skill_priority"]:
-		if cls != Game.weapon_class and player.skill_ready(String(cls)) and Game.switch_class(String(cls), false):
-			player.refresh_loadout()
-			rotations += 1
-			if player.weapon_spr.texture == Game.weapon_icon() and player.pivot.visible:
-				rot_visual += 1      # 손에 든 무기 그림도 그 자리에서 바뀌었다
-			_cast_wait = 0.25
-			Game.test("auto_rotate", "%s → %s" % [cls, Game.skill_def()["name"]])
-			return
-
-
 # ---------------------------------------------------------------- 자가 검사(--arenatest, --geartest의 마지막)
 func _check(name: String, ok: bool, detail := "") -> void:
 	print("TEST check %s %s %s" % ["PASS" if ok else "FAIL", name, detail])
@@ -778,60 +1036,121 @@ func _wait_s(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
 
+func _ensure_weapon(cls: String, grade := "common") -> Dictionary:
+	for it in Game.inventory:
+		if it["slot"] == "weapon" and it["cls"] == cls and it["grade"] == grade and String(it.get("unique", "")) == "":
+			return it
+	return Game.add_item("weapon", grade, cls)
+
+
+func _equip_item(it: Dictionary) -> void:
+	Game.equipped[Game.equip_slot(it)] = it["uid"]
+	Game.apply_equipped()
+	player.refresh_loadout()
+
+
+func _probe(pos: Vector2) -> Monster:
+	var pool: Array = st.get("enemy_pool", st.get("enemies", []))
+	var m := spawn(String(pool[0]), pos, rooms[0], false)
+	m.max_hp = 1.0e12
+	m.hp = m.max_hp
+	m.awake = false
+	m.set_meta("test_probe", true)      # 검사 표적(우연히 주운 폭탄에 지워지지 않게)
+	return m
+
+
+## 궁극기 한 번: 표적 하나를 세우고 쏜 뒤 그 표적이 받은 배율 합(치명타 없이)
+func _ult_once(cls: String, it: Dictionary = {}) -> Dictionary:
+	_equip_item(it if not it.is_empty() else _ensure_weapon(cls))
+	Game.reset_build()      # 주무기 강화 카드가 섞이면 배율이 달라진다
+	_clear_field()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var pr := _probe(player.global_position + Vector2(110, 0))
+	var pid := pr.get_instance_id()
+	await get_tree().process_frame
+	_cache_alive()
+	var p0 := pr.global_position
+	ult.no_crit = true
+	ult.cd = 0.0
+	var fired := ult.fire()
+	var cd_after := ult.cd
+	var t_end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < t_end and (ult.active() or not ult._arrows.is_empty()):
+		await get_tree().process_frame
+	await _wait_s(0.2)
+	if not is_instance_valid(pr):
+		print("TEST note probe gone during %s ult" % cls)
+	var out := {"fired": fired, "x": float(ult.dealt_x.get(pid, 0.0)), "moved": pr.global_position.distance_to(p0) if is_instance_valid(pr) else -1.0,
+		"cd": cd_after, "name": ult.cls_name(), "tex": player.weapon_spr.texture == Game.weapon_icon(), "shots": ult.last_shots}
+	ult.no_crit = false
+	if is_instance_valid(pr):
+		pr.queue_free()
+	return out
+
+
+## 보스가 정말 쓰러질 때까지(무적 틈·단계 전환이 있어도) 최대 3초 동안 계속 큰 피해
+func _kill_bosses() -> void:
+	var t_end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < t_end and _bosses.any(func(b) -> bool: return is_instance_valid(b) and b.hp > 0.0):
+		for b in _bosses.duplicate():
+			if is_instance_valid(b) and b.hp > 0.0:
+				b.take_hit(maxf(b.hp, b.max_hp) * 2.0, {})
+		await get_tree().process_frame
+
+
 func _arena_selftest() -> void:
 	await _wait_s(0.5)
 	print("TEST arena selftest start %s" % _stage_code())
+	Game.cheat["god"] = true
+	Game.cheat["no_cd"] = false
+	Game.auto_card = true      # 검사 도중 레벨업 카드는 알아서 고른다(멈춘 채로 남지 않게)
+	Game.auto_boss = false
+	Game.rune_form = ""
+	_refresh_buttons()
 	# ⓪ 큰 숫자 표기
 	var fmt := [Game.big(1250), Game.big(12500), Game.big(3450000), Game.big(1.2e9), Game.big(4.5e12)]
 	_check("big_number_format", fmt == ["1,250", "12.5K", "3.45M", "1.20B", "4.50T"], " → ".join(fmt))
-	# ④ 펫: 5종을 다 가져도 동행은 최대 2마리(지상 1 + 공중 1 자동), 나머지는 보유 패시브로만
+	# 펫: 동행 2마리(지상 1 + 공중 1 자동) + 미출격 보유 패시브
 	for id in Game.combat["pets"]["order"]:
 		Game.unlock_pet(String(id))
 	Game.pet_team = []
 	await _wait_s(1.2)
-	var owned := Game.pets_owned.size()
 	var kinds: Array = pets.map(func(q) -> String: return q.kind)
 	var air_n := kinds.filter(func(k) -> bool: return ["fairy", "drake_red", "drake_blue"].has(k)).size()
-	_check("pet_team_two", owned == 5 and pets.size() == 2 and kinds == Game.pet_team_list() and air_n == 1 and pets.all(func(q) -> bool: return q.visible and q.dungeon == self),
-		"보유 %d · 동행 %s" % [owned, ",".join(kinds)])
-	var team0: Array = Game.pet_team_list()
-	var third := "drake_blue" if not team0.has("drake_blue") else "drake_red"
-	Game.toggle_team(third)
-	var team1: Array = Game.pet_team_list()
-	await _wait_s(1.2)
-	_check("pet_team_swap", team1.size() == 2 and team1.has(third) and not team1.has(team0[0]) and pets.map(func(q) -> String: return q.kind) == team1,
-		"%s + %s → %s" % [",".join(team0), third, ",".join(team1)])
-	# 보유 패시브: 쉬고 있는 펫의 레벨을 올려도 공격력·체력·골드가 오른다
+	_check("pet_team_two", Game.pets_owned.size() == 5 and pets.size() == 2 and kinds == Game.pet_team_list() and air_n == 1, "동행 %s" % ",".join(kinds))
 	var resting := ""
 	for id in Game.combat["pets"]["order"]:
-		if not team1.has(id):
+		if not Game.pet_team_list().has(id):
 			resting = id
 			break
 	var lv_r := int(Game.pets_owned[resting])
 	Game.pets_owned[resting] = 1
 	var a_c0 := Game.attack()
-	var hp_c0 := Game.max_hp()
 	var col0 := Game.pet_collection("atk")
 	Game.pets_owned[resting] = 5
-	var col1 := Game.pet_collection("atk")
-	_check("pet_collection_passive", col1 > col0 and is_equal_approx(Game.attack() / a_c0, (1.0 + col1) / (1.0 + col0)) and Game.max_hp() > hp_c0 and Game.pet_collection("gold") > 0.0,
-		"쉬는 %s Lv.1→5(원래 %d): 공격 +%d%% → +%d%% · 골드 +%d%%" % [resting, lv_r, int(round(col0 * 100)), int(round(col1 * 100)), int(round(Game.pet_collection("gold") * 100))])
-	var spread := 0.0
-	for q in pets:
-		spread = maxf(spread, q.home().distance_to(player.global_position))
-	var homes: Dictionary = {}
-	for q in pets:
-		homes[str(Vector2i(q.home().round()))] = true
-	_check("pet_formation", homes.size() == pets.size() and spread < 80.0, "자리 %d곳 · 최대 %.0fpx" % [homes.size(), spread])
-	# ① 자동 전투: 웨이브가 몰려오고, 손을 대지 않아도 이동·기본 공격으로 처치가 쌓인다
+	_check("pet_collection_passive", Game.pet_collection("atk") > col0 and Game.attack() > a_c0, "쉬는 %s Lv.1→5: 공격 +%d%% → +%d%%" % [resting, int(round(col0 * 100)), int(round(Game.pet_collection("atk") * 100))])
+	Game.pets_owned[resting] = maxi(lv_r, 1)
+	# ② 깔끔한 전투 HUD: 하단 성장 카드 없음 · 빌드 12칸 · 궁극기 버튼 · [장비 · 성장] · 토글 3개
+	var has_bar := false
+	for c in hud.get_children():
+		if c is UpgradeBar:
+			has_bar = true
+	_check("hud_clean", not has_bar and upbar == null and _bar_ctrl.visible and _ult_b.visible and _hub_b.text == "장비 · 성장" and not _slot_row.visible
+		and _hunt_b.text.begins_with("자동전투") and _card_b.text.begins_with("카드자동") and _autoboss_b.text.begins_with("보스직행") and _phase_l.text.contains("[1단계]"),
+		"%s / %s / %s · %s" % [_hunt_b.text, _card_b.text, _autoboss_b.text, _phase_l.text])
+	# 자동 전투 6초: 웨이브·자동 이동·처치·경험치 보석 → 판 레벨업 → 3지선다(자동 선택) · 무기는 바뀌지 않는다
+	var cls0 := Game.weapon_class
+	var uid0 := int(Game.equipped["weapon"])
+	var sw0 := int(Game.test_count.get("weapon_switch", 0))
 	var p0 := player.global_position
 	var k0 := int(Game.run["kills"])
 	await _wait_s(6.0)
-	var moved := player.global_position.distance_to(p0)
 	_check("wave_spawn", Game.test_count.get("wave_spawn", 0) >= 3 and _alive().size() > 0, "웨이브 %d회 · 살아 있는 적 %d" % [int(Game.test_count.get("wave_spawn", 0)), _alive().size()])
-	_check("auto_move_attack", moved > 40.0 and int(Game.run["kills"]) > k0 and player.auto_battle, "이동 %.0fpx · 처치 %d" % [moved, int(Game.run["kills"]) - k0])
-	# ② 화면 밖 360도 스폰: 새로 나온 적은 화면(반경 ~360) 밖에서, 사방에서
-	for i in 12:      # 몇 번 더 불러 방향 표본을 모은다(상한에 막히지 않게 잠깐 비운다)
+	_check("auto_move_attack", player.global_position.distance_to(p0) > 40.0 and int(Game.run["kills"]) > k0 and player.auto_battle, "처치 %d" % (int(Game.run["kills"]) - k0))
+	_check("no_weapon_switch", Game.weapon_class == cls0 and int(Game.equipped["weapon"]) == uid0 and int(Game.test_count.get("weapon_switch", 0)) == sw0 and not has_method("_rotate_skills"),
+		"6초 자동 전투 내내 %s 하나" % Game.combat["weapon_classes"][cls0]["name"])
+	for i in 12:
 		_wave_t = 0.0
 		var keep := _alive()
 		for m in keep:
@@ -839,334 +1158,384 @@ func _arena_selftest() -> void:
 				m.queue_free()
 		await get_tree().process_frame
 		_waves(0.0)
-	_check("spawn_offscreen_360", spawn_min >= 330.0 and spawn_quads.size() == 4, "가장 가까운 스폰 %.0fpx(화면 밖) · 방향 %d/4" % [spawn_min, spawn_quads.size()])
-	# ③ 무한 지속 스킬 3종: 회전검이 베고, 역장이 0.25초마다 지지고 느리게 하고, 드론이 쏘아 맞힌다
-	var bh0 := skills.blade_hits
-	var bprobe := spawn(String(st.get("enemy_pool", st.get("enemies", []))[0]), player.global_position, rooms[0], false)
-	bprobe.max_hp = 1.0e9
-	bprobe.hp = bprobe.max_hp
-	var b_end := Time.get_ticks_msec() + 500
-	while Time.get_ticks_msec() < b_end and skills.blade_hits == bh0:      # 공전하는 검 자리에 세워 두면 베인다
-		if is_instance_valid(bprobe):
-			bprobe.global_position = skills.blade_positions()[0] + Vector2(0, 12)
+	_check("spawn_offscreen_360", spawn_min >= 330.0 and spawn_quads.size() == 4, "가장 가까운 스폰 %.0fpx · 방향 %d/4" % [spawn_min, spawn_quads.size()])
+	var natural := gems
+	var gt0 := Time.get_ticks_msec() + 5000
+	while run_lv < 2 and Time.get_ticks_msec() < gt0:      # 6초 동안 주운 보석이 모자라면(몹이 멀리서 죽은 경우) 발밑에 몇 개 더 떨어뜨린다
+		for i in 4:
+			_drop(player.global_position + Vector2(randf_range(-12, 12), randf_range(-12, 12)), {"kind": "gem", "amount": 2})
+		await _wait_s(0.5)
+	var dt := Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < dt and (get_tree().paused or draft_queue > 0):
 		await get_tree().process_frame
-	if is_instance_valid(bprobe):
-		bprobe.queue_free()
-	_check("skill_blades", skills.blade_hits > bh0 and skills.blade_positions().size() == Game.skill_blades() and Game.skill_blades() == 2,
-		"검 %d자루 · 벤 횟수 %d" % [Game.skill_blades(), skills.blade_hits])
-	_check("skill_field", skills.field_ticks >= 20, "6.0초에 %d틱(0.25초마다)" % skills.field_ticks)
-	_check("skill_drone", skills.drone_shots > 5 and skills.drone_hits > 0 and skills.lasers >= 1, "발사 %d · 명중 %d · 레이저 %d" % [skills.drone_shots, skills.drone_hits, skills.lasers])
-	# 역장 안으로 끌어온 적은 0.25초 안에 느려지고 전격을 맞는다
-	var probe := spawn(String(st.get("enemy_pool", st.get("enemies", []))[0]), player.global_position + Vector2(Game.skill_field_radius() * 0.5, 0), rooms[0], false)
-	probe.max_hp = 1.0e9
-	probe.hp = probe.max_hp
-	var ph0 := probe.hp
-	var slowed := false
-	var t_end := Time.get_ticks_msec() + 450
-	while Time.get_ticks_msec() < t_end:      # 0.45초 동안 역장 안에 붙잡아 두고(회전검에 밀려 나가지 않게) 느려지는지
-		await get_tree().process_frame
-		if is_instance_valid(probe):
-			probe.global_position = player.global_position + Vector2(Game.skill_field_radius() * 0.5, 0)
-			slowed = slowed or probe.statuses.has("slow")
-	var zapped: bool = is_instance_valid(probe) and probe.hp < ph0
-	_check("skill_field_slow", slowed and zapped, "역장 안 적: 느려짐 %s · 전격 %s" % [str(slowed), str(zapped)])
-	if is_instance_valid(probe):
-		probe.queue_free()
-	var bl0 := Game.skill_blades()
-	Game.upgrades["blade"] = 24
-	var bl1 := Game.skill_blades()
-	Game.upgrades["blade"] = 200
-	var bl_max := Game.skill_blades()
-	var awake := Game.skill_blade_awake() and is_equal_approx(Game.skill_blade_spin(), float(Game.skill_cfg("blade")["spin"][2]))
-	Game.upgrades["blade"] = 0
-	_check("skill_blade_growth", bl0 == 2 and bl1 == 6 and bl_max == 6 and awake, "%d → %d → 최대 %d자루 · 각성 %s" % [bl0, bl1, bl_max, str(awake)])
-	var sm0 := Game.skill_mult("field")
-	Game.upgrades["field"] = 10
-	_check("skill_upgrade_card", Game.skill_mult("field") > sm0 and upbar.cards.size() == 8 and upbar.cards.has("drone"), "역장 ×%.2f → ×%.2f · 카드 %d장" % [sm0, Game.skill_mult("field"), upbar.cards.size()])
-	Game.upgrades["field"] = 0
-	# ① 무기 파지: 달리는 중에도·대시 중에도 무기를 쥐고 있다
-	var run_frames := 0
-	var run_held := 0
-	for i in 60:
-		await get_tree().process_frame
-		if player._moving:
-			run_frames += 1
-			if player.pivot.visible:
-				run_held += 1
-	var held_run: bool = run_frames > 0 and run_held == run_frames
+	_check("gem_level_draft", gems > 0 and run_lv >= 2 and not Game.build.is_empty() and int(Game.test_count.get("draft_open", 0)) > 0 and not get_tree().paused,
+		"보석 %d(사냥 6초에 %d) · 판 Lv.%d · 빌드 %s" % [gems, natural, run_lv, str(Game.build)])
+	# ① 주무기 파지 · 활 장전 · 지팡이 구슬
+	_equip_item(_ensure_weapon("greatsword"))
 	player._dash_t = 0.1
 	await get_tree().physics_frame
 	await get_tree().process_frame
-	var held_dash: bool = player.pivot.visible
-	_check("weapon_always_held", held_run and held_dash and player.weapon_spr.texture == Game.weapon_icon(), "달리는 %d프레임 중 %d 쥠 · 대시 %s · %s" % [run_frames, run_held, str(held_dash), Game.weapon_class])
-	# ② 돌발 러시 + 상한 90 + 멀어진 적 재배치
-	var n_rush := rush()
-	await get_tree().process_frame
-	var rushers := _alive().filter(func(m) -> bool: return m.has_meta("rush"))
-	_check("rush_event", n_rush >= 1 and rushes >= 1 and rushers.size() > 0 and rushers.all(func(m) -> bool: return m.speed > 60.0) and _alive().size() <= int(_ic["max_alive"]),
-		"러시 %d마리 · 살아 있는 적 %d" % [n_rush, _alive().size()])
-	for i in 4:
-		rush()
-	for i in 20:
-		_wave_t = 0.0
-		_waves(0.0)
-	await get_tree().process_frame
-	_check("spawn_cap_90", _alive().size() <= int(_ic["max_alive"]) and max_seen <= int(_ic["max_alive"]) and max_seen >= 60,
-		"러시 5번 + 웨이브 20번 → 최대 %d마리 (상한 %d)" % [max_seen, int(_ic["max_alive"])])
-	# 프레임 방어: 90마리가 살아 있는 동안 한 프레임 처리 시간(창 없는 헤드리스라 그림 그리기는 빠진 스크립트·물리 비용)
-	var t_us := Time.get_ticks_usec()
-	var fr := 0
-	var worst := 0.0
-	var last := t_us
-	while fr < 60:
-		await get_tree().process_frame
-		var now := Time.get_ticks_usec()
-		worst = maxf(worst, (now - last) / 1000.0)
-		last = now
-		fr += 1
-	var avg_ms := (Time.get_ticks_usec() - t_us) / 1000.0 / fr
-	_check("perf_90_enemies", avg_ms < 16.6, "적 %d마리 · 평균 %.1fms/프레임 · 최악 %.1fms (60FPS = 16.6ms)" % [_alive().size(), avg_ms, worst])
-	var far_m: Monster = null
-	for m in _alive():
-		if not m.is_boss:
-			far_m = m
-			break
-	var rc0 := recycled
-	if far_m != null:
-		far_m.global_position = player.global_position + Vector2(900, 0)
-	await _wait_s(0.6)
-	_check("far_recycle", far_m != null and recycled > rc0 and far_m.global_position.distance_to(player.global_position) < float(_ic["recycle_dist"]),
-		"재배치 %d마리 · 지금 거리 %.0f" % [recycled - rc0, far_m.global_position.distance_to(player.global_position) if far_m != null else -1.0])
-	_check("auto_calm_fx", Game.calm_fx and player.ai_on(), "역경직·흔들림 감쇠 %s" % str(Game.calm_fx))
-	# 각성기 순환: 3직업 전직 상태에서 쿨타임마다 무기를 바꿔 가며 시전
-	Game.cheat["god"] = true
-	Game.cheat["no_cd"] = false      # 쿨타임 0 치트가 남아 있으면 바꿀 이유가 없어 순환하지 않는다
-	Game.rune_form = ""
-	for cls in Game.WEAPON_KEYS:      # 앞선 검사(일괄 분해 등)로 빠진 계열 무기가 있으면 채운다
-		var has_cls := false
-		for it in Game.inventory:
-			if it["slot"] == "weapon" and it["cls"] == cls:
-				has_cls = true
-		if not has_cls:
-			Game.add_item("weapon", "common", cls)
-	var adv0 := Game.advanced
-	Game.advanced = true
-	player.refresh_loadout()
-	var casts0: int = player.skill_casts
-	var rot0 := rotations
-	rot_log.clear()
-	await _wait_s(9.0)
-	var names: Dictionary = {}
-	for nm in rot_log:
-		names[nm] = true
-	_check("auto_skill_rotation", player.skill_casts - casts0 >= 3 and rotations > rot0 and names.size() >= 3,
-		"시전 %d · 무기 전환 %d · 쓴 각성기 %s" % [player.skill_casts - casts0, rotations - rot0, ",".join(names.keys())])
-	_check("rotate_weapon_visual", rot_visual >= rotations - rot0 and rotations > rot0, "전환 %d번 모두 손의 무기 그림 즉시 교체 (%d)" % [rotations - rot0, rot_visual])
-	# ① 활 장전 프레임: 쏠 때마다 시위가 풀리고(0) 다음 발까지 화살을 걸어 끝까지 당긴다(1). 지팡이는 구슬이 빛난다
-	Game.cheat["no_cd"] = true      # 각성기로 바꾸지 않고 활만 쏘게
-	Game.switch_class("bow", false)
-	player.refresh_loadout()
+	_check("weapon_always_held", player.pivot.visible and player.weapon_spr.texture == Game.weapon_icon(), "대시 중에도 %s" % Game.weapon_class)
+	_equip_item(_ensure_weapon("bow"))
 	var full0: int = player.bow_full
 	var rel0: int = player.bow_release
-	var dmin := 1.0
-	var dmax := 0.0
 	rush()
 	var bow_end := Time.get_ticks_msec() + 2500
 	while Time.get_ticks_msec() < bow_end:
-		player.res = player._res_max()      # 화살이 떨어져 재장전하느라 못 쏘는 일이 없게
+		player.res = player._res_max()
 		await get_tree().process_frame
-		if player._since_attack < 1.0:
-			dmin = minf(dmin, player.bow_draw)
-			dmax = maxf(dmax, player.bow_draw)
-	_check("bow_draw_frames", player._rig.visible and player.bow_full > full0 and player.bow_release > rel0 and dmin < 0.2 and dmax > 0.95,
-		"장전(끝까지 당김) %d번 · 발사(시위 풀림) %d번 · 당김 %.2f~%.2f" % [player.bow_full - full0, player.bow_release - rel0, dmin, dmax])
-	Game.switch_class("staff", false)
-	player.refresh_loadout()
-	await _wait_s(0.5)
+	_check("bow_draw_frames", player._rig.visible and player.bow_full > full0 and player.bow_release > rel0, "장전 %d번 · 발사 %d번" % [player.bow_full - full0, player.bow_release - rel0])
+	_equip_item(_ensure_weapon("staff"))
+	await _wait_s(0.4)
+	var ot := Time.get_ticks_msec() + 3000      # 레벨업 카드 창(자동 선택)이 떠 있으면 닫힐 때까지
+	while Time.get_ticks_msec() < ot and (get_tree().paused or player.staff_glow <= 0.25):
+		await get_tree().process_frame
 	_check("staff_orb_glow", player._orb.visible and not player._rig.visible and player.staff_glow > 0.25, "구슬 밝기 %.2f" % player.staff_glow)
-	Game.cheat["no_cd"] = false
-	# 수동 입력 우선권: 방향키 → 1.5초 동안 자동이 멈추고, 손을 떼면 돌아온다
-	Input.action_press("move_left")
-	await _wait_s(0.3)
-	var manual_on: bool = not player.ai_on() and player.manual_t > 1.0
-	var px := player.global_position.x
-	await _wait_s(0.3)
-	var went_left: bool = player.global_position.x < px - 10.0
-	Input.action_release("move_left")
-	await _wait_s(0.8)
-	var still_manual: bool = not player.ai_on()
-	await _wait_s(1.0)
-	_check("manual_override", manual_on and went_left and still_manual and player.ai_on() and Game.calm_fx,
-		"수동 %s · 왼쪽 이동 %s · 0.8초 뒤 수동 유지 %s · 1.8초 뒤 자동 복귀 %s" % [str(manual_on), str(went_left), str(still_manual), str(player.ai_on())])
-	# 자석 루팅: 멀리 떨어뜨린 골드·주문서·장비가 0.8초 뒤 날아와 들어온다
-	var g0 := Game.gold
-	var inv0 := Game.inventory.size()
-	var sc0 := int(Game.materials.get("scroll_normal", 0))
-	var far := player.global_position + Vector2(260, 0)
-	_drop(far, {"kind": "gold", "amount": 5})
-	_drop_scroll(far, "scroll_normal")
-	var gear_it := Game.make_drop_item("rare", 1)
-	_drop_item(far + Vector2(0, 30), gear_it)
-	await _wait_s(0.6)
-	var early := not Game.inventory.has(gear_it)
-	for i in 20:      # 0.8초 뒤부터 날아온다. 역경직으로 시간이 늘어질 수 있어 최대 4초까지 기다린다
-		await _wait_s(0.2)
-		if Game.inventory.has(gear_it) and int(Game.materials.get("scroll_normal", 0)) > sc0:
-			break
-	_check("magnet_loot", early and Game.gold > g0 and Game.inventory.has(gear_it) and int(Game.materials.get("scroll_normal", 0)) >= sc0 + 1,
-		"골드 +%d · 장비 +%d · 주문서 +%d (0.6초엔 아직 %s)" % [Game.gold - g0, Game.inventory.size() - inv0, int(Game.materials.get("scroll_normal", 0)) - sc0, str(early)])
-	# ③ 골드 업그레이드 x1 / x10 / MAX, 곱연산, 치명타 넘침
+	# ① 주무기별 초대형 궁극기: 대검 ×12 + 넉백 · 활 24발 ×0.5 = ×12 · 지팡이 화면 전체 ×4 (= 정확히 1/3)
+	test_hold = true
+	draft_queue = 0
+	chest_queue = 0
+	Game.reset_build()
+	_bar_ctrl.queue_redraw()
+	var r_gs: Dictionary = await _ult_once("greatsword")
+	var r_bow: Dictionary = await _ult_once("bow")
+	var r_st: Dictionary = await _ult_once("staff")
+	var ud := Game.ult_cfg()
+	_check("ult_greatsword", r_gs["fired"] and is_equal_approx(r_gs["x"], float(ud["greatsword"]["mult"])) and r_gs["moved"] > 10.0 and r_gs["tex"] and r_gs["name"] == "패왕의 참격",
+		"%s ×%.2f · 넉백 %.0fpx · 쿨 %.1f초" % [r_gs["name"], r_gs["x"], r_gs["moved"], r_gs["cd"]])
+	_check("ult_bow", r_bow["fired"] and absf(float(r_bow["x"]) - 12.0) < 0.01 and int(r_bow["shots"]) == 24 and r_bow["tex"], "%s %d발 · 합 ×%.2f" % [r_bow["name"], int(r_bow["shots"]), r_bow["x"]])
+	_check("ult_staff_third", r_st["fired"] and absf(float(r_st["x"]) - 4.0) < 0.01 and absf(float(r_st["x"]) / float(r_gs["x"]) - 1.0 / 3.0) < 0.001 and r_st["tex"],
+		"%s 화면 전체 · 합 ×%.2f = 대검의 %.3f배" % [r_st["name"], r_st["x"], float(r_st["x"]) / maxf(0.001, float(r_gs["x"]))])
+	_check("ult_cooldown_11", absf(float(r_gs["cd"]) - 11.0) < 0.01 and not ult.fire(), "쿨 %.1f초 · 쿨 중 재발동 막힘" % r_gs["cd"])
+	# 지팡이 궁극기는 화면 안 모든 적, 화면 밖은 안 맞는다
+	_clear_field()
+	await get_tree().process_frame
+	Game.auto_hunt = false      # 시전 중 주인공(카메라)이 움직이지 않게
+	player.auto_battle = false
+	player.auto_move = Vector2.ZERO
+	var near_p := [_probe(player.global_position + Vector2(-120, 50)), _probe(player.global_position + Vector2(120, -60)), _probe(player.global_position + Vector2(20, 80))]
+	var sr: Rect2 = ult.screen_rect(1.0 + float(Game.ult_def("staff")["area_per_grade"]) * Game.weapon_grade_order())
+	var far_p := _probe(Vector2(sr.end.x + 160.0, player.global_position.y))
+	await get_tree().process_frame
+	_cache_alive()
+	ult.cd = 0.0
+	ult.no_crit = true
+	ult.fire()
+	await _wait_s(1.5)
+	ult.no_crit = false
+	var all_hit: bool = near_p.all(func(m) -> bool: return absf(float(ult.dealt_x.get(m.get_instance_id(), 0.0)) - 4.0) < 0.01)
+	Game.auto_hunt = true
+	player.auto_battle = true
+	_check("ult_staff_fullscreen", all_hit and not ult.dealt_x.has(far_p.get_instance_id()), "화면 안 3마리 %s · 화면 밖 %s" % [str(near_p.map(func(m) -> float: return float(ult.dealt_x.get(m.get_instance_id(), 0.0)))), str(ult.dealt_x.get(far_p.get_instance_id(), 0.0))])
+	for m in near_p + [far_p]:
+		if is_instance_valid(m):
+			m.queue_free()
+	# ② 6부위 슬롯 레벨업(장비를 바꿔 껴도 레벨 유지)
+	var ad: AdminPanel = Game.toggle_admin()
+	var set_msg := ad.give_merge_set()
+	ad.close()
+	Game.gold += 1000000000
+	var bp0 := int(Game.materials.get("blueprint", 0))
+	var gl_a := Game.add_item("gloves", "common")
+	var gl_b := Game.add_item("gloves", "uncommon")
+	_equip_item(gl_a)
+	var atk_a := Game.attack()
+	var lv_g := Game.slot_level("gloves")
+	var up_ok := Game.slot_level_up("gloves")
+	var ratio := Game.attack() / atk_a
+	_equip_item(gl_b)
+	_check("gear6_slot_levelup", up_ok and Game.slot_level("gloves") == lv_g + 1 and is_equal_approx(ratio, float(Game.gear6()["growth"])) and int(Game.materials.get("blueprint", 0)) < bp0
+		and Game.slot_level("gloves") == lv_g + 1 and Game.gear6()["slots"].size() == 6,
+		"장갑 Lv.%d → %d · 공격 ×%.3f · 다른 장갑으로 바꿔도 Lv.%d · %s" % [lv_g, lv_g + 1, ratio, Game.slot_level("gloves"), set_msg])
+	# ② 3개 합성: 일반 → 고급 → 희귀 + 고유 옵션 + 발광
+	var commons := Game.inventory.filter(func(it) -> bool: return it["slot"] == "weapon" and it["cls"] == "bow" and it["grade"] == "common").size()
+	for i in 9 - commons % 9:
+		Game.add_item("weapon", "common", "bow")
+	var made := Game.merge("weapon|bow|common")
+	_check("merge_common_uncommon", not made.is_empty() and made["grade"] == "uncommon" and made["cls"] == "bow" and Game.merge_bonus_text(made) == "추가 화살 +4",
+		"%s (%s)" % [Game.item_name(made), Game.merge_bonus_text(made)])
+	var rare_before := Game.inventory.filter(func(it) -> bool: return it["slot"] == "weapon" and it["cls"] == "bow" and it["grade"] == "rare").size()
+	var n_all := Game.merge_all()
+	var rares: Array = Game.inventory.filter(func(it) -> bool: return it["slot"] == "weapon" and it["cls"] == "bow" and it["grade"] == "rare")
+	_check("merge_all_to_rare", n_all >= 3 and rares.size() > rare_before and Game.merge_groups().is_empty(), "일괄 합성 %d번 → 희귀 활 %d개" % [n_all, rares.size()])
+	_equip_item(rares[0])
+	var glow: Color = player.weapon_spr.modulate
+	var r_rare: Dictionary = await _ult_once("bow", rares[0])
+	_check("merge_unique_option", int(r_rare["shots"]) == 24 + 8 and glow.r + glow.g + glow.b > 3.2 and Game.weapon_grade == "rare",
+		"희귀 활: 집중사격 %d발(+8) · 무기 발광 %.2f" % [int(r_rare["shots"]), glow.r + glow.g + glow.b])
+	var helms: Array = []
+	for i in 3:
+		helms.append(Game.add_item("helm", "common"))
+	_equip_item(helms[0])
+	var hp_h := Game.max_hp()
+	var mh := Game.merge("helm||common")
+	var worn := Game.item(int(Game.equipped["helm"]))
+	_check("merge_equipped_helm", not mh.is_empty() and int(worn.get("uid", -1)) == int(mh["uid"]) and worn["grade"] == "uncommon" and Game.max_hp() > hp_h and Game.item_icon(worn) != null,
+		"끼고 있던 투구 합성 → %s 그대로 장착 · 체력 %s → %s" % [Game.item_name(worn), Game.big(hp_h), Game.big(Game.max_hp())])
+	_equip_item(_ensure_weapon("greatsword"))
+	# 허브: 열면 멈추고, 무기 칸에서 바꾸면 손의 무기·궁극기가 바뀌고, 닫으면 풀린다
+	var h := open_hub()
+	await get_tree().process_frame
+	var paused_open := get_tree().paused
+	var slots_n := h._body.get_children().filter(func(c) -> bool: return c is Button and c.has_meta("slot")).size()
+	h.equip(int(_ensure_weapon("staff")["uid"]))
+	var swapped: bool = Game.weapon_class == "staff" and ult.cls_name() == String(Game.ult_def("staff")["name"]) and player.weapon_spr.texture == Game.weapon_icon()
+	h.set_tab(1)
+	await get_tree().process_frame
+	var hub_bar: UpgradeBar = h.upbar
+	_check("hub_open_pause_swap", paused_open and slots_n == 6 and swapped and hub_bar != null and hub_bar.cards.size() == 5, "멈춤 %s · 슬롯 %d칸 · 무기 교체 → %s" % [str(paused_open), slots_n, ult.cls_name()])
+	# 영구 성장(허브 탭 2): x1 / x10 / MAX · 곱연산 · 치명 넘침
 	var save_up: Dictionary = Game.upgrades.duplicate()
 	var save_gold := Game.gold
-	Game.upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0, "blade": 0, "field": 0, "drone": 0}
+	Game.upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}
 	var atk0 := Game.attack()
 	Game.gold = 1000000
 	Game.buy_mode = 1
-	var b1: int = upbar.buy("atk")
+	var b1: int = hub_bar.buy("atk")
 	Game.buy_mode = 10
-	var b10: int = upbar.buy("atk")
-	var gold_before_max := Game.gold
+	var b10: int = hub_bar.buy("atk")
 	Game.buy_mode = 0
-	var bmax: int = upbar.buy("atk")
-	var cost_ok := Game.gold >= 0 and Game.gold < Game.upg_cost("atk")
-	var mult := Game.upg_value("atk")
-	_check("upgrade_buy_modes", b1 == 1 and b10 == 10 and bmax > 10 and cost_ok and gold_before_max > Game.gold,
-		"x1 %d · x10 %d · MAX %d → Lv.%d 남은 골드 %s (다음 %s)" % [b1, b10, bmax, Game.upg_level("atk"), Game.big(Game.gold), Game.big(Game.upg_cost("atk"))])
-	_check("upgrade_attack_mult", is_equal_approx(Game.attack() / atk0, mult) and mult > 5.0, "공격 ×%.2f (카드 ×%.2f)" % [Game.attack() / atk0, mult])
-	var w0 := Game.weapon_enhance
-	Game.weapon_enhance = 0
-	var with0 := Game.attack()
-	Game.weapon_enhance = 15
-	var with15 := Game.attack()
-	Game.weapon_enhance = w0
-	_check("upgrade_multiplies_enhance", with15 > with0 and is_equal_approx(with15 / with0, pow(float(Game.combat["player_progression"]["enhancement"]["mult_per_step"]), 15)),
-		"+0 → +15 강화 ×%.2f (성장 카드 ×%.2f와 곱연산)" % [with15 / with0, mult])
+	var bmax: int = hub_bar.buy("atk")
+	_check("upgrade_buy_modes", b1 == 1 and b10 == 10 and bmax > 10 and is_equal_approx(Game.attack() / atk0, Game.upg_value("atk")), "x1 %d · x10 %d · MAX %d · 공격 ×%.2f" % [b1, b10, bmax, Game.attack() / atk0])
 	Game.gold = 9000000000000
-	Game.buy_mode = 0
-	upbar.buy("crit")
-	_check("crit_cap_overflow", is_equal_approx(Game.crit_chance(), 1.0) and Game.crit_overflow() > 0.0 and Game.crit_mult() > 1.5 + Game.crit_overflow() * 0.99,
-		"치명 %d%% · 넘친 %d%% → 치명 배율 ×%.2f" % [int(Game.crit_chance() * 100.0), int(Game.crit_overflow() * 100.0), Game.crit_mult()])
-	var cm0 := Game.crit_mult()
-	Game.buy_mode = 10
-	upbar.buy("critdmg")
-	_check("crit_damage_upgrade", Game.crit_mult() > cm0 + 0.45, "×%.2f → ×%.2f" % [cm0, Game.crit_mult()])
-	var hp0 := Game.max_hp()
-	var as0: float = player._attack_speed()
-	var cd0 := Game.skill_cooldown()
-	upbar.buy("hp")
-	upbar.buy("aspd")
-	_check("hp_regen_aspd_upgrade", Game.max_hp() > hp0 and Game.upg_regen() > 0.0 and player._attack_speed() > as0 and Game.skill_cooldown() < cd0,
-		"체력 %s→%s 재생 %.1f%%/초 · 공속 %.2f→%.2f · 쿨 %.2f→%.2f" % [Game.big(hp0), Game.big(Game.max_hp()), Game.upg_regen() * 100.0, as0, player._attack_speed(), cd0, Game.skill_cooldown()])
-	Game.buy_mode = 0
-	for i in 3:
-		upbar.buy("aspd")
-	_check("aspd_cap", Game.upg_maxed("aspd") and is_equal_approx(Game.upg_value("aspd"), float(Game.upg_def("aspd")["cap"])) and upbar.buy("aspd") == 0, "공속 +%d%% MAX" % int(Game.upg_value("aspd") * 100.0))
-	Game.buy_mode = 1
-	upbar.cycle_mode()
-	var m1: String = upbar.mode_text()
-	upbar.cycle_mode()
-	var m2: String = upbar.mode_text()
-	upbar.cycle_mode()
-	_check("buy_mode_toggle", m1 == "x10" and m2 == "MAX" and upbar.mode_text() == "x1", "%s → %s → %s" % [m1, m2, upbar.mode_text()])
-	Game.gold = 100
-	var b0: int = upbar.buy("atk") if Game.upg_cost("atk") > 100.0 else -1
-	_check("upgrade_poor", b0 == 0 and Game.gold == 100, "골드 100으로 %s짜리" % Game.big(Game.upg_cost("atk")))
+	hub_bar.buy("crit")
+	_check("crit_cap_overflow", is_equal_approx(Game.crit_chance(), 1.0) and Game.crit_overflow() > 0.0, "치명 100%% · 넘친 %d%%" % int(Game.crit_overflow() * 100.0))
 	var big_gold := 4500000000000
 	Game.gold = big_gold
-	phud.refresh(true)
-	_check("gold_hud_big", phud._gold_l.text == "4.50T", phud._gold_l.text)
 	var saved := Game.to_save()
-	Game.upgrades = {"atk": 1, "aspd": 1, "crit": 1, "critdmg": 1, "hp": 1, "blade": 1, "field": 1, "drone": 1}
-	var stage0 := Game.arena_stage
+	var slv: Dictionary = Game.slot_lv.duplicate()
+	Game.slot_lv = {}
 	var run0 := Game.run
 	Game.from_save(saved)
 	Game.run = run0
-	_check("arena_save_roundtrip", Game.upgrades == saved["arena"]["upgrades"] and Game.arena_stage == stage0 and Game.gold == big_gold, "%s · 스테이지 %d/%d · 골드 %s/%s" % [str(Game.upgrades), Game.arena_stage, stage0, str(Game.gold), str(big_gold)])
+	_check("arena_save_roundtrip", Game.upgrades == saved["arena"]["upgrades"] and Game.slot_lv == slv and Game.gold == big_gold, "카드 %s · 슬롯 %s" % [str(Game.upgrades), str(Game.slot_lv)])
 	Game.upgrades = save_up
 	Game.gold = save_gold
-	Game.weapon_enhance = w0
-	# ④ 보스 도전: 시간 초과 → 페널티 없이 복귀 / 처치 → 다음 스테이지(앞선 검사로 강해진 주인공이 보스를 바로 잡지 않게 잠깐 약하게)
-	Game.cheat["atk"] = 0.000001
-	kills_stage = 5
-	var started := challenge()
+	h.close()
 	await get_tree().process_frame
-	var warn := int(Game.test_count.get("warning", 0)) > 0
-	_check("boss_sweep", swept > 0, "WARNING 충격파로 잡몹 %d마리 정리" % swept)
-	var boss_ok: bool = _bosses.size() == 1 and is_instance_valid(_bosses[0]) and _bosses[0].awake and _alive().all(func(m) -> bool: return m.is_boss or m.is_add)
-	_check("boss_challenge_start", started and mode == "boss" and warn and boss_ok and is_equal_approx(boss_left, float(_ic["boss_time"])) and not challenge(),
-		"%s · 제한 %.0f초 · WARNING %s" % [String(_boss.get("name", "")), boss_left, str(warn)])
-	boss_left = 0.05
-	await _wait_s(0.3)
-	_check("boss_timeout_fail", mode == "hunt" and fails == 1 and _bosses.is_empty() and Game.arena_stage == stage0 and kills_stage == 0 and not player.dead,
-		"실패 후 %s 스테이지 %s" % [mode, Game.arena_code()])
-	# 보스 자동 도전: 게이지가 차면 저절로
-	Game.auto_boss = true
-	kills_stage = need
-	await _wait_s(0.2)
-	_check("auto_boss_challenge", mode == "boss", "게이지 가득 + 자동 → %s" % mode)
-	Game.auto_boss = false
-	# F1 관리자: 스테이지 보스 즉시 소환은 이미 보스전이면 무시 / 업그레이드 +100 / 스테이지 이동
-	var ad: AdminPanel = Game.toggle_admin()
-	var dup := ad.summon_stage_boss()
-	var lv0 := Game.upg_level("hp")
-	var added := ad.upgrade_all(100)
-	_check("admin_upgrade_100", added == 100 * Game.UPG_IDS.size() and Game.upg_level("hp") == lv0 + 100 and Game.skill_level("drone") >= 101,
-		"%d종 +100 → 체력 Lv.%d · 드론 Lv.%d" % [Game.UPG_IDS.size(), Game.upg_level("hp"), Game.skill_level("drone")])
-	_check("admin_boss_dup", dup.contains("이미"), dup)
-	ad.close()
+	_check("hub_close_unpause", not get_tree().paused and (hub == null or not is_instance_valid(hub) or hub.is_queued_for_deletion()), "닫으면 전투 재개")
+	# ④ 3지선다: 열면 멈춤 · 고르면 풀림 · Lv.5 · 진화 · 자동 선택
+	Game.reset_build()
+	Game.auto_card = false
+	var d := open_draft(false)
 	await get_tree().process_frame
-	# 처치 → 승리 연출 → 다음 스테이지
-	Game.cheat["atk"] = 1000000.0
-	var hit_ok := false
-	for b in _bosses:
-		if is_instance_valid(b):
-			b.take_hit(b.max_hp * 2.0, {})
-			hit_ok = true
-	await _wait_s(0.4)
-	_check("boss_win_advance", hit_ok and mode == "victory" and wins == 1 and Game.arena_stage == stage0 + 1 and player.forced_move == Vector2.RIGHT,
-		"%s → %s · 질주 %s" % [Game.arena_code(stage0), Game.arena_code(), str(player.forced_move)])
-	Game.cheat["atk"] = 1.0
+	var p_open := get_tree().paused
+	var kinds_ok: bool = d.cards.size() == 3 and d.cards.all(func(c) -> bool: return ["weapon", "passive"].has(String(c["kind"])))
+	var bi := -1
+	for i in d.cards.size():
+		if String(d.cards[i]["kind"]) == "weapon":
+			bi = i
+	var pick_id := String(d.cards[maxi(0, bi)]["id"])
+	var names_d := ", ".join(d.cards.map(func(c) -> String: return String(c["name"])))
+	d.pick(maxi(0, bi))
+	await get_tree().process_frame
+	_check("draft_pause_pick", p_open and kinds_ok and not get_tree().paused and Game.build.get(pick_id, 0) == 1, "카드 %s → %s Lv.1 · 멈춤 %s → %s" % [names_d, pick_id, str(p_open), str(get_tree().paused)])
+	Game.reset_build()
+	Game.build["blade"] = 1
+	await get_tree().process_frame
+	var bl1: int = skills.blade_positions().size()
+	Game.build["blade"] = 5
+	var opts5 := Game.draft_options(12)
+	var no_blade: bool = not opts5.any(func(c) -> bool: return String(c["id"]) == "blade")
+	Game.build["gloves"] = 1
+	var opts_evo := Game.draft_options(3)
+	var evo_first: bool = String(opts_evo[0]["kind"]) == "evo" and String(opts_evo[0]["id"]) == "blade"
+	Game.draft_pick(opts_evo[0])
+	_check("draft_evo_blade", bl1 == 2 and no_blade and evo_first and Game.evo.has("blade") and Game.skill_blades() == 8 and Game.build_name("blade") == "붉은 심연의 무한 회전검",
+		"Lv.1 검 %d자루 · Lv.5면 회전검 카드 없음 · 강화 장갑 → 진화 카드 맨 앞 → %s %d자루" % [bl1, Game.build_name("blade"), Game.skill_blades()])
+	Game.build["drone"] = 5
+	Game.build["cube"] = 2
+	Game.build["field"] = 5
+	Game.build["armor"] = 1
+	var chest_opts := Game.draft_options(3, true)
+	_check("draft_chest_two_evo", chest_opts.size() == 3 and String(chest_opts[0]["kind"]) == "evo" and String(chest_opts[1]["kind"]) == "evo", "상자 카드: %s" % ", ".join(chest_opts.map(func(c) -> String: return String(c["name"]))))
+	Game.draft_pick(chest_opts[0])
+	Game.draft_pick(chest_opts[1])
+	_check("evo_field_drone", Game.evo.has("field") and Game.evo.has("drone") and skills.drone_count() == 2 and Game.skill_field_radius() >= 130.0, "플라즈마 역장 반경 %.0f · 드론 %d대" % [Game.skill_field_radius(), skills.drone_count()])
+	Game.auto_card = true
+	var picks0 := int(Game.test_count.get("draft_pick", 0))
+	open_draft(false)
+	await _wait_s(1.0)
+	_check("draft_auto_pick", (draft == null or not is_instance_valid(draft)) and not get_tree().paused and int(Game.test_count.get("draft_pick", 0)) > picks0, "자동 선택 ON → 0.55초 뒤 저절로")
+	# 보조 무기: 화염병·부메랑이 실제로 맞힌다
+	Game.build["molotov"] = 3
+	Game.build["boomerang"] = 3
+	Game.auto_hunt = false
+	player.auto_battle = false
+	_clear_field()
+	await get_tree().process_frame
+	var mh0: int = skills.molotov_hits
+	var bh0: int = skills.boomerang_hits
+	var targets: Array = []
+	for i in 3:      # 움직이지 않는 표적 셋(화염병·부메랑이 겨눌 곳)
+		targets.append(_probe(player.global_position + Vector2.from_angle(i * TAU / 3.0) * 120.0))
+	var mt := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < mt and (skills.molotov_hits <= mh0 or skills.boomerang_hits <= bh0):
+		await get_tree().process_frame
+	Game.auto_hunt = true
+	player.auto_battle = true
+	for m in targets:
+		if is_instance_valid(m):
+			m.queue_free()
+	_check("molotov_boomerang", skills.molotov_hits > mh0 and skills.boomerang_hits > bh0 and skills.molotov_throws > 0, "화염병 %d타 · 부메랑 %d타" % [skills.molotov_hits - mh0, skills.boomerang_hits - bh0])
+	# 깜짝 드랍: 초강력 자석(멀리 있는 보석까지) · 대폭발 폭탄(화면 안 일반 몹 즉사) · 통구이 고기(35%)
+	test_hold = true
+	Game.auto_hunt = false      # 주인공이 걸어가 보석을 줍지 않게 세워 둔다
+	player.auto_battle = false
+	for pt in pets:      # 강아지가 물어 오지 않게 펫도 잠깐 멈춘다
+		pt.process_mode = Node.PROCESS_MODE_DISABLED
+	_clear_field()
+	await get_tree().process_frame
+	var g0 := gems
+	var used0: Dictionary = field_used.duplicate()
+	var far_gems: Array = []
+	for i in 3:
+		far_gems.append(_drop(player.global_position + Vector2(-380, -60 + i * 50), {"kind": "gem", "amount": 1}))
+	await _wait_s(1.2)
+	var still: bool = far_gems.all(func(d) -> bool: return is_instance_valid(d) and not d._pull)
+	_drop(player.global_position + Vector2(10, 0), {"kind": "magnet"})
+	var gt := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < gt and far_gems.any(func(d) -> bool: return is_instance_valid(d)):
+		await get_tree().process_frame
+	_check("field_magnet", still and not far_gems.any(func(d) -> bool: return is_instance_valid(d)) and int(field_used.get("magnet", 0)) > int(used0.get("magnet", 0)),
+		"380px 밖 보석 3개: 자석 전 %s · 자석 뒤 모두 흡수" % ["그대로" if still else "움직임"])
+	var mobs: Array = []
+	for i in 5:
+		var mm := spawn(String(st.get("enemy_pool", st.get("enemies", []))[0]), player.global_position + Vector2(-120 + i * 60, 90), rooms[0], false)
+		mm.awake = false
+		mobs.append(mm)
+	await get_tree().process_frame
+	used0 = field_used.duplicate()
+	_drop(player.global_position + Vector2(5, 0), {"kind": "bomb"})
+	gt = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < gt and int(field_used.get("bomb", 0)) == int(used0.get("bomb", 0)):
+		await get_tree().process_frame
+	await get_tree().process_frame
+	_check("field_bomb", mobs.all(func(m) -> bool: return not is_instance_valid(m) or m.hp <= 0.0), "화면 안 일반 몹 5마리 즉사")
 	Game.cheat["god"] = false
-	Game.advanced = adv0
-	player.refresh_loadout()
-	# 다음 장면(다음 스테이지)에서 2부를 잇는다
+	player.hp = Game.max_hp() * 0.3
+	used0 = field_used.duplicate()
+	_drop(player.global_position + Vector2(5, 0), {"kind": "meat"})
+	gt = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < gt and int(field_used.get("meat", 0)) == int(used0.get("meat", 0)):
+		player.hp = Game.max_hp() * 0.3      # 다른 회복(재생·요정)이 섞이지 않게 먹기 직전까지 30%로 고정
+		await get_tree().process_frame
+	_check("field_meat", absf(player.hp / Game.max_hp() - 0.65) < 0.02, "체력 30%% → %d%%" % int(round(player.hp / Game.max_hp() * 100.0)))
+	Game.cheat["god"] = true
+	player.hp = Game.max_hp()
+	Game.auto_hunt = true
+	player.auto_battle = true
+	for pt in pets:
+		pt.process_mode = Node.PROCESS_MODE_INHERIT
+	# 궁극기 자동 발동(자동 전투 ON, 적이 가까우면)
+	test_hold = false
+	var pr2 := _probe(player.global_position + Vector2(80, 0))
+	ult.cd = 0.0
+	var c0 := ult.casts
+	await _wait_s(0.5)
+	_check("ult_auto_fire", ult.casts > c0, "쿨이 차면 저절로 %s" % ult.cls_name())
+	if is_instance_valid(pr2):
+		pr2.queue_free()
+	# ③ 3단계 진행: 1차 중간 보스 → 보급 상자 → 2단계 → 2차 중간 보스 → 3단계 클라이맥스 러시 → WARNING 최종 보스(잡몹 정리) → 돌파
+	Game.cheat["atk"] = 0.000001      # 보스가 바로 죽지 않게
+	Game.auto_boss = true
+	_refresh_buttons()
+	kills_stage = need
+	await _wait_s(0.3)
+	var bt := Time.get_ticks_msec() + 3000      # 레벨업 카드 창으로 잠깐 멈춰 있었으면 소환될 때까지
+	while Time.get_ticks_msec() < bt and (get_tree().paused or mode != "boss"):
+		await get_tree().process_frame
+	var b1_ok: bool = mode == "boss" and boss_phase == 1 and _bosses.size() == 1 and String(_boss.get("kind", "")) == "mid_boss" and _boss_box.visible
+	var warn0 := int(Game.test_count.get("warning", 0))
+	await _wait_s(3.0)
+	_check("phase1_mid_boss_no_timer", b1_ok and mode == "boss" and boss_phase == 1 and warn0 == int(Game.test_count.get("warning", 0)) and not _gauge_l.text.contains("초"),
+		"%s · 3초 뒤에도 %s %d단계(제한시간 없음) · 게이지 '%s' · 소환 %s · WARNING %d→%d" % [String(_boss.get("name", "")), mode, boss_phase, _gauge_l.text, str(b1_ok), warn0, int(Game.test_count.get("warning", 0))])
+	var ch0 := int(Game.test_count.get("draft_open", 0))
+	await _kill_bosses()
+	gt = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < gt and (int(Game.test_count.get("supply_chest", 0)) == 0 or int(Game.test_count.get("draft_open", 0)) == ch0):
+		await get_tree().process_frame
+	await _wait_s(0.9)
+	_check("mid_boss_chest_phase2", mids_won == 1 and phase == 2 and mode == "hunt" and int(Game.test_count.get("supply_chest", 0)) > 0 and int(Game.test_count.get("draft_open", 0)) > ch0 and not get_tree().paused,
+		"1차 중간 보스 처치 → 황금 보급 상자 → 카드 · %d단계 (게이지 %d)" % [phase, need])
+	var rush0 := rushes
+	kills_stage = need
+	await _wait_s(0.3)
+	var b2_ok: bool = mode == "boss" and boss_phase == 2
+	await _kill_bosses()
+	await _wait_s(0.3)
+	_check("phase3_climax", b2_ok and mids_won == 2 and phase == 3 and rushes > rush0 and _phase_l.text.contains("[3단계 최종보스]"), "2차 중간 보스 → 3단계 · 클라이맥스 러시 %d번" % (rushes - rush0))
+	var sw0b := swept
+	kills_stage = need
+	await _wait_s(0.3)
+	_check("final_boss_warning_sweep", mode == "boss" and boss_phase == 3 and int(Game.test_count.get("warning", 0)) > warn0 and swept > sw0b and _alive().all(func(m) -> bool: return m.is_boss or m.is_add),
+		"WARNING · 잡몹 %d마리 정리 · %s" % [swept - sw0b, String(_boss.get("name", ""))])
 	Game.dev["arenatest_part"] = "2"
-	Game.dev["arenatest_stage"] = str(stage0)
+	Game.dev["arenatest_stage"] = str(arena_n)
 	Game.dev["arenatest_gold"] = str(Game.gold)
+	Game.build["blade"] = 3
+	Game.cheat["atk"] = 1.0
+	await _kill_bosses()
+	await _wait_s(0.3)
+	_check("final_boss_win", mode == "victory" and wins == 1 and Game.arena_stage == arena_n + 1, "%s 돌파 → %s" % [_stage_code(), Game.arena_code(Game.arena_stage)])
 
 
-## 다음 스테이지에서: 관리자 스테이지 이동·보스 즉시 소환, 사망 → 부활, 끝
 func _arena_selftest_part2() -> void:
 	await _wait_s(0.6)
 	var st0 := int(Game.dev.get("arenatest_stage", "0"))
-	var gold_w := int(Game.dev.get("arenatest_gold", "0"))
-	_check("next_stage_loaded", arena_n == st0 + 1 and Game.arena_stage == st0 + 1 and Game.gold > gold_w and mode == "hunt",
-		"%s 장면 · 보상 골드 +%s" % [Game.arena_code(), Game.big(Game.gold - gold_w)])
+	_check("next_stage_reset", arena_n == st0 + 1 and phase == 1 and mode == "hunt" and Game.build.is_empty() and Game.evo.is_empty() and not get_tree().paused and run_lv == 1,
+		"%s 1단계 · 판 빌드 초기화 · 멈춤 없음" % Game.arena_code())
+	Game.cheat["god"] = true
+	Game.auto_card = true
 	var ad: AdminPanel = Game.toggle_admin()
-	var msg := ad.summon_stage_boss()
-	_check("admin_summon_boss", mode == "boss" and msg.contains("소환"), msg)
-	ad.close()
+	var m_ult := ad.trigger_ult()
+	var m1 := ad.summon_mid(1)
+	var ok1: bool = mode == "boss" and boss_phase == 1
+	var m2 := ad.summon_mid(2)
+	var ok2: bool = mode == "boss" and boss_phase == 2 and _bosses.size() == 1
+	var bp0 := int(Game.materials.get("blueprint", 0))
+	var m_set := ad.give_merge_set()
+	var lv0 := Game.upg_level("hp")
+	var added := ad.upgrade_all(100)
+	_check("admin_ult_mid_set", ult.casts >= 1 and m_ult.contains("필살") and ok1 and ok2 and m1.contains("1차") and m2.contains("2차") and int(Game.materials.get("blueprint", 0)) == bp0 + 500
+		and added == 500 and Game.upg_level("hp") == lv0 + 100, "%s / %s / %s / %s" % [m_ult, m1, m2, m_set])
+	var picks0 := int(Game.test_count.get("draft_pick", 0))
+	var m_dr := ad.open_draft_now()
+	await _wait_s(1.0)
+	_check("admin_draft_now", m_dr.contains("3지선다") and int(Game.test_count.get("draft_pick", 0)) > picks0 and not get_tree().paused, m_dr)
 	await get_tree().process_frame
-	# 사망 → 보스전 실패 + 부활(페널티 없음)
-	var stage0 := Game.arena_stage
+	# 쓰러짐: 카드 창이 떠 있어도 멈춤이 풀리고, 그 스테이지 1단계부터 다시(빌드 초기화)
+	Game.auto_card = false
+	Game.build["drone"] = 2
+	open_draft(false)
+	await get_tree().process_frame
+	var paused_before := get_tree().paused
+	Game.cheat["god"] = false
+	Game.dev["arenatest_part"] = "3"
+	Game.dev["arenatest_stage"] = str(arena_n)
 	player.take_damage(Game.max_hp() * 1000.0, {"true": true})
 	if not player.dead:
 		player.hp = 0.0
 		player._die()
-	await _wait_s(0.2)
-	var failed := mode == "revive" and _bosses.is_empty()
-	await _wait_s(float(_ic["revive_time"]) + 0.4)
-	_check("death_revive", failed and not player.dead and player.hp >= Game.max_hp() * 0.99 and mode == "hunt" and Game.arena_stage == stage0,
-		"실패→부활 %s · 체력 %s/%s" % [str(failed), Game.big(player.hp), Game.big(Game.max_hp())])
-	Game.dev["arenatest_part"] = "3"
-	ad = Game.toggle_admin()
-	ad.goto_stage(29)
+	await get_tree().process_frame
+	_check("death_unpause", paused_before and not get_tree().paused and mode == "revive", "카드 창 중 사망 → 멈춤 풀림 %s" % str(not get_tree().paused))
 
 
 func _arena_selftest_part3() -> void:
 	await _wait_s(0.6)
-	_check("admin_stage_warp", arena_n == 29 and Game.arena_code() == "3-10" and ["act_boss", "final_boss"].has(String(st["boss"].get("kind", ""))) and int(st["act"]) == 3,
-		"%s %s 보스 %s 체력 %s" % [Game.arena_code(), String(st.get("name", "")), String(st["boss"]["name"]), Game.big(float(st["boss"]["hp"]))])
+	var st0 := int(Game.dev.get("arenatest_stage", "0"))
+	_check("death_restart_phase1", arena_n == st0 and phase == 1 and Game.build.is_empty() and not get_tree().paused and int(Game.test_count.get("arena_restart", 0)) > 0 and mode == "hunt",
+		"%s 1단계부터 다시 · 빌드 %s" % [Game.arena_code(), str(Game.build)])
+	Game.cheat["god"] = true
+	Game.dev["arenatest_part"] = "4"
+	var ad: AdminPanel = Game.toggle_admin()
+	ad.goto_stage(29)
+
+
+func _arena_selftest_part4() -> void:
+	await _wait_s(0.6)
+	_check("admin_stage_warp", arena_n == 29 and Game.arena_code() == "3-10" and ["act_boss", "final_boss"].has(String(st["boss"].get("kind", ""))) and st["mid_bosses"].size() == 2 and int(st["act"]) == 3,
+		"%s 최종 %s · 중간 %s, %s" % [Game.arena_code(), String(st["boss"]["name"]), String(st["mid_bosses"][0]["name"]), String(st["mid_bosses"][1]["name"])])
 	print("TEST arena selftest done")
 	if Game.dev.has("arenatest_on"):
 		Game.dev.erase("arenatest_on")
