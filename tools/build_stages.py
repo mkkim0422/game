@@ -125,6 +125,7 @@ COMBAT = json.loads((ROOT / "data" / "combat_build_master.json").read_text(encod
 PROG = COMBAT["player_progression"]
 GRADE = {k: v["power_mult"] for k, v in COMBAT["grades"].items()}
 TARGET = PROG["boss_targets"]
+HORDE = COMBAT["expedition"]["horde"]
 HP_GROWTH, DMG_GROWTH = PROG["enemy_growth"]["hp_per_stage"], PROG["enemy_growth"]["damage_per_stage"]
 LATE_FROM = PROG["enemy_growth"]["late_from_order"]
 HP_LATE, DMG_LATE = PROG["enemy_growth"]["hp_per_stage_late"], PROG["enemy_growth"]["damage_per_stage_late"]
@@ -234,7 +235,8 @@ def build():
                 "rooms": {"normal": 4 + (s - 1) // 5, "act_boss": 2, "mid_boss": 3, "elite": 5 + (s - 1) // 5}[kind],
                 "blessing_picks": {"normal": 2, "elite": 3, "mid_boss": 2, "act_boss": 1}[kind],
                 "enemy_pool": pool,
-                "enemies_per_room": [4 + s // 4, 7 + s // 3],
+                "enemies_per_room": HORDE["per_act"][str(a)]["regular"],
+                "swarm_per_room": HORDE["per_act"][str(a)]["swarm"],      # 경량 잡몹 무리(체력 40%·빠름). 2·3막의 몰이사냥 물량
                 "drops": {
                     act["primary_material"]: [3 + s // 4, 6 + s // 3],
                     act["secondary_material"]: [0 if s < 6 else 1, 1 + s // 6],
@@ -242,7 +244,7 @@ def build():
                 "key_drop_chance": {"normal": 0.06, "elite": 0.25, "mid_boss": 0.5, "act_boss": 1.0}[kind],
                 "first_clear_bonus": {act["primary_material"]: 10 + 2 * s},
             }
-            kills = st["rooms"] * sum(st["enemies_per_room"]) / 2
+            kills = st["rooms"] * (sum(st["enemies_per_room"]) + sum(st["swarm_per_room"])) / 2
             st["xp_reward"] = {"clear": int(round(xp_to_next(min(g, 59)) * 0.7, -1)),
                                "per_kill": max(1, int(round(xp_to_next(min(g, 59)) * 0.3 / kills)))}
             if kind == "mid_boss":

@@ -254,7 +254,7 @@ func _flash(color: Color, strength: float) -> void:
 ## 신화 당첨: 황금 빛기둥 + 잭팟 효과음 + 떠오르는 금가루 + 광장의 축복 안내
 func _jackpot() -> void:
 	Sfx.play("jackpot")
-	Game.add_shake(8.0)
+	Game.add_shake(8.0, true)
 	var cx := ORIGIN.x + CENTER.x * S
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD

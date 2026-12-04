@@ -98,6 +98,9 @@ var _bless_ui: BlessingSelectUI
 var _cards: Array = []
 var _offer: Array = []
 var _card_ready := 0.0
+var _avoid_off := 0.0        # 자동 봇: 장판 피하기를 잠깐 끈 남은 시간
+var _stall_t := 0.0
+var _stall_from := Vector2.ZERO
 
 # 자동 테스트
 var _auto_path: Array = []
@@ -1010,6 +1013,32 @@ func spawn(id: String, pos: Vector2, room: Dictionary, elite := false, hp_mult :
 	return m
 
 
+## 자동 테스트가 시간 초과로 끝났을 때: 플레이어 위치와 남은 적(이름·위치·벽 속인지·깨어났는지)
+func stuck_report() -> String:
+	var out: Array = ["상태 %s 플레이어 (%.0f, %.0f)" % [state, player.global_position.x, player.global_position.y]]
+	for m in _alive():
+		out.append("%s (%.0f, %.0f)%s%s 방%d" % [m.display_name, m.global_position.x, m.global_position.y,
+			" 벽속" if walk_solid(m.global_position) else "", " 깸" if m.awake else " 잠", int(m.get_meta("room", -1))])
+	return " | ".join(out.slice(0, 12))
+
+
+## 경량 잡몹 무리(2·3막의 몰이사냥 물량): 풀의 몬스터를 작고 빠르고 약하게 만든 것. 떼로 달려들고 광역기 한 번에 쓸려 나간다
+func spawn_swarm(id: String, pos: Vector2, room: Dictionary) -> Monster:
+	var sw: Dictionary = Game.expedition()["horde"]["swarm"]
+	var def := _monster_def(id)
+	def["ai"] = "swarm"
+	def["name"] = String(def["name"]) + String(sw["name_suffix"])
+	def["speed"] = float(def.get("speed", 55.0)) * float(sw["speed_mult"])
+	def["scale"] = float(def.get("scale", 1.0)) * float(sw["scale"])
+	var m := Monster.new()
+	m.configure(def, float(def["hp"]) * _scale("hp") * (1.0 + Game.contract("enemy_hp")) * float(sw["hp_mult"]),
+		float(def["damage"]) * _scale("damage") * (1.0 + Game.contract("enemy_damage")) * float(sw["damage_mult"]), false)
+	m.set_meta("mid", id)
+	m.set_meta("swarm", true)
+	_add_monster(m, pos, room)
+	return m
+
+
 func _add_monster(m: Monster, pos: Vector2, room: Dictionary) -> void:
 	m.player = player
 	m.room = room["rect"]
@@ -1146,7 +1175,11 @@ func _drop_kill(m: Monster) -> void:
 	var d: Dictionary = Game.expedition()["drops"]
 	var rate := _drop_rate()
 	var pos := m.global_position
-	if not m.is_add:
+	if m.has_meta("swarm"):      # 무리는 수가 많은 만큼 한 마리의 전리품이 적다(골드는 절반 확률로 1닢)
+		rate *= float(Game.expedition()["horde"]["swarm"]["drop_mult"])
+		if randf() < 0.5:
+			_drop(pos, {"kind": "gold", "amount": int(d["gold_per_coin"])})
+	elif not m.is_add:
 		var coins := randi_range(int(d["gold_coins_per_kill"][0]), int(d["gold_coins_per_kill"][1]))
 		if m.is_elite or m.is_boss:
 			coins *= int(d["elite_coin_mult"])
@@ -1156,7 +1189,7 @@ func _drop_kill(m: Monster) -> void:
 		if not ids.is_empty() and randf() < float(d["material_chance_per_kill"]) * rate:
 			_drop_material(pos, ids[randi() % ids.size()], 1)
 	if not m.is_add and not m.is_boss:
-		# 장비·주문서·염색약·모자가 상자 없이 그대로 떨어진다
+		# 장비·주문서·염색약·모자가 상자 없이 그대로 떨어진다(무리는 위에서 확률을 낮췄다)
 		var kind := "elite" if m.is_elite else "normal"
 		var act_i := int(st["act"])
 		var rd: Dictionary = Game.combat["gear"]["ranch"]
@@ -1353,7 +1386,38 @@ func _populate(room: Dictionary, extra_elite := false) -> void:
 			if not is_blocked(rect, pos, 14.0):
 				break
 		spawn(pool[randi() % pool.size()], pos, room, i < elites, 2.2 if extra_elite and i < elites else 1.0)
-	Game.test("room_spawn", "방 %d: 적 %d마리 (엘리트 %d)" % [room["index"], n, elites])
+	# 경량 잡몹 무리: 두세 군데에 뭉쳐서 나온다(광역기로 한 번에 쓸어 담는 맛)
+	var sper: Array = st.get("swarm_per_room", [0, 0])
+	var sn := int(round(randi_range(int(sper[0]), int(sper[1])) * (1.0 + Game.contract("enemy_count"))))
+	# 자리는 반드시 걸을 수 있는 칸이어야 한다(벽·해자 속에 생기면 봇도 사람도 못 잡아 방이 끝나지 않는다)
+	var hub := Vector2.INF
+	for i in sn:
+		if i % 4 == 0 or hub == Vector2.INF:
+			hub = Vector2.INF
+			for attempt in 40:
+				var h := Vector2(randf_range(rect.position.x + 50, rect.end.x - 50), randf_range(rect.position.y + 50, rect.end.y - 50))
+				if not is_blocked(rect, h, 14.0):
+					hub = h
+					break
+		var spos := Vector2.INF
+		if hub != Vector2.INF:
+			for attempt in 12:
+				var q := hub + Vector2(randf_range(-30, 30), randf_range(-24, 24))
+				if not is_blocked(rect, q, 14.0):
+					spos = q
+					break
+			if spos == Vector2.INF:
+				spos = hub
+		if spos == Vector2.INF:      # 뭉칠 자리를 못 찾았으면 보통 몬스터처럼 아무 빈 곳에
+			for attempt in 60:
+				var q2 := Vector2(randf_range(rect.position.x + 40, rect.end.x - 40), randf_range(rect.position.y + 40, rect.end.y - 40))
+				if not is_blocked(rect, q2, 14.0):
+					spos = q2
+					break
+		if spos == Vector2.INF:
+			continue
+		spawn_swarm(pool[randi() % pool.size()], spos, room)
+	Game.test("room_spawn", "방 %d: 적 %d마리 (엘리트 %d) + 무리 %d마리 = %d" % [room["index"], n, elites, sn, n + sn])
 
 
 ## 이 막 마지막 보스(가장 깊은 곳)의 정의를 지금 깊이에 맞춰 줄인 것
@@ -2315,7 +2379,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## 봇이 고른 방향으로 한 걸음 가면 독·용암에 들어가게 될 때, 좌우로 비켜 가는 방향으로 바꾸거나 멈춘다(지금 장판 밖에 있을 때만).
 ## 사람은 장판을 보고 돌아가지만 봇의 길찾기는 장판을 모른다. --nododge 면 끈다
 func _auto_avoid() -> void:
-	if not Game.dev.has("autoplay") or Game.dev.has("nododge") or player.auto_move == Vector2.ZERO:
+	if not Game.dev.has("autoplay") or Game.dev.has("nododge") or player.auto_move == Vector2.ZERO or _avoid_off > 0.0:
 		return
 	var p := player.global_position
 	if _in_hazard(p):
@@ -2362,8 +2426,18 @@ func _auto(delta: float) -> void:
 					away = Vector2.RIGHT
 				player.auto_move = away.normalized()
 				return
-	# 독 웅덩이·용암 위에 서 있으면 먼저 걸어 나온다(사람이라면 보고 피한다. --nododge 면 그대로 서 있는다)
-	if not Game.dev.has("nododge"):
+	# 독 웅덩이·용암·가시 위에 서 있으면 먼저 걸어 나온다(사람이라면 보고 피한다. --nododge 면 그대로 서 있는다).
+	# 주우러 가는 장비가 장판 안에 떨어졌을 때처럼 피하다가 제자리에 묶이면 잠깐 피하기를 끄고 그냥 지나간다(_avoid_off)
+	_avoid_off = maxf(0.0, _avoid_off - delta)
+	_stall_t += delta
+	if _stall_t >= 3.0:
+		# 싸우는 중(근처에 적)에는 제자리에 서 있는 게 정상이라 세지 않는다
+		if p.distance_to(_stall_from) < 24.0 and state == "play" and player._nearest_enemy(player.center(), 260.0) == null:
+			_avoid_off = 3.0
+			Game.test("auto_unstick", "(%.0f, %.0f)" % [p.x, p.y])
+		_stall_t = 0.0
+		_stall_from = p
+	if not Game.dev.has("nododge") and _avoid_off <= 0.0:
 		for hz in hazards.get_children():
 			if hz is Hazard:
 				var out: Vector2 = hz.escape_dir(p)

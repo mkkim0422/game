@@ -4,6 +4,32 @@
 
 > 2026-12-03 저장소 상태(`410a5d0`)와 대조해 사실이 다른 부분 3곳을 고쳐 적었다. 고친 곳은 **[정정]** 으로 표시했다.
 
+## 0-0. 지금 바로 볼 것 (클로드 코드는 새 세션 첫 답변에서 이 섹션을 유저에게 먼저 보여준다)
+_마지막 갱신: 2026-12-04, Mac에서 작업 → 집 Windows PC에서 이어감_
+
+**집 Windows PC에서 시작하는 법**
+1. 저장소 폴더(예: `C:\game`)에서 `git pull` — 처음이면 아래 "0. 다른 PC에서 이어가기"대로 받는다.
+2. Godot가 새 파일(`scripts/AdvanceFx.gd` 등)을 알도록 한 번: `C:\tools\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path C:\game --import`
+3. `에테르의_광장_실행.bat`으로 게임 실행. 클로드 코드는 저장소 폴더에서 켜면 이 문서를 먼저 보여준다(`CLAUDE.md`).
+
+**마지막으로 한 작업** (커밋 `feat: remove attack jitter, scale act 2-3 hordes, and add class advancement with Havoc Shock`)
+- 좌클릭 1·2타·헛스윙은 화면이 흔들리지 않는다. 막타·치명타·우클릭 적중·피격 때만 1.5~2.5px, 0.12초.
+- 2막 방당 7~10마리, 3막 10~15마리(늘어난 몫은 체력 40%·빠른 '무리').
+- 전직: Lv.15 + 1막 보스 처치 → 광장 마법진 오른쪽 「전직의 제단」(E). 기사(하보크 쇼크)·호크아이(피어싱 스톰)·아크메이지(아케인 메테오) + 패시브 + 기념 모자 3종.
+
+**문제가 있거나 결정이 필요한 점**
+1. **`R` 키 필살기는 게임에 없다.** 요청서에 "기존 R 키 스킬 점검"이 있었지만 던전에서 쓰는 키는 좌·우클릭, Space, Shift, E, T, Tab뿐이다. 없는 기능이라 만들지 않았다. 필요하면 "R 키 필살기를 새로 만들어 줘(어떤 효과로)"라고 요청한다.
+2. **각성기 세기는 플레이로 확인 필요.** 보스만 따로 싸우면 전직 후에도 막 보스 25~39초(목표 30~45초)라 괜찮다. 다만 던전을 통째로 돌면 타로 축복이 쌓여 보스가 8~28초에 잡힌다(전직 전에도 있던 현상). 너무 쉬우면 각성기 배율(`combat_build_master.json`의 `player_progression.advancement.classes.*.skill.damage`)이나 쿨다운을 조정한다.
+3. **3막 깊은 곳의 활이 가장 위험하다.** 3막 18번째 깊이 던전을 활로 4번 돌려 1번 쓰러졌다. 원인은 새 '무리'가 아니라 원래 있던 심연 추적자(근접)와 공허 사제(탄)의 피해. 전부터 활이 가장 약했던 흐름과 같다. 플레이해 보고 버겁다면 활의 근접 피격 페널티(`weapon_classes.bow.passive.melee_damage_taken` 0.15)를 낮추는 것을 먼저 검토한다.
+4. 자동 테스트 봇이 멈추면 끝날 때 `TEST STUCK` 줄에 남은 적과 위치가 찍힌다. 봇은 이제 독·용암·가시를 피하고, 3초 넘게 제자리면 잠깐 피하기를 끄고 지나간다(장판 안에 떨어진 장비를 주우러 갈 때). 실제 플레이와는 무관하다.
+
+**유저가 직접 플레이하며 확인할 것 (헤드리스로는 화면을 못 봐서 확인 못 함)**
+- 좌클릭 연타 때 화면이 정말 덜 어지러운지, 막타·우클릭 때 흔들림이 너무 약하지 않은지.
+- 대검 자동 전진 때 카메라가 부드럽게 따라오는지(카메라가 살짝 늦게 따라붙게 했다).
+- 각성기 3종 연출: 바닥 균열·이중 충격파·에너지 기둥 / 바람 고리·잔상·공기 고리 / 룬 예고 링·운석·그을림·지그재그 번개.
+- 「전직의 제단」 모양과 위치, 전직 의식(빛기둥 3개·화면 번쩍·전광판 문구), 기념 모자 3종(옷장 O 키)이 머리에 맞는지.
+- 3막에서 10~15마리가 몰려올 때 프레임이 떨어지지 않는지, 너무 정신없지 않은지.
+
 ## 0. 다른 PC에서 이어가기 (2026-12-04 추가)
 1. `git clone https://github.com/mkkim0422/game.git C:\game` (다른 폴더여도 된다. 이미 받아 둔 PC라면 `git pull`)
 2. Godot 4.7.2 Windows 64비트 표준판(.NET 아님)을 https://godotengine.org/download/archive/ 에서 받아 `C:\tools\godot\`에 압축을 푼다. 약 150MB. `Godot_v4.7.2-stable_win64.exe`와 `..._console.exe` 두 파일이 그 폴더에 있어야 한다.
@@ -176,3 +202,37 @@
 **아직 눈으로 못 본 것(헤드리스로는 화면을 볼 수 없다. 유저가 플레이하며 확인)**: 독 웅덩이 모양, 물약 병·질주 먼지, 대시 중 모자 위치,
 게임 안에서의 염색 결과(마스크와 미리보기 이미지는 오프라인으로 확인함), 보스 용암의 깜빡임 예고, 3직업 체감 난이도.
 새 셰이더는 추가하지 않았다(염색 셰이더는 삭제). 헤드리스는 셰이더를 컴파일하지 않으므로 기존 `hit_flash` 셰이더는 창을 띄워야 확인된다.
+
+## 2026-12-04 개편: 공격 흔들림 제거 · 2·3막 몰이사냥 물량 · 1차 전직(기사·호크아이·아크메이지)
+
+**화면 흔들림**(`player_base.camera`, `ShakeCamera.gd`, `Player._deal`)
+- 전투 중 `Game.add_shake`는 1.5~2.5px로 눌러 담고 처음 세기와 상관없이 0.12초 안에 0이 된다. 연성·강화 같은 화면 연출은 `add_shake(세기, true)`로 제한 없이 흔든다.
+- 흔드는 경우: 콤보 막타 적중 2.0 / 치명타 2.5 / 우클릭 기술 적중 2.2 / 피격 1.8(보스에게 맞으면 2.5). 기본 공격 1·2타·헛스윙은 흔들지 않는다. 장판 틱·궤도 구체처럼 잘게 여러 번 맞는 기술(`shake` 2 미만)도 흔들지 않는다.
+- 기본 공격의 카메라 킥(`add_kick`)을 뺐다. 보스·몬스터 공격 착지 때의 흔들림도 뺐다(맞았을 때만 흔든다).
+- 역경직: 기본 0.03초, 막타 0.04, 우클릭 0.03, 각성기 0.035(`camera.hitstop`).
+- 공격 전진 스텝: `Player.cam_lag`에 전진한 거리의 65%를 거꾸로 쌓아 카메라를 뒤에 남겼다가 초당 9 속도로 따라잡는다(`lunge_lag`, `lunge_catchup`). 카메라 `process_callback`은 Physics(0) 그대로.
+
+**물량**(`expedition.horde`, `tools/build_stages.py`)
+- `stages_master`의 `enemies_per_room`(보통 몬스터 4~6, 모든 막 같음) + `swarm_per_room`(무리 1막 0 / 2막 3~4 / 3막 6~9) → 합계 1막 4~6, 2막 7~10, 3막 10~15.
+- 무리(`DungeonRun.spawn_swarm`): 그 막 풀의 몬스터를 체력 40%·피해 50%·속도 1.4배·크기 0.76배로. 이름 뒤에 " 무리". 4마리씩 뭉쳐서 나오고 자리는 반드시 걸을 수 있는 칸. 전리품 확률 40%, 골드는 절반 확률로 1닢.
+- 경험치는 처치 수가 늘어난 만큼 한 마리당 경험치가 줄어 막 전체 경험치는 같다(`build_stages.py`의 `kills`).
+
+**전직**(`player_progression.advancement`, `Game.can_advance / advance / adv / adv_class / class_title / skill_awakened`)
+- 조건: Lv.15 이상 + `a1_s20` 클리어. 저장된 진행으로 그때그때 판정하므로 이미 조건을 채운 옛 저장도 마을에 오면 바로 전직할 수 있다. 저장 키 `advanced`.
+- 「전직의 제단」(`town_plaza.json`의 `advance_altar`, ref 좌표 1560,655, 광장 마법진 오른쪽): 돌 받침 + 떠 있는 수정. 조건을 채우면 빛기둥이 서고 화면 위에 "★ 전직할 수 있습니다" 알림. E로 의식(빛기둥 3개·충격파·불꽃·화면 번쩍·전광판 문구), 조건이 안 되면 E로 조건표를 본다.
+- 세 계열이 한꺼번에 전직: 전사→기사, 궁수→호크아이, 마법사→아크메이지. 우클릭이 각성기로 바뀐다. **형태 룬을 끼우면 룬 스킬이 우선**한다.
+- 패시브: 기사 최대 체력 +12%·받는 피해 -10% / 호크아이 치명타 배율 +0.3·관통 타격 피해 +15% / 아크메이지 범위 +15%·마나 회복 +20%.
+- 기념 모자 3종(`hat_knight` 기사 지휘관 투구, `hat_hawkeye` 호크아이 정찰 후드, `hat_archmage` 대마법사 모자): `Wardrobe.HATS`의 20x16 픽셀 그림 → ImageTexture. 드랍되지 않고 전직으로만 열린다(`gear.hats.*.source: advance`).
+
+**각성기**(`Player._cast`의 `havoc_shock` / `piercing_storm` / `arcane_meteor`, 연출 부품은 `scripts/AdvanceFx.gd`, 셰이더 없음)
+- 하보크 쇼크: 0.2초 뒤 반경 175px 360° 1.85배. 일반 몬스터는 바깥으로 46px 밀리며 0.35초 경직. 바닥 균열(Line2D)·붉은+황금 이중 충격파·에너지 기둥 7개(Polygon2D)·불꽃 파티클(CPUParticles2D).
+- 피어싱 스톰: 바람 고리가 감긴 뒤 폭 36px·사거리 520px 일직선 관통 3.1배(기둥에 막히면 거기까지). 잔상 궤적·경로 공기 고리·관통마다 빛 파편.
+- 아케인 메테오: 마우스 지점(최대 280px)에 룬 예고 링 0.45초 → 운석 착탄 반경 105px 2.6배 → 연쇄 번개 130px·최대 4번·튈 때마다 0.85배. 백열 코어·외곽 충격파·그을림·지그재그 번개(Line2D).
+- 전직 전 우클릭도 시전 섬광(`AdvanceFx.cast_flash`)과 0.03초 역경직이 붙는다.
+
+**검증**(헤드리스, 창 없음)
+- `--scene=town --geartest`: 49항목 PASS, 스크립트 오류 0. 새 항목: `advance_condition`, `advance_old_save_ready`, `advance_altar_placed`, `advance_ceremony`, `advance_passives`, `advance_hat_wearable`, `advance_saved`, `advance_form_rune_first`, `shake_capped_and_brief`, `shake_only_on_big_hits`, `lunge_camera_eased`, `awakening_single_target_order`(보스 1마리: 호크아이 약 3.4 > 아크메이지 약 2.5 > 기사 약 1.9, 공격력 배수), `awakening_horde_order`(둘러싼 8마리: 기사 8명·아크메이지 6명·호크아이 1명), `horde_counts_by_act`, `horde_extra_is_light_swarm`, `nine_hat_textures`.
+- 던전 통째(3층, `--autoplay --skill`, 기대 장비, 2막부터 `--adv`): 마지막 묶음 12판 중 11판 클리어(3막 18 활 1번 사망), 멈춤 0, 오류 0. 그 전 묶음까지 합쳐 1막 3판 전부 클리어.
+- 보스만(`--floor=3 --bossonly --skill`): 전직 후 a2_s20·a3_s20·a2_s12 18판 전부 클리어 25~39초, 전직 전 a1_s20 6판 전부 클리어 26~45초.
+- 새 개발 인자: `--adv`(전직한 상태로 시작). 던전 자동 테스트가 시간 초과로 끝나면 `TEST STUCK` 한 줄.
+- 확인용 스크립트(Mac): 보스전 행렬 `bosstest.sh`, 던전 통째 `fulltest.sh`는 세션 임시 폴더에만 있었다. 다시 필요하면 위 인자로 `--run=<깊이> --floor=3 --bossonly --autoplay --speed=4 --level=N --grade=G --agrade=G --enh=N --weapon=W --testlog --untiltown --maxtime=150`을 직업별로 돌린다.

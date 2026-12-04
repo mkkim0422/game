@@ -75,8 +75,11 @@ var _step_i := 0              # 발 디딤 번호(먼지 내는 박자)
 var _kick := 0.0              # 활·지팡이 반동
 var _basic_hits := 0
 var _next_crit := false
-var _impact := 0.0            # 이번 프레임에 낼 타격감 세기(0이면 없음)
+var _impact := 0.0            # 이번 프레임에 낼 화면 흔들림 세기(0이면 흔들지 않는다: 기본 공격 1·2타)
 var _impact_crit := false
+var _impact_hit := false      # 이번 프레임에 뭔가 맞혔는가(타격음)
+var _impact_stop := 0.0       # 이번 프레임에 걸 역경직(초)
+var cam_lag := Vector2.ZERO   # 공격 전진 스텝으로 순간 이동한 만큼 카메라를 뒤에 남겨 둔 거리. ShakeCamera가 offset에 더한다
 
 var _dash_t := 0.0
 var _dash_dir := Vector2.ZERO
@@ -213,6 +216,7 @@ func _physics_process(delta: float) -> void:
 		if Game.dev.has("autoplay") and input == Vector2.ZERO:
 			input = auto_move
 
+	var pushing := false
 	if _dash_t > 0.0:
 		sprinting = false
 		_dash_t -= delta
@@ -231,8 +235,15 @@ func _physics_process(delta: float) -> void:
 		if _push_t > 0.0:
 			_push_t -= delta
 			velocity += _push
+			pushing = true
 	hazard_slow = 0.0
+	var before := global_position
 	move_and_slide()
+	# 전진 스텝(자동 전진·막타 스텝)은 캐릭터 속도가 순간적으로 몇 배가 된다. 그 몫만큼 카메라를 뒤에 남겼다가 부드럽게 따라잡게 해서 화면이 튀지 않게 한다
+	var camc: Dictionary = Game.combat["player_base"]["camera"]
+	if pushing and velocity.length() > 1.0:
+		cam_lag -= (global_position - before) * clampf(_push.length() / velocity.length(), 0.0, 1.0) * float(camc["lunge_lag"])
+	cam_lag = cam_lag.lerp(Vector2.ZERO, 1.0 - exp(-float(camc["lunge_catchup"]) * delta))
 
 	if can_move and not dead:
 		var auto := Game.dev.has("autoplay")
@@ -242,7 +253,7 @@ func _physics_process(delta: float) -> void:
 			_dash(input)
 		if (Input.is_action_pressed("attack") or (auto and not Game.dev.has("noattack") and _nearest_enemy(center(), 230.0) != null)) and _atk_cd <= 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0:
 			_basic()
-		if Input.is_action_just_pressed("skill") or (auto and Game.dev.has("skill") and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0):
+		if Input.is_action_just_pressed("skill") or (auto and Game.dev.has("skill") and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0 and _nearest_enemy(center(), 210.0) != null):      # 봇은 적이 가까이 있을 때만 쓴다
 			_skill()
 
 	_update_visual(delta, input)
@@ -262,11 +273,15 @@ func _physics_process(delta: float) -> void:
 		_hat.rotation = spr.rotation + lean
 		_hat.flip_h = hat_left
 		_hat.scale = spr.scale
-	if _impact > 0.0:
-		Game.hitstop(0.04)
-		Game.add_shake(_impact)
+	if _impact_hit:
+		Game.hitstop(_impact_stop)
+		if _impact > 0.0:      # 막타·치명타·우클릭 기술이 맞았을 때만 흔든다
+			Game.add_shake(_impact)
+			Game.test("hit_shake", "%.1fpx" % _impact)
 		Sfx.play("crit" if _impact_crit else "hit")
 		_impact = 0.0
+		_impact_stop = 0.0
+		_impact_hit = false
 		_impact_crit = false
 
 
@@ -642,7 +657,7 @@ func _in_line(pos: Vector2, dir: Vector2, length: float, width: float) -> Array:
 
 
 func _area() -> float:
-	return (1.0 + Game.cat("area")) * float(Game.weapon_aura().get("size", 1.0))      # 강화 오라(+7/+9/+11)가 붙으면 베기·검기·폭발이 커진다
+	return (1.0 + Game.cat("area") + Game.adv("area")) * float(Game.weapon_aura().get("size", 1.0))      # 강화 오라(+7/+9/+11)가 붙으면 베기·검기·폭발이 커진다
 
 
 ## 적 하나에게 피해를 준다. kind: basic | skill
@@ -675,6 +690,8 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	if opts.get("finisher", false):
 		bonus += Game.bless("combo_finisher_damage")
 	dmg *= bonus
+	if opts.get("pierce", false):      # 호크아이: 관통 타격 추가 피해
+		dmg *= 1.0 + Game.adv("pierce_damage")
 	var mod := Game.modifier()
 	if kind == "basic" and e.has_status("curse") and mod.get("on_basic", {}).has("damage_vs_cursed"):
 		dmg *= 1.0 + float(mod["on_basic"]["damage_vs_cursed"])
@@ -685,7 +702,17 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 		heal(dmg * Game.gear("lifesteal"), false)
 	CombatFx.spawn(fx_root(), "burst", {"pos": e.center(), "radius": 16.0 if crit else 11.0, "count": 8 if crit else 5,
 		"color": Color(1, 0.9, 0.6), "dur": 0.16, "spin": randf() * TAU})
-	_impact = maxf(_impact, float(opts.get("shake", 2.2)) + (2.0 if crit else 0.0))
+	# 타격감: 역경직은 모든 적중에, 화면 흔들림은 콤보 막타·치명타·우클릭 기술 적중에만(기본 공격 1·2타는 화면이 가만히 있다)
+	var camc: Dictionary = Game.combat["player_base"]["camera"]
+	var fin: bool = opts.get("finisher", false)
+	_impact_hit = true
+	_impact_stop = maxf(_impact_stop, float(camc["hitstop"]["awakened" if opts.get("awakened", false) else ("skill" if kind == "skill" else ("finisher" if fin else "basic"))]))
+	if kind == "skill" and float(opts.get("shake", 3.0)) >= 2.0:      # 장판 틱·궤도 구체처럼 잘게 여러 번 맞는 것은 흔들지 않는다
+		_impact = maxf(_impact, float(camc["skill"]))
+	if kind == "basic" and fin:
+		_impact = maxf(_impact, float(camc["finisher"]))
+	if crit:
+		_impact = maxf(_impact, float(camc["crit"]))
 	_impact_crit = _impact_crit or crit
 	# 대검: 콤보 막타가 적중하면 최대 체력의 일부를 회복한다(한 번 휘두를 때 한 번만, 허수아비 제외)
 	if kind == "basic" and opts.get("finisher", false) and _pas("finisher_heal") > 0.0 and _fin_heal_cd <= 0.0 and not e.is_dummy:
@@ -925,7 +952,7 @@ func _pas(key: String, default := 0.0) -> float:
 
 ## 화살·마나 회복 속도 배율: 무기 강화 +1마다 6%, 장비 옵션(회복 속도)만큼 더 빨라진다
 func _regen_mult() -> float:
-	return 1.0 + float(_resource().get("regen_per_enhance", 0.0)) * Game.weapon_enhance + Game.gear("regen")
+	return 1.0 + float(_resource().get("regen_per_enhance", 0.0)) * Game.weapon_enhance + Game.gear("regen") + Game.adv("mana_regen")
 
 
 ## 무기 자원 정의(활: 화살통, 지팡이: 마나). 없으면 빈 Dictionary
@@ -1120,7 +1147,6 @@ func _basic() -> void:
 		var hit: Dictionary = combo[_combo % combo.size()].duplicate()
 		hit["finisher"] = _combo % combo.size() == combo.size() - 1
 		hit["damage"] = float(hit["damage"]) * smult
-		Game.add_kick(aim * (8.0 if hit["finisher"] or strike else 6.0))
 		_combo += 1
 		_combo_reset = 0.9
 		_atk_cd = (float(hit["windup"]) + float(hit["recover"])) / speed
@@ -1164,7 +1190,6 @@ func _basic() -> void:
 		_atk_cd = float(shot["interval"]) / speed
 		_pose_t = 0.15
 		_kick = 4.0
-		Game.add_kick(aim * 6.0)
 		if strike:
 			_step_in(aim, float(dd["strike_lunge"]) * 0.5, 0.08)
 		_shoot(float(shot["damage"]) * smult, float(shot["speed"]), float(shot["range"]), aim, "basic",
@@ -1184,7 +1209,6 @@ func _melee(hit: Dictionary) -> void:
 		CombatFx.spawn(fx_root(), "ring", {"pos": global_position, "r0": 8, "r1": radius + 8, "color": color, "dur": 0.32, "width": 5.0})
 		CombatFx.spawn(fx_root(), "ring", {"pos": global_position, "r0": 4, "r1": radius * 0.6, "color": Color.WHITE, "dur": 0.22, "width": 2.0})
 		Sfx.play("hammer")
-		Game.add_shake(4.5)
 	else:
 		Sfx.play("hammer" if Game.weapon_class == "hammer" else "swing", 1.5 if Game.weapon_class == "daggers" else 1.0)
 	var o := {"shake": 4.0 if Game.weapon_class == "hammer" else (1.4 if Game.weapon_class == "daggers" else 2.6)}
@@ -1255,6 +1279,8 @@ func _skill() -> void:
 	_since_attack = 0.0
 	_calm_t = 0.0
 	Sfx.play("skill")
+	AdvanceFx.cast_flash(fx_root(), center() + aim * 10.0, _weapon_color().lerp(SKILL_COLOR, 0.4), 18.0 if Game.skill_awakened() else 13.0)      # 시전 섬광
+	Game.test("skill_cast", "%s%s" % [s["name"], " (각성기)" if Game.skill_awakened() else ""])
 	await _cast(s)
 	# 메아리 축복: 시전이 끝나고 0.5초 뒤 약한 위력으로 한 번 더
 	if Game.bless("skill_echo") > 0.0 and is_inside_tree() and not dead:
@@ -1288,6 +1314,130 @@ func _cast(s: Dictionary) -> void:
 	var area := _area()
 	var dur_mult := 1.0 + Game.cat("skill_duration")
 	match String(s["type"]):
+		"havoc_shock":
+			# 기사: 대검을 지면에 내리찍어 주변 360도를 휩쓴다. 단일 피해는 중간, 범위는 셋 중 가장 넓다
+			_skill_lock = 0.55
+			_pose_t = 0.55
+			_weapon_grow = 1.35
+			_swing_anim(200.0, float(s["windup"]))
+			await _wait(float(s["windup"]))
+			if not is_inside_tree() or dead:
+				return
+			var hr := float(s["radius"]) * area
+			var hpos := global_position
+			var red := Color(1.0, 0.25, 0.15)
+			var gold := Color(1.0, 0.82, 0.3)
+			AdvanceFx.cracks(fx_root(), hpos, hr * 0.8, gold)
+			CombatFx.spawn(fx_root(), "ring", {"pos": hpos, "r0": 12, "r1": hr, "color": red, "dur": 0.34, "width": 7.0})          # 붉은 충격파
+			CombatFx.spawn(fx_root(), "ring", {"pos": hpos, "r0": 6, "r1": hr * 0.72, "color": gold, "dur": 0.46, "width": 4.0})    # 한 박자 늦는 황금 충격파
+			AdvanceFx.core_flash(fx_root(), hpos, 26.0, gold)
+			AdvanceFx.sparks(fx_root(), hpos, Color(1.0, 0.6, 0.2), 28, 190.0)
+			var pn := int(s.get("pillars", 7))
+			for i in pn:
+				var pa := TAU * i / pn + randf_range(-0.2, 0.2)
+				var pp := hpos + Vector2(cos(pa), sin(pa) * 0.6) * hr * randf_range(0.4, 0.85)
+				AdvanceFx.pillar(fx_root(), pp, gold if i % 2 == 0 else red, 64.0, 10.0, 0.05 + 0.03 * i)
+			Sfx.play("hammer", 0.8)
+			Sfx.play("boom", 1.0)
+			var hn := 0
+			for e in _in_circle(hpos + Vector2(0, -13), hr):
+				hn += 1
+				AdvanceFx.sparks(fx_root(), e.center(), Color(1.0, 0.7, 0.3), 6, 90.0)
+				_deal(e, float(s["damage"]), "skill", {"shake": 6.0, "awakened": true})
+				if is_instance_valid(e) and not e.is_boss and e.has_method("stagger"):      # 일반 몬스터: 바깥으로 밀려나며 경직
+					e.stagger(float(s["stagger"]), (e.global_position - hpos).normalized() * float(s["knockback"]))
+			_smash_circle(hpos, hr)
+			Game.test("havoc_shock", "반경 %.0f · %d명" % [hr, hn])
+			await _wait(0.25)
+			_weapon_grow = 1.0
+		"piercing_storm":
+			# 호크아이: 전방 일직선을 끝까지 꿰뚫는 저격탄. 광역은 없고 한 발이 가장 세다
+			var sdir := aim
+			_skill_lock = float(s["windup"]) + 0.2
+			_pose_t = _skill_lock
+			var wind := Color(0.7, 1.0, 0.9)
+			for i in 3:      # 몸 주변에 바람 고리가 감긴다(밖에서 안으로)
+				CombatFx.spawn(fx_root(), "ring", {"pos": center(), "r0": 34.0 - i * 6.0, "r1": 8.0, "color": wind, "dur": float(s["windup"]) - 0.03 * i, "width": 2.0, "follow": self, "offset": Vector2(0, -19)})
+			await _wait(float(s["windup"]))
+			if not is_inside_tree() or dead:
+				return
+			var sfrom := center() + sdir * 10.0
+			var slen := float(s["range"])
+			var dg = get_tree().get_first_node_in_group("dungeon")
+			if dg != null:      # 벽에 닿으면 거기까지
+				for step in range(1, int(slen / 12.0) + 1):
+					if dg.shot_blocked(sfrom + sdir * step * 12.0):
+						slen = step * 12.0
+						break
+			_kick = 8.0
+			Sfx.play("arrow", 0.55)
+			Sfx.play("zap", 0.7)
+			AdvanceFx.trail(fx_root(), sfrom, sfrom + sdir * slen, wind, 16.0)
+			for d in range(60, int(slen), 85):      # 비행 경로를 따라 공기 충격파 고리
+				var rk := CombatFx.spawn(fx_root(), "ring", {"pos": sfrom + sdir * d, "r0": 4, "r1": 20, "color": wind, "dur": 0.22 + d * 0.0003, "width": 2.5})
+				rk.rotation = sdir.angle()
+				rk.scale = Vector2(0.4, 1.0)      # 진행 방향으로 납작한 고리
+			var sn := 0
+			var line: Array = _in_line(sfrom, sdir, slen, float(s["width"]))
+			line.sort_custom(func(a, b) -> bool: return a.center().distance_squared_to(sfrom) < b.center().distance_squared_to(sfrom))
+			for e in line:
+				sn += 1
+				CombatFx.shards(fx_root(), e.center(), [Color.WHITE, wind, Color(1.0, 0.95, 0.6)], 6, 1.1)
+				AdvanceFx.sparks(fx_root(), e.center(), wind, 8, 140.0, false)
+				_deal(e, float(s["damage"]), "skill", {"shake": 6.0, "awakened": true, "pierce": true})
+			for b in get_tree().get_nodes_in_group("breakables"):
+				var tb: Vector2 = b.center() - sfrom
+				if tb.dot(sdir) >= 0.0 and tb.dot(sdir) <= slen and absf(tb.dot(sdir.orthogonal())) <= float(s["width"]) * 0.5 + b.radius:
+					b.smash()
+			Game.test("piercing_storm", "사거리 %.0f · %d명 관통" % [slen, sn])
+		"arcane_meteor":
+			# 아크메이지: 지정한 곳에 운석을 떨어뜨리고, 맞은 적에게서 가까운 적으로 번개가 튄다
+			var mpos := _mouse_point(float(s["cast_range"]))
+			var mr := float(s["radius"]) * area
+			var mdelay := float(s["delay"])
+			_skill_lock = 0.3
+			_pose_t = 0.3
+			AdvanceFx.rune_ring(fx_root(), mpos, mr, color, mdelay)
+			AdvanceFx.meteor(fx_root(), mpos, color, mdelay)
+			Sfx.play("magic", 0.7)
+			await _wait(mdelay)
+			if not is_inside_tree() or dead:
+				return
+			AdvanceFx.core_flash(fx_root(), mpos, mr * 0.45, color)
+			CombatFx.spawn(fx_root(), "ring", {"pos": mpos, "r0": mr * 0.2, "r1": mr, "color": color, "dur": 0.32, "width": 6.0})
+			CombatFx.spawn(fx_root(), "ring", {"pos": mpos, "r0": mr * 0.1, "r1": mr * 1.15, "color": Color.WHITE, "dur": 0.4, "width": 2.0})
+			AdvanceFx.scorch(fx_root(), mpos, mr * 0.7)
+			AdvanceFx.sparks(fx_root(), mpos, color, 26, 200.0)
+			Sfx.play("boom", 0.9)
+			var struck: Array = _in_circle(mpos + Vector2(0, -13), mr)
+			struck.sort_custom(func(a, b) -> bool: return a.center().distance_squared_to(mpos) < b.center().distance_squared_to(mpos))
+			for e in struck:
+				_deal(e, float(s["damage"]), "skill", {"shake": 6.0, "awakened": true})
+			_smash_circle(mpos, mr)
+			# 연쇄 번개: 운석에 맞은 적 하나에서 출발해 가까운 다른 적으로 최대 chain_bounces번 튄다(튈 때마다 chain_falloff배)
+			var bounces := 0
+			var live: Array = struck.filter(func(e) -> bool: return is_instance_valid(e) and (e.is_dummy or e.hp > 0.0))
+			if not live.is_empty():
+				var from: EnemyBase = live[0]
+				var seen: Array = [from]
+				var cm := float(s["damage"])
+				var zap := Color(0.7, 0.85, 1.0)
+				for i in int(s["chain_bounces"]):
+					var next := _nearest_enemy(from.center(), float(s["chain_range"]), seen)
+					if next == null:
+						break
+					cm *= float(s["chain_falloff"])
+					bounces += 1
+					AdvanceFx.zigzag(fx_root(), from.center(), next.center(), zap)
+					AdvanceFx.sparks(fx_root(), next.center(), zap, 6, 100.0, false)
+					seen.append(next)
+					_deal(next, cm, "skill", {"shake": 1.0, "awakened": true})
+					from = next
+					if not is_instance_valid(from):
+						break
+				if bounces > 0:
+					Sfx.play("zap", 1.0, 0.05)
+			Game.test("arcane_meteor", "반경 %.0f · %d명 · 번개 %d번" % [mr, struck.size(), bounces])
 		"sword_wave":
 			# 대검: 조준 방향으로 크게 한 번 내려찍고 초승달 검기를 날린다(회전 없음)
 			var wdir := aim
@@ -1303,8 +1453,6 @@ func _cast(s: Dictionary) -> void:
 				"color": color, "dur": 0.24})
 			Sfx.play("hammer", 1.2)
 			Sfx.play("swing", 0.8)
-			Game.add_kick(wdir * 8.0)
-			Game.add_shake(4.0)
 			_step_in(wdir, 12.0, 0.08)
 			var wave := SwordWave.new()
 			wave.dir = wdir
@@ -1338,7 +1486,6 @@ func _cast(s: Dictionary) -> void:
 			if not is_inside_tree():
 				return
 			Sfx.play("hammer", 1.0)
-			Game.add_kick(pdir * 7.0)
 			CombatFx.spawn(fx_root(), "zone", {"pos": ppos, "radius": pr, "color": color, "dur": pdur + 0.1})
 			for i in pticks:
 				for e in _in_circle(ppos + Vector2(0, -13), pr):
@@ -1653,6 +1800,7 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 			_counter(_guard_counter, float(_guard_counter["damage"]))
 	if not info.get("true_damage", false):
 		amount *= 1.0 - Game.damage_reduction()
+		amount *= 1.0 - Game.adv("damage_reduction")      # 기사 전직 패시브
 		amount *= _pas("damage_taken_mult", 1.0)
 		if info.get("melee", false):
 			amount *= 1.0 + _pas("melee_damage_taken")
@@ -1695,7 +1843,9 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 	if absorbed > 0.5:
 		_say("보호막 -%d" % int(absorbed), Color(0.5, 0.9, 1.0))
 	if not info.get("quiet", false):
-		Game.add_shake(4.0)
+		var hurt_src = info.get("from")
+		var by_boss: bool = hurt_src != null and is_instance_valid(hurt_src) and hurt_src.get("is_boss") == true
+		Game.add_shake(float(Game.combat["player_base"]["camera"]["boss_hurt" if by_boss else "hurt"]))
 		Sfx.play("hurt", 1.0, 0.1)
 
 	var from = info.get("from")

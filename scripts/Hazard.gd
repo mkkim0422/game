@@ -198,9 +198,9 @@ func _inside(p: Vector2) -> bool:
 	return to.length() <= radius
 
 
-## p가 독·용암 안에 있으면 가장 빨리 벗어나는 방향, 밖이면 ZERO. 자동 테스트 봇이 장판에서 걸어 나올 때 쓴다(사람은 보고 피한다)
+## p가 독·용암·가시 함정 안에 있으면 가장 빨리 벗어나는 방향, 밖이면 ZERO. 자동 테스트 봇이 장판에서 걸어 나올 때 쓴다(사람은 보고 피한다)
 func escape_dir(p: Vector2) -> Vector2:
-	if (kind != "poison" and kind != "lava") or not _inside(p):      # 달아오르는 중인 용암도 미리 피한다
+	if (kind != "poison" and kind != "lava" and kind != "spike") or not _inside(p):      # 달아오르는 중인 용암도 미리 피한다
 		return Vector2.ZERO
 	var to := p - global_position
 	if kind == "poison":

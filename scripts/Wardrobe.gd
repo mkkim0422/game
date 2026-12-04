@@ -1,8 +1,8 @@
 class_name Wardrobe
 extends RefCounted
-## 옷장의 그림 재료: 코드로 찍는 픽셀아트 모자 6종과, 머리카락·의상 색만 바꾸는 염색(마스크 기반).
+## 옷장의 그림 재료: 코드로 찍는 픽셀아트 모자 9종(드랍 6종 + 전직 기념 3종: 기사 지휘관 투구·호크아이 정찰 후드·대마법사 모자)과, 머리카락·의상 색만 바꾸는 염색(마스크 기반).
 
-const HAT_IDS := ["hat_hood", "hat_wizard", "hat_feather", "hat_crown", "hat_dragon", "hat_cow"]
+const HAT_IDS := ["hat_hood", "hat_wizard", "hat_feather", "hat_crown", "hat_dragon", "hat_cow", "hat_knight", "hat_hawkeye", "hat_archmage"]
 
 ## 모자 그림(20x16). 한 글자 = 한 픽셀, '.'은 투명. 아래 PALETTE의 글자를 쓴다
 const HATS := {
@@ -30,8 +30,22 @@ const HATS := {
 		"..kk............kk..", ".kwwk..........kwwk.", ".kwwwk........kwwwk.", "..kwwkkkkkkkkkkwwk..", "..kkyyyyyyyyyyyykk..", "..kyYYYYkkYYYYYYyk..",
 		"..kyYYYkkkkYYYYYyk..", "..kyYYYYkkYYYkkYyk..", "..kyYkYYYYYYkkkkyk..", "..kyYYYYYYYYYkkYyk..", "..kyYk........kYyk..", "..kyyk........kyyk..",
 		"...kk..........kk...", "....................", "....................", "...................."],
+	# 전직 기념 3종(전직의 제단에서 의식을 치르면 열린다)
+	"hat_knight": [      # 기사 지휘관 투구: 강철 투구 + 붉은 깃 장식 + 금테 + 볼 가리개
+		".........rr.........", "........rRRr........", ".......rRRRRr.......", "......krRRRRrk......", ".....kssrRRrssk.....", "....ksSSSrrSSSsk....",
+		"...ksSSSSSSSSSSsk...", "...ksSSSSSSSSSSsk...", "...kyyyyyyyyyyyyk...", "...ksSk......kSsk...", "...ksSk......kSsk...", "...kssk......kssk...",
+		"....kk........kk....", "....................", "....................", "...................."],
+	"hat_hawkeye": [     # 호크아이 정찰 후드: 짙은 녹색 후드 + 매 깃털 + 금 브로치
+		"...............kk...", "..............kwWk..", ".............kwWk...", "......kkkkkkkkWk....", ".....kggggggggkk....", "....kgGGGGGGGGgk....",
+		"...kgGGGGGGGGGGgk...", "..kggGGGGGGGGGGggk..", "..kgGGk......kGGgk..", "..kgGk........kGgk..", "..kgGk........kGgk..", "..kggk........kggk..",
+		"...kgky......ykgk...", "...kk..........kk...", "....................", "...................."],
+	"hat_archmage": [    # 대마법사 모자: 끝이 꺾인 높은 남색 모자 + 별 + 푸른 보석 + 금띠
+		"............kkk.....", "...........kaaak....", "..........kaAAkk....", ".........kaAAk......", ".........kaAAk......", "........kaAYAak.....",
+		".......kaAAAAAk.....", ".......kaAAYAAak....", "......kaAAAAAAAk....", "......kyyycyyyyk....", "..kkkkaAAAAAAAAkkkk.", ".kaaaaaaaaaaaaaaaak.",
+		"..kkkkkkkkkkkkkkkk..", "....................", "....................", "...................."],
 }
 const PALETTE := {
+	"s": Color(0.45, 0.48, 0.56), "S": Color(0.72, 0.76, 0.84), "a": Color(0.14, 0.18, 0.42), "A": Color(0.24, 0.32, 0.68),
 	"k": Color(0.07, 0.06, 0.08), "b": Color(0.36, 0.3, 0.22), "B": Color(0.55, 0.46, 0.33), "p": Color(0.3, 0.2, 0.5), "P": Color(0.48, 0.34, 0.75),
 	"y": Color(0.8, 0.6, 0.15), "Y": Color(1.0, 0.85, 0.3), "g": Color(0.2, 0.4, 0.25), "G": Color(0.32, 0.6, 0.38), "r": Color(0.7, 0.2, 0.2),
 	"R": Color(0.95, 0.25, 0.25), "w": Color(0.82, 0.8, 0.74), "W": Color(1.0, 1.0, 0.96), "c": Color(0.35, 0.8, 1.0), "d": Color(0.35, 0.12, 0.14),

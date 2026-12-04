@@ -381,7 +381,6 @@ func _slam(pos: Vector2, radius: float, windup: float, mult: float) -> void:
 			if hp <= 0.0:
 				return
 			Sfx.play("hammer", 0.8, 0.05)
-			Game.add_shake(3.0)
 			if _alive_player() and t.contains(player.global_position):
 				_hit_player(mult)})
 

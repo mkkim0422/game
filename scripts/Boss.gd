@@ -98,7 +98,6 @@ func _strike(t: Telegraph, mult: float) -> void:
 	if not _alive():
 		return
 	Sfx.play("hammer", 0.75, 0.05)
-	Game.add_shake(4.0)
 	if t.contains(player.global_position):
 		_hit_player(mult)
 

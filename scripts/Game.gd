@@ -23,6 +23,7 @@ var weapon_element := ""
 var rune_form := ""
 var rune_modifier := ""
 var rune_catalyst := ""
+var shake_from := 0.0           # 이번 흔들림의 처음 세기(감쇠 속도 계산용)
 var shake := 0.0                # 카메라 흔들림 세기(px). ShakeCamera가 읽고 줄인다
 var kick := Vector2.ZERO        # 카메라 방향 반동(px). 공격 방향으로 밀렸다가 ShakeCamera가 되돌린다
 var unlocked: Dictionary = {}   # 마일스톤 해금 id -> true
@@ -41,6 +42,7 @@ var equipped: Dictionary = {"weapon": -1, "armor": -1, "ring1": -1, "ring2": -1,
 var hats_owned: Dictionary = {}
 var dyes_owned: Dictionary = {}
 var hat := ""                   # 쓴 모자 id
+var advanced := false           # 1차 전직을 마쳤는가(세 무기 계열이 한꺼번에 전직한다)
 var hat_show := true            # false면 모자를 벗어 머리카락이 보인다
 var hair_dye := ""              # 머리 염색 id ("" = 원래 색)
 var cloth_dye := ""             # 의상·망토 염색 id
@@ -162,7 +164,54 @@ func attack() -> float:
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) + bless("max_hp"))
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) + bless("max_hp"))
+
+
+# ---------------------------------------------------------------- 전직(승급)
+func advancement() -> Dictionary:
+	return combat["player_progression"]["advancement"]
+
+
+## 전직 조건: 레벨 + 지정 스테이지(1막 최종 보스) 클리어. 저장된 진행 상황으로 그때그때 판정한다
+func can_advance() -> bool:
+	var a := advancement()
+	return not advanced and level >= int(a["require_level"]) and int(cleared.get(String(a["require_stage"]), 0)) > 0
+
+
+## 전직 의식. 세 무기 계열이 한꺼번에 전직하고 기념 모자 3종이 옷장에 열린다. 곧바로 저장한다
+func advance() -> bool:
+	if not can_advance():
+		return false
+	advanced = true
+	for cls in advancement()["classes"]:
+		hats_owned[String(advancement()["classes"][cls]["hat"])] = true
+	test("advanced", "기사 · 호크아이 · 아크메이지")
+	Save.save()
+	return true
+
+
+## 지금 든 무기의 전직 정의(전직 전이면 빈 Dictionary)
+func adv_class(cls := "") -> Dictionary:
+	if not advanced:
+		return {}
+	return advancement()["classes"].get(cls if cls != "" else weapon_class, {})
+
+
+## 전직 패시브 수치 하나. 전직 전이거나 없는 키면 0
+func adv(key: String) -> float:
+	return float(adv_class().get("passive", {}).get(key, 0.0))
+
+
+## 직업 이름: 전직 전 전사·궁수·마법사, 전직 후 기사·호크아이·아크메이지
+func class_title(cls := "") -> String:
+	var id := cls if cls != "" else weapon_class
+	var a := adv_class(id)
+	return String(a["name"]) if not a.is_empty() else String(combat["weapon_classes"][id]["class_name"])
+
+
+## 우클릭이 지금 전직 각성기인가(형태 룬을 끼우면 룬 스킬이 우선한다)
+func skill_awakened() -> bool:
+	return advanced and form_rune().is_empty() and adv_class().has("skill")
 
 
 func armor_value() -> float:
@@ -268,6 +317,8 @@ func cat(key: String) -> float:
 
 ## 형태 룬이 적용된 최종 우클릭 스킬: change의 값이 skill의 같은 키를 덮어쓴다
 func skill_def() -> Dictionary:
+	if skill_awakened():
+		return adv_class()["skill"].duplicate(true)
 	var s: Dictionary = weapon()["skill"].duplicate(true)
 	var form := form_rune()
 	if not form.is_empty():
@@ -289,7 +340,7 @@ func crit_chance() -> float:
 
 
 func crit_mult() -> float:
-	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult") + gear("crit_mult")
+	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult") + gear("crit_mult") + adv("crit_mult")
 
 
 func element_color(element: String) -> Color:
@@ -323,6 +374,7 @@ func new_game() -> void:
 	hats_owned = {}
 	dyes_owned = {}
 	hat = ""
+	advanced = false
 	hat_show = true
 	hair_dye = ""
 	cloth_dye = ""
@@ -829,7 +881,7 @@ func rune_choices(slot: String) -> Array:
 # ---------------------------------------------------------------- 저장할 내용
 func to_save() -> Dictionary:
 	return {"version": 2, "hats_owned": hats_owned, "dyes_owned": dyes_owned, "hat": hat, "hat_show": hat_show, "hair_dye": hair_dye, "cloth_dye": cloth_dye,
-		"gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold,
+		"gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold, "advanced": advanced,
 		"materials": materials, "runes_owned": runes_owned, "cleared": cleared, "rescued": rescued, "unlocked": unlocked,
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
 		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
@@ -842,6 +894,7 @@ func from_save(d: Dictionary) -> void:
 	gender = d.get("gender", gender)
 	armor_look = d.get("armor_look", armor_look)
 	level = int(d.get("level", level))
+	advanced = bool(d.get("advanced", false))
 	xp = int(d.get("xp", xp))
 	gold = int(d.get("gold", gold))
 	pity = float(d.get("pity", pity))
@@ -1212,8 +1265,13 @@ func hitstop(seconds := 0.04) -> void:
 	Engine.time_scale = base_time_scale
 
 
-func add_shake(amount: float) -> void:
+## 화면 흔들림. 전투 중의 흔들림은 player_base.camera의 min~max px로 눌러 담는다(멀미 방지). ui = true는 연성·강화 같은 화면 연출이라 그대로 둔다
+func add_shake(amount: float, ui := false) -> void:
+	if not ui:
+		var c: Dictionary = combat["player_base"]["camera"]
+		amount = clampf(amount, float(c["min"]), float(c["max"]))
 	shake = maxf(shake, amount)
+	shake_from = shake
 
 
 func add_kick(v: Vector2) -> void:
@@ -1280,6 +1338,8 @@ func _read_dev_args() -> void:
 		weapon_enhance = int(dev["enh"])
 		armor_enhance = int(dev["enh"])
 	sync_equipped_from_vars()
+	if dev.has("adv"):        # --adv : 전직을 마친 상태로 시작(밸런스 테스트용)
+		advanced = true
 	if dev.has("wear"):       # --wear=hat_crown --hairdye=dye_cobalt --clothdye=dye_blood : 외형을 전부 해금하고 입는다(캡처용)
 		for id in combat["gear"]["hats"]:
 			hats_owned[id] = true
@@ -1314,6 +1374,9 @@ func _read_dev_args() -> void:
 		# 던전을 끝내고 마을로 돌아오면 캡처하고 끝낸다. 너무 오래 걸리면 포기
 		get_tree().create_timer(float(dev.get("maxtime", "400"))).timeout.connect(func() -> void:
 			print("TEST TIMEOUT ", test_count)
+			var dg := get_tree().get_first_node_in_group("dungeon")
+			if dg != null and dg.has_method("stuck_report"):
+				print("TEST STUCK ", dg.stuck_report())
 			get_tree().quit())
 	elif dev.has("shot"):
 		_dev_shot()

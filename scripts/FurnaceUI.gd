@@ -95,7 +95,7 @@ func dismantle_now() -> Dictionary:
 	_confirm = false
 	var gain := Game.dismantle(grades)
 	Sfx.play("melt")
-	Game.add_shake(3.0)
+	Game.add_shake(3.0, true)
 	_msg = "%d점 분해 → %s" % [int(gain["count"]), cost_text(gain)]
 	refresh()
 	return gain
@@ -108,7 +108,7 @@ func bulk_now() -> Dictionary:
 	_confirm = false
 	var gain := Game.bulk_dismantle()
 	Sfx.play("melt")
-	Game.add_shake(3.0)
+	Game.add_shake(3.0, true)
 	_msg = "일반~희귀 %d점 분해 → %s" % [int(gain["count"]), cost_text(gain)]
 	refresh()
 	return gain

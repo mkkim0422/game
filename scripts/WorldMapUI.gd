@@ -284,7 +284,7 @@ func _refresh() -> void:
 		for id in st["enemy_pool"]:
 			names.append(Game.stages["monsters"][id]["name"])
 		_line("적: " + ", ".join(names), Color(0.92, 0.9, 0.84), true)
-		_line("이어진 방 6~8개 · 타로 제단 2~3곳 · 방당 적 %d~%d" % [st["enemies_per_room"][0], st["enemies_per_room"][1]])
+		_line("이어진 방 6~8개 · 타로 제단 2~3곳 · 방당 적 %d~%d" % [int(st["enemies_per_room"][0]) + int(st.get("swarm_per_room", [0, 0])[0]), int(st["enemies_per_room"][1]) + int(st.get("swarm_per_room", [0, 0])[1])])
 		if st.has("boss"):
 			_line("끝 방 보스: %s — %s" % [st["boss"]["name"], ", ".join(st["boss"]["patterns"])], Color(1.0, 0.7, 0.55), true)
 		else:

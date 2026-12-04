@@ -29,6 +29,11 @@ var _district_l: Label
 var _power_l: Label
 var _district := ""
 var _mirror_ui: Dictionary = {}
+var _altar: Node2D = null     # 전직의 제단
+var _altar_gem: Polygon2D
+var _altar_beam: Polygon2D
+var _altar_glow: Sprite2D
+var _adv_l: Label             # "전직 가능" HUD 알림
 
 # 전투 HUD
 var _hp_fill: ColorRect
@@ -237,6 +242,8 @@ func _build_props() -> void:
 			d.position = Vector2(s["foot_px"][0], s["foot_px"][1]) * 0.5
 			$Enemies.add_child(d)
 			d.setup(load(s["sprite"]), 0.5, Vector2(s["foot_px"][0] - s["sprite_px"][0], s["foot_px"][1] - s["sprite_px"][1]), true)
+		if s["kind"] == "altar":
+			_build_altar(s)
 		if s["kind"] != "mirror":
 			continue
 		var n := Node2D.new()
@@ -254,6 +261,134 @@ func _build_props() -> void:
 		var g := _glow(n.position + Vector2(0, -16), Color("#8fe9ff"), 30, 0.35)
 		$Lights.add_child(g)
 		_glows.append({"node": g, "alpha": 0.35, "speed": 1.5, "phase": 0.0})
+
+
+## 전직의 제단: 3단 돌 받침 위에 떠 있는 수정. 전직할 수 있게 되면 빛이 세지고 빛기둥이 선다
+func _build_altar(s: Dictionary) -> void:
+	var n := Node2D.new()
+	n.position = w(s["prop"])
+	$Props.add_child(n)
+	_px(n, Vector2(-17, 6), Vector2(34, 4), Color(0, 0, 0, 0.35))             # 그림자
+	_px(n, Vector2(-16, 0), Vector2(32, 7), Color(0.26, 0.27, 0.33))          # 받침 1단
+	_px(n, Vector2(-16, 0), Vector2(32, 2), Color(0.42, 0.44, 0.52))
+	_px(n, Vector2(-12, -6), Vector2(24, 6), Color(0.31, 0.32, 0.39))         # 2단
+	_px(n, Vector2(-12, -6), Vector2(24, 2), Color(0.5, 0.52, 0.6))
+	_px(n, Vector2(-8, -11), Vector2(16, 5), Color(0.36, 0.37, 0.45))         # 3단
+	_px(n, Vector2(-8, -11), Vector2(16, 1), Color(0.86, 0.7, 0.3))           # 금테
+	_px(n, Vector2(-14, 2), Vector2(3, 3), Color(0.86, 0.7, 0.3))             # 룬 장식
+	_px(n, Vector2(11, 2), Vector2(3, 3), Color(0.86, 0.7, 0.3))
+	_altar_gem = Polygon2D.new()                                               # 떠 있는 수정
+	_altar_gem.polygon = PackedVector2Array([Vector2(0, -9), Vector2(5, 0), Vector2(0, 9), Vector2(-5, 0)])
+	_altar_gem.color = Color(1.0, 0.86, 0.45)
+	_altar_gem.position = Vector2(0, -24)
+	n.add_child(_altar_gem)
+	var shine := Polygon2D.new()
+	shine.polygon = PackedVector2Array([Vector2(0, -6), Vector2(2, 0), Vector2(0, 3), Vector2(-2, 0)])
+	shine.color = Color(1, 1, 1, 0.85)
+	_altar_gem.add_child(shine)
+	_altar_beam = Polygon2D.new()                                              # 전직 가능할 때만 보이는 빛기둥
+	_altar_beam.polygon = PackedVector2Array([Vector2(-9, -12), Vector2(9, -12), Vector2(5, -150), Vector2(-5, -150)])
+	_altar_beam.color = Color(1.0, 0.85, 0.4, 0.28)
+	_altar_beam.material = _add_material()
+	_altar_beam.visible = false
+	n.add_child(_altar_beam)
+	_altar_glow = _glow(n.position + Vector2(0, -20), Color("#ffd873"), 46, 0.4)
+	$Lights.add_child(_altar_glow)
+	_altar = n
+
+
+## 제단과 HUD 알림을 지금 전직 상태에 맞춘다(매 프레임)
+func _update_altar() -> void:
+	if _altar == null:
+		return
+	var ready := Game.can_advance()
+	_altar_gem.position.y = -24.0 + sin(_t * 2.2) * 2.0
+	_altar_gem.color = Color(1.0, 0.86, 0.45) if not Game.advanced else Color(0.55, 0.95, 1.0)
+	_altar_beam.visible = ready
+	_altar_beam.modulate.a = 0.7 + 0.3 * sin(_t * 4.0)
+	_altar_glow.modulate.a = (0.75 + 0.25 * sin(_t * 4.0)) if ready else (0.3 + 0.08 * sin(_t * 1.5))
+	_adv_l.visible = ready and open_spot == null and _map == null and _ui == null
+	if _adv_l.visible:
+		_adv_l.modulate.a = 0.75 + 0.25 * sin(_t * 5.0)
+
+
+## 전직 의식: 제단에서 빛기둥이 솟고, 화면이 번쩍이고, 전광판(화면 위 띠)에 세 직업의 전직과 보상이 차례로 뜬다
+func _advance_ceremony() -> void:
+	if not Game.advance():
+		return
+	var at: Vector2 = _altar.position
+	player.can_move = false
+	Sfx.play("bless")
+	Sfx.play("bell", 0.8)
+	Game.add_shake(2.5)
+	for i in 3:
+		var beam := Polygon2D.new()
+		var half := 30.0 - i * 9.0
+		beam.polygon = PackedVector2Array([Vector2(-half, 0), Vector2(half, 0), Vector2(half * 0.6, -420), Vector2(-half * 0.6, -420)])
+		beam.color = [Color(1.0, 0.3, 0.2, 0.3), Color(0.5, 1.0, 0.7, 0.3), Color(0.5, 0.6, 1.0, 0.35)][i]      # 기사·호크아이·아크메이지의 색
+		beam.material = _add_material()
+		beam.position = at
+		beam.z_index = 40
+		add_child(beam)
+		var tw := beam.create_tween()
+		tw.tween_property(beam, "scale:x", 1.0, 0.3).from(0.05).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(3.2)
+		tw.tween_property(beam, "modulate:a", 0.0, 1.2)
+		tw.tween_callback(beam.queue_free)
+	for i in 3:
+		CombatFx.spawn(self, "ring", {"pos": at, "r0": 10, "r1": 150.0 + i * 50.0, "color": Color(1.0, 0.85, 0.4), "dur": 0.6 + i * 0.25, "width": 5.0, "z": 41})
+		CombatFx.spawn(self, "ring", {"pos": player.position, "r0": 6, "r1": 40.0 + i * 16.0, "color": Color.WHITE, "dur": 0.4 + i * 0.2, "width": 3.0, "z": 41})
+	AdvanceFx.sparks(self, at + Vector2(0, -24), Color(1.0, 0.85, 0.4), 40, 220.0)
+	AdvanceFx.sparks(self, player.position + Vector2(0, -20), Color(1.0, 1.0, 0.8), 24, 150.0)
+	var flash := ColorRect.new()                                               # 화면 번쩍
+	flash.color = Color(1.0, 0.95, 0.75, 0.7)
+	flash.size = Vector2(640, 360)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(flash)
+	var tf := flash.create_tween()
+	tf.tween_property(flash, "color:a", 0.0, 0.7)
+	tf.tween_callback(flash.queue_free)
+	# 전광판: 화면 위쪽 띠
+	var board := PanelContainer.new()
+	var st := Game.panel_style()
+	st.set_content_margin_all(8)
+	board.add_theme_stylebox_override("panel", st)
+	board.position = Vector2(110, 58)
+	board.custom_minimum_size = Vector2(420, 0)
+	hud.add_child(board)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	board.add_child(box)
+	var head := Game.label("★ 전직 완료 ★", 16, Game.GOLD)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var lines: Array = []
+	var colors := {"greatsword": Color(1.0, 0.55, 0.45), "bow": Color(0.6, 1.0, 0.75), "staff": Color(0.65, 0.75, 1.0)}
+	for cls in Game.WEAPON_KEYS:
+		var a: Dictionary = Game.advancement()["classes"][cls]
+		var wc: Dictionary = Game.combat["weapon_classes"][cls]
+		lines.append(["%s → %s   우클릭 「%s」 · %s" % [wc["class_name"], a["name"], a["skill"]["name"], a["passive"]["note"]], colors[cls]])
+	lines.append(["옷장에 전직 기념 모자 3종이 열렸습니다 (O 키)", Color(1.0, 0.9, 0.55)])
+	for ln in lines:
+		var l := Game.label(ln[0], 12, ln[1])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.modulate.a = 0.0
+		box.add_child(l)
+		var tl := l.create_tween()
+		tl.tween_interval(0.35 * (box.get_child_count() - 1))
+		tl.tween_property(l, "modulate:a", 1.0, 0.3)
+	var tb := board.create_tween()
+	tb.tween_interval(6.5)
+	tb.tween_property(board, "modulate:a", 0.0, 0.8)
+	tb.tween_callback(board.queue_free)
+	player.hp = Game.max_hp()
+	player.refresh_loadout()
+	player.refresh_wardrobe()
+	_refresh_power()
+	_refresh_loadout_hud()
+	get_tree().create_timer(1.2).timeout.connect(func() -> void:
+		if open_spot == null and _map == null and _ui == null:
+			player.can_move = true)
 
 
 ## 마을 주민 생활 모션. 그림은 기존 캐릭터 스프라이트를 색만 바꿔 쓴다(대장장이 = 갑옷 차림, 약초상 = 녹색 두건)
@@ -314,6 +449,12 @@ func _build_hud() -> void:
 	hint.position = Vector2(8, 343)
 	hud.add_child(hint)
 	_build_combat_hud()
+	_adv_l = Game.label("★ 전직할 수 있습니다 — 광장 마법진 오른쪽 「전직의 제단」에서 E", 12, Color(1.0, 0.88, 0.45))
+	_adv_l.position = Vector2(0, 40)
+	_adv_l.size = Vector2(640, 16)
+	_adv_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_adv_l.visible = false
+	hud.add_child(_adv_l)
 
 	_prompt = PanelContainer.new()
 	_prompt.add_theme_stylebox_override("panel", Game.panel_style())
@@ -417,7 +558,7 @@ func _update_combat_hud() -> void:
 
 
 func _refresh_power() -> void:
-	_power_l.text = "Lv.%d   전투력 %d" % [Game.level, Game.combat_power()]
+	_power_l.text = "Lv.%d %s   전투력 %d" % [Game.level, Game.class_title(), Game.combat_power()]
 
 
 func _place(c: Control, y: float) -> void:
@@ -462,6 +603,20 @@ func _open(s: Dictionary) -> void:
 	_line(s["desc"], Color(0.92, 0.92, 0.96), true)
 
 	match s["kind"]:
+		"altar":
+			var a: Dictionary = Game.advancement()
+			var boss_ok := int(Game.cleared.get(String(a["require_stage"]), 0)) > 0
+			if Game.advanced:
+				_line("전직을 마쳤습니다.", Game.GOLD)
+			else:
+				_line("[%s] 에테르 레벨 %d 이상 (지금 Lv.%d)" % ["달성" if Game.level >= int(a["require_level"]) else "미달", int(a["require_level"]), Game.level],
+					Color(0.6, 1.0, 0.65) if Game.level >= int(a["require_level"]) else Color(1, 0.55, 0.5))
+				_line("[%s] 1막 최종 보스 '가라앉은 왕' 처치" % ("달성" if boss_ok else "미달"), Color(0.6, 1.0, 0.65) if boss_ok else Color(1, 0.55, 0.5))
+			_box.add_child(HSeparator.new())
+			for cls in Game.WEAPON_KEYS:
+				var ac: Dictionary = a["classes"][cls]
+				_line("%s → %s (%s) · %s" % [Game.combat["weapon_classes"][cls]["class_name"], ac["name"], ac["name_en"], ac["passive"]["note"]], Color(1, 0.9, 0.5))
+				_line("   우클릭 「%s」 %s" % [ac["skill"]["name"], ac["skill"]["brief"]], Color(0.92, 0.92, 0.96))
 		"mirror":
 			_build_mirror_ui()
 		"loadout":
@@ -494,6 +649,7 @@ func _open(s: Dictionary) -> void:
 		_line("잠김 — " + s["requires_text"], Color(1, 0.55, 0.5), true)
 	elif s["kind"] == "info":
 		_line("기능은 다음 단계에서 연결됩니다.", Color(0.65, 0.68, 0.78))
+	_panel.custom_minimum_size.x = 420.0 if s["kind"] == "altar" else 0.0
 	_line("E / Esc 닫기", Color(0.6, 0.62, 0.72))
 	_panel.visible = true
 	_place(_panel, -1)
@@ -635,7 +791,7 @@ func _loadout_text(key: String, value: String) -> Array:
 	match key:
 		"weapon":
 			var w: Dictionary = c["weapon_classes"][value]
-			return ["%s (%s)" % [w["name"], w["class_name"]], "%s — 좌클릭 %s · 우클릭 %s" % [w["role"], w["basic_attack"]["name"], w["skill"]["name"]]]
+			return ["%s (%s)" % [w["name"], Game.class_title(String(value))], "%s — 좌클릭 %s · 우클릭 %s" % [w["role"], w["basic_attack"]["name"], w["skill"]["name"]]]
 		"grade":
 			var g: Dictionary = c["grades"][value]
 			return [g["name"], "공격력 배율 x%.1f%s" % [g["power_mult"], "" if g["element"] else " · 원소 불가(희귀부터)"]]
@@ -738,6 +894,8 @@ func _process(delta: float) -> void:
 	if open_spot == null and _map == null and _ui == null and near != null:
 		var lock := "  (잠김)" if _is_locked(near) else ""
 		var text := "[E] %s — %s%s" % [near["name"], near["role"], lock]
+		if near["kind"] == "altar":
+			text = "[E] 전직의 제단 — %s" % ("전직 의식을 시작한다" if Game.can_advance() else ("전직 완료 · 내용 보기" if Game.advanced else "전직 조건 보기"))
 		if _prompt_l.text != text or not _prompt.visible:
 			_prompt_l.text = text
 			_prompt.visible = true
@@ -746,6 +904,7 @@ func _process(delta: float) -> void:
 		_prompt.visible = false
 
 	_update_combat_hud()
+	_update_altar()
 
 
 func _open_map(act: int) -> void:
@@ -775,6 +934,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		Sfx.play("ui")
 		if near["kind"] == "portal":
 			Game.portal_return()
+		elif near["kind"] == "altar" and Game.can_advance():
+			_advance_ceremony()
 		elif near["kind"] == "worldmap" or (near["kind"] == "pillar" and not _is_locked(near)):
 			_open_map(int(near.get("act", 1)))
 		elif SPOT_UI.has(near["id"]) and not _is_locked(near):
@@ -1139,7 +1300,7 @@ func _gear_selftest() -> void:
 		var tex := Wardrobe.hat_texture(id)
 		if not (tex is ImageTexture) or tex.get_width() != 20 or tex.get_image().get_used_rect().size.x < 10:
 			all_hats = false
-	_check("six_hat_textures", all_hats and Wardrobe.HAT_IDS.size() == 6, "")
+	_check("nine_hat_textures", all_hats and Wardrobe.HAT_IDS.size() == 9, "")
 	Game.hair_dye = "dye_cobalt"
 	Game.cloth_dye = "dye_blood"
 	player.refresh_wardrobe()
@@ -1226,8 +1387,201 @@ func _gear_selftest() -> void:
 		and left.has(int(keep3["uid"])) and none_bulk and worn == Game.EQUIP_SLOTS.map(func(sl) -> int: return int(Game.equipped[sl])), "남은 장비 %d점" % left.size())
 	fu.close()
 	await _wait(0.2)
+	await _advance_selftest()
 	print("TEST geartest done")
 	get_tree().quit()
+
+
+## 전직·각성기·화면 흔들림·물량 자가 검사(--geartest의 뒷부분)
+func _advance_selftest() -> void:
+	var adv: Dictionary = Game.advancement()
+	var boss_id := String(adv["require_stage"])
+	# ① 전직 조건: 레벨과 보스 처치가 둘 다 있어야 한다
+	Game.advanced = false
+	Game.cleared = {}
+	Game.level = 15
+	var no_boss := Game.can_advance()
+	Game.cleared[boss_id] = 1
+	Game.level = 14
+	var no_level := Game.can_advance()
+	Game.level = 15
+	_check("advance_condition", not no_boss and not no_level and Game.can_advance(), "Lv.%d + %s" % [int(adv["require_level"]), boss_id])
+	# ② 전직 기능이 없던 때의 저장(조건은 이미 충족)을 불러오면 마을에서 바로 전직할 수 있다
+	var old: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	old.erase("advanced")
+	old["level"] = 22
+	old["cleared"] = {boss_id: 3, "a2_s01": 1}
+	Game.from_save(old)
+	_check("advance_old_save_ready", Game.can_advance() and not Game.advanced, "Lv.%d" % Game.level)
+	# ③ 제단: 광장에 있고, 걸어갈 수 있는 자리이고, 다가가면 E 대상이 되고, 알림이 뜬다
+	var spot: Dictionary = {}
+	for s in cfg["spots"]:
+		if s["kind"] == "altar":
+			spot = s
+	var apos: Vector2 = w(spot["pos"]) if not spot.is_empty() else Vector2.ZERO
+	var walk_ok: bool = not spot.is_empty() and not _blocked(int(apos.y / _cc), int((apos.x - float(cfg["grid"]["offset_x"])) / _cc))
+	player.position = apos
+	player.can_move = false
+	await _wait(0.15)
+	_check("advance_altar_placed", _altar != null and walk_ok and near != null and near["kind"] == "altar" and _adv_l.visible and _altar_beam.visible, "제단 (%.0f, %.0f)" % [apos.x, apos.y])
+	# ④ 의식: 세 직업이 한꺼번에 전직하고 모자 3종·각성기·패시브가 열린다
+	Game.set_weapon("greatsword")
+	var hp_before := Game.max_hp()
+	var crit_before := 0.0
+	_advance_ceremony()
+	await _wait(0.2)
+	var names: Array = []
+	var skills: Array = []
+	for cls in Game.WEAPON_KEYS:
+		Game.set_weapon(cls)
+		if cls == "bow":
+			Game.advanced = false
+			crit_before = Game.crit_mult()
+			Game.advanced = true
+		names.append(Game.class_title())
+		skills.append(String(Game.skill_def()["name"]))
+	var crit_after := Game.crit_mult()      # 지금 든 것은 지팡이라 0이어야 하므로 활로 다시 잰다
+	Game.set_weapon("bow")
+	crit_after = Game.crit_mult()
+	Game.set_weapon("greatsword")
+	var hats_ok: bool = Game.hats_owned.has("hat_knight") and Game.hats_owned.has("hat_hawkeye") and Game.hats_owned.has("hat_archmage")
+	_check("advance_ceremony", Game.advanced and not Game.can_advance() and names == ["기사", "호크아이", "아크메이지"] and skills == ["하보크 쇼크", "피어싱 스톰", "아케인 메테오"] and hats_ok,
+		"%s / %s" % [" · ".join(names), " · ".join(skills)])
+	_check("advance_passives", absf(Game.max_hp() / hp_before - 1.12) < 0.001 and absf(crit_after - crit_before - 0.3) < 0.001 and is_equal_approx(Game.adv("damage_reduction"), 0.1),
+		"기사 체력 x%.2f · 호크아이 치명타 배율 +%.2f" % [Game.max_hp() / hp_before, crit_after - crit_before])
+	Game.hat = "hat_knight"
+	Game.hat_show = true
+	player.refresh_wardrobe()
+	_check("advance_hat_wearable", player._hat.visible and player._hat.texture is ImageTexture, "기사 지휘관 투구")
+	# ⑤ 저장 → 불러오기 뒤에도 전직이 남는다
+	var round_trip: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	Game.from_save(round_trip)
+	_check("advance_saved", Game.advanced and Game.hats_owned.has("hat_archmage") and Game.hat == "hat_knight" and String(Game.skill_def()["type"]) in ["havoc_shock", "piercing_storm", "arcane_meteor"],
+		"불러온 뒤 우클릭 %s" % Game.skill_def()["name"])
+	Game.set_weapon("greatsword")
+	Game.rune_form = String(Game.weapon()["form_runes"][0]["id"])
+	var rune_first := String(Game.skill_def()["type"]) != "havoc_shock"
+	Game.rune_form = ""
+	_check("advance_form_rune_first", rune_first and String(Game.skill_def()["type"]) == "havoc_shock", "형태 룬을 끼우면 룬 스킬")
+
+	# ⑥ 화면 흔들림: 전투 흔들림은 2.5px 이하·0.12초 안에 소멸, 기본 공격 1·2타는 흔들지 않는다
+	var crit_cfg: Dictionary = Game.combat["player_progression"]["crit"]
+	var crit_keep = crit_cfg["base_chance"]
+	crit_cfg["base_chance"] = -9.0      # 검사 동안 치명타 없음(피해 비교가 흔들리지 않게)
+	Game.rune_modifier = ""
+	Game.rune_catalyst = ""
+	Game.weapon_element = ""
+	Game.shake = 0.0
+	Game.add_shake(9.0)
+	var capped := Game.shake
+	await _wait(0.2)
+	_check("shake_capped_and_brief", capped <= 2.5 and capped >= 1.5 and Game.shake == 0.0, "9px 요청 → %.1fpx, 0.2초 뒤 %.1f" % [capped, Game.shake])
+	var probe := _test_dummy(apos + Vector2(60, 0))
+	await _wait(0.05)
+	player._impact = 0.0
+	player._deal(probe, 1.0, "basic", {"finisher": false})
+	var s_basic: float = player._impact
+	var hit_basic: bool = player._impact_hit
+	player._impact = 0.0
+	player._deal(probe, 1.0, "basic", {"finisher": true})
+	var s_fin: float = player._impact
+	player._impact = 0.0
+	player._deal(probe, 1.0, "basic", {"crit": true})
+	var s_crit: float = player._impact
+	player._impact = 0.0
+	player._deal(probe, 1.0, "skill", {})
+	var s_skill: float = player._impact
+	player._impact = 0.0
+	player._impact_hit = false
+	_check("shake_only_on_big_hits", s_basic == 0.0 and hit_basic and s_fin >= 1.5 and s_fin <= 2.5 and s_crit >= 1.5 and s_crit <= 2.5 and s_skill >= 1.5 and s_skill <= 2.5,
+		"1·2타 %.1f / 막타 %.1f / 치명타 %.1f / 우클릭 %.1f" % [s_basic, s_fin, s_crit, s_skill])
+	# 전진 스텝: 카메라가 캐릭터를 곧바로 따라붙지 않고 뒤에 남았다가 따라잡는다
+	player.cam_lag = Vector2.ZERO
+	var x0 := player.global_position.x
+	player._step_in(Vector2.RIGHT, 30.0, 0.1)
+	var worst := 0.0
+	for i in 20:
+		await get_tree().physics_frame
+		worst = minf(worst, player.cam_lag.x)
+	var moved := player.global_position.x - x0
+	await _wait(0.8)
+	_check("lunge_camera_eased", moved > 15.0 and worst < -moved * 0.3 and player.cam_lag.length() < 0.5, "전진 %.0fpx 중 카메라가 %.0fpx 늦게 따라옴 → 0.8초 뒤 %.2f" % [moved, -worst, player.cam_lag.length()])
+	probe.queue_free()
+
+	# ⑦ 각성기 비대칭: 보스 하나(단일)에게는 호크아이 > 아크메이지 > 기사, 둘러싼 잡몹 8마리에게는 기사가 전부 맞히고 호크아이가 가장 적게 맞힌다
+	Game.dev["autoplay"] = "1"      # 조준·운석 낙하 지점을 가장 가까운 적으로 잡게 한다
+	Game.dev["noattack"] = "1"      # 기본 공격은 섞이지 않게
+	player.can_move = false
+	player.position = apos
+	var single: Dictionary = {}
+	var multi_n: Dictionary = {}
+	var multi_d: Dictionary = {}
+	for cls in Game.WEAPON_KEYS:
+		Game.set_weapon(cls)
+		player.refresh_loadout()
+		for ring in [false, true]:
+			var ds: Array = []
+			if ring:
+				for i in 8:
+					ds.append(_test_dummy(apos + Vector2.from_angle(TAU * i / 8.0 + 0.2) * 150.0 + Vector2(0, 22)))
+			else:
+				ds.append(_test_dummy(apos + Vector2(130, 22)))
+			var tally := {"dmg": 0.0, "hit": {}}
+			for dm in ds:
+				dm.hit_taken.connect(func(amount: float, _crit: bool) -> void:
+					tally["dmg"] = float(tally["dmg"]) + amount
+					tally["hit"][dm.get_instance_id()] = true)
+			await _wait(0.1)
+			await player._cast(Game.skill_def())
+			await _wait(0.25)
+			if ring:
+				multi_n[cls] = tally["hit"].size()
+				multi_d[cls] = float(tally["dmg"]) / Game.attack()
+			else:
+				single[cls] = float(tally["dmg"]) / Game.attack()
+			for dm in ds:
+				dm.queue_free()
+			await _wait(0.1)
+	Game.dev.erase("autoplay")
+	Game.dev.erase("noattack")
+	_check("awakening_single_target_order", single["bow"] > single["staff"] and single["staff"] > single["greatsword"] and single["greatsword"] > 1.5,
+		"보스 1마리(공격력 배수): 호크아이 %.2f > 아크메이지 %.2f > 기사 %.2f" % [single["bow"], single["staff"], single["greatsword"]])
+	_check("awakening_horde_order", int(multi_n["greatsword"]) == 8 and int(multi_n["staff"]) > int(multi_n["bow"]) and int(multi_n["staff"]) >= 4 and int(multi_n["bow"]) <= 2
+		and multi_d["greatsword"] > multi_d["bow"] * 3.0 and multi_d["staff"] > multi_d["bow"] * 2.0,
+		"잡몹 8마리: 기사 %d명(%.1f) · 아크메이지 %d명(%.1f) · 호크아이 %d명(%.1f)" % [multi_n["greatsword"], multi_d["greatsword"], multi_n["staff"], multi_d["staff"], multi_n["bow"], multi_d["bow"]])
+	crit_cfg["base_chance"] = crit_keep
+	Game.set_weapon("greatsword")
+	player.refresh_loadout()
+
+	# ⑧ 물량: 방당 합계 1막 4~6, 2막 7~10, 3막 10~15. 늘어난 몫은 체력 35~45%의 빠른 무리이고, 보통 몬스터 수는 막마다 같다
+	var want := {1: [4, 6], 2: [7, 10], 3: [10, 15]}
+	var horde_ok := true
+	var regular_same := true
+	for st in Game.stages["stages"]:
+		var reg: Array = st["enemies_per_room"]
+		var sw: Array = st.get("swarm_per_room", [0, 0])
+		var act_i := int(st["act"])
+		if int(reg[0]) + int(sw[0]) != int(want[act_i][0]) or int(reg[1]) + int(sw[1]) != int(want[act_i][1]):
+			horde_ok = false
+		if int(reg[0]) != 4 or int(reg[1]) != 6:
+			regular_same = false
+	var swd: Dictionary = Game.expedition()["horde"]["swarm"]
+	_check("horde_counts_by_act", horde_ok, "1막 4~6 · 2막 7~10 · 3막 10~15")
+	_check("horde_extra_is_light_swarm", regular_same and float(swd["hp_mult"]) >= 0.35 and float(swd["hp_mult"]) <= 0.45 and float(swd["speed_mult"]) > 1.0 and float(swd["damage_mult"]) < 1.0,
+		"무리 체력 x%.2f · 속도 x%.2f · 피해 x%.2f" % [float(swd["hp_mult"]), float(swd["speed_mult"]), float(swd["damage_mult"])])
+	player.can_move = true
+
+
+## 검사용 허수아비(죽지 않고 맞은 피해만 알려 준다)
+func _test_dummy(pos: Vector2) -> EnemyBase:
+	var d := EnemyBase.new()
+	d.display_name = "검사용 허수아비"
+	d.is_dummy = true
+	d.hit_radius = 13.0
+	d.hit_offset = Vector2(0, -22)
+	d.position = pos
+	$Enemies.add_child(d)
+	return d
 
 
 ## 두 그림에서 색이 달라진 픽셀 수. protected_only면 피부색(살구색)·검은 외곽선 픽셀 가운데 달라진 것만 센다

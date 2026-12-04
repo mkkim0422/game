@@ -150,13 +150,13 @@ func enhance_selected() -> bool:
 		return false
 	if res["destroyed"]:
 		Sfx.play("shatter")
-		Game.add_shake(9.0)
+		Game.add_shake(9.0, true)
 		_msg = "파괴!  %s 이(가) 증발했습니다. 부서진 에테르 결정 +%d" % [res["name"], int(res["shards"])]
 		_msg_color = Color(1, 0.4, 0.35)
 		sel = 0
 	else:
 		Sfx.play("anvil")
-		Game.add_shake(3.0)
+		Game.add_shake(3.0, true)
 		_msg = "%s  +%d → +%d  (%+d)" % ["성공!" if int(res["delta"]) > 0 else "수치 변동", int(res["from"]), int(res["to"]), int(res["delta"])]
 		_msg_color = Color(0.5, 1.0, 0.55) if int(res["delta"]) > 0 else Color(1.0, 0.8, 0.4)
 		sel = maxi(0, items().find(it))

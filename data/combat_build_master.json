@@ -56,6 +56,25 @@
       "duration": 0.18,
       "cooldown": 1.2,
       "invulnerable": 0.15
+    },
+    "camera": {
+      "note": "화면 흔들림 규칙. 기본 공격의 헛스윙·콤보 1~2타는 흔들지 않는다. 흔드는 경우는 콤보 막타 적중, 치명타 적중, 우클릭 기술 적중, 피격(보스에게 맞으면 boss_hurt)뿐이고 세기는 min~max px, decay_time초 안에 사라진다. lunge_lag: 공격 전진 스텝으로 움직인 거리 중 이 비율만큼 카메라가 늦게 따라온다(lunge_catchup: 초당 따라잡는 속도)",
+      "min": 1.5,
+      "max": 2.5,
+      "decay_time": 0.12,
+      "finisher": 2.0,
+      "crit": 2.5,
+      "skill": 2.2,
+      "hurt": 1.8,
+      "boss_hurt": 2.5,
+      "lunge_lag": 0.65,
+      "lunge_catchup": 9.0,
+      "hitstop": {
+        "basic": 0.03,
+        "finisher": 0.04,
+        "skill": 0.03,
+        "awakened": 0.035
+      }
     }
   },
   "player_progression": {
@@ -632,6 +651,87 @@
       "damage_per_stage_late": 1.0673,
       "late_note": "순번 21까지는 예전과 같다. 그 뒤로는 기대 강화가 +5에서 멈추므로, 예전에 4스테이지마다 강화 한 단계(×1.1)를 전제로 얹었던 성장분을 뺀다: 1.085 / 1.1^0.25, 1.093 / 1.1^0.25.",
       "target": "기대 장비 기준으로 전 구간에서 일반 적에게 10~20대 맞으면 사망"
+    },
+    "advancement": {
+      "note": "1차 전직. 조건(레벨 + 스테이지 클리어)을 채우고 마을 '전직의 제단'에서 의식을 치르면 세 무기 계열이 한꺼번에 전직한다. 전직하면 우클릭이 각성기로 바뀌고(형태 룬을 끼우면 예전처럼 룬 스킬이 나간다) 패시브와 기념 모자가 열린다",
+      "require_level": 15,
+      "require_stage": "a1_s20",
+      "classes": {
+        "greatsword": {
+          "name": "기사",
+          "name_en": "Knight",
+          "hat": "hat_knight",
+          "passive": {
+            "max_hp_pct": 0.12,
+            "damage_reduction": 0.1,
+            "note": "최대 체력 +12%, 받는 피해 -10%"
+          },
+          "skill": {
+            "id": "adv_havoc_shock",
+            "name": "하보크 쇼크",
+            "input": "right_click",
+            "type": "havoc_shock",
+            "cooldown": 6.0,
+            "damage": 1.85,
+            "radius": 175,
+            "windup": 0.2,
+            "stagger": 0.35,
+            "knockback": 46,
+            "pillars": 7,
+            "note": "대검을 내리찍어 주변 360도 반경 175px을 휩쓴다. 맞은 일반 몬스터는 바깥으로 밀려나며 0.35초 경직",
+            "brief": "주변 360도 반경 175px 광역 · 피해 1.85배 · 밀쳐내며 경직"
+          }
+        },
+        "bow": {
+          "name": "호크아이",
+          "name_en": "Hawkeye",
+          "hat": "hat_hawkeye",
+          "passive": {
+            "crit_mult": 0.3,
+            "pierce_damage": 0.15,
+            "note": "치명타 피해 배율 +30%, 관통 타격 추가 피해 +15%"
+          },
+          "skill": {
+            "id": "adv_piercing_storm",
+            "name": "피어싱 스톰",
+            "input": "right_click",
+            "type": "piercing_storm",
+            "cooldown": 7.0,
+            "damage": 3.1,
+            "width": 36,
+            "range": 520,
+            "windup": 0.22,
+            "note": "전방 일직선(폭 36px, 사거리 520px)을 끝까지 꿰뚫는 저격탄. 광역은 없지만 한 발이 가장 세다",
+            "brief": "전방 520px 일직선 관통 · 피해 3.1배 (단일 최강)"
+          }
+        },
+        "staff": {
+          "name": "아크메이지",
+          "name_en": "Archmage",
+          "hat": "hat_archmage",
+          "passive": {
+            "area": 0.15,
+            "mana_regen": 0.2,
+            "note": "광역 스킬 범위 +15%, 마나 자연 회복 +20%"
+          },
+          "skill": {
+            "id": "adv_arcane_meteor",
+            "name": "아케인 메테오",
+            "input": "right_click",
+            "type": "arcane_meteor",
+            "cooldown": 7.0,
+            "damage": 2.6,
+            "radius": 105,
+            "cast_range": 280,
+            "delay": 0.45,
+            "chain_range": 130,
+            "chain_bounces": 4,
+            "chain_falloff": 0.85,
+            "note": "지정한 곳 반경 105px에 운석이 떨어지고, 맞은 적에게서 130px 안의 다른 적으로 번개가 최대 4번 튄다(튈 때마다 0.85배)",
+            "brief": "지정 지점 반경 105px 운석 2.6배 + 연쇄 번개 4번"
+          }
+        }
+      }
     }
   },
   "weapon_classes": {
@@ -2211,6 +2311,49 @@
       "dye_chance": 0.012,
       "hat_chance": 0.006,
       "smart_drop": 0.7
+    },
+    "horde": {
+      "note": "방 하나의 몬스터 수. regular = 보통 몬스터, swarm = 경량 잡몹 무리(체력·피해가 낮고 빠르다). 합계가 1막 4~6, 2막 7~10, 3막 10~15마리. 늘어난 물량은 전부 무리라서 +5 안전 강화 기준 난이도는 그대로다. tools/build_stages.py가 이 표로 stages_master의 enemies_per_room·swarm_per_room을 만든다",
+      "per_act": {
+        "1": {
+          "regular": [
+            4,
+            6
+          ],
+          "swarm": [
+            0,
+            0
+          ]
+        },
+        "2": {
+          "regular": [
+            4,
+            6
+          ],
+          "swarm": [
+            3,
+            4
+          ]
+        },
+        "3": {
+          "regular": [
+            4,
+            6
+          ],
+          "swarm": [
+            6,
+            9
+          ]
+        }
+      },
+      "swarm": {
+        "hp_mult": 0.4,
+        "damage_mult": 0.5,
+        "speed_mult": 1.4,
+        "scale": 0.76,
+        "name_suffix": " 무리",
+        "drop_mult": 0.4
+      }
     }
   },
   "gear": {
@@ -2626,6 +2769,18 @@
       },
       "hat_cow": {
         "name": "황금 젖소 탈"
+      },
+      "hat_knight": {
+        "name": "기사 지휘관 투구",
+        "source": "advance"
+      },
+      "hat_hawkeye": {
+        "name": "호크아이 정찰 후드",
+        "source": "advance"
+      },
+      "hat_archmage": {
+        "name": "대마법사 모자",
+        "source": "advance"
       }
     },
     "collection": {

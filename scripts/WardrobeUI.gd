@@ -132,10 +132,11 @@ func refresh() -> void:
 	for id in Wardrobe.HAT_IDS:
 		var own: bool = Game.hats_owned.has(id)
 		icon(_body, Wardrobe.hat_texture(id), Vector2(488, y2 - 2), 16).modulate = Color.WHITE if own else Color(0.25, 0.25, 0.3)
-		text(_body, String(Game.combat["gear"]["hats"][id]["name"]) if own else "???", Vector2(508, y2), Color.WHITE if own else Color(0.5, 0.5, 0.56))
-		y2 += 17.0
-	text(_body, "염색약", Vector2(488, y2 + 4), Game.GOLD)
-	y2 += 20.0
+		var adv_hat: bool = Game.combat["gear"]["hats"][id].get("source", "") == "advance"
+		text(_body, String(Game.combat["gear"]["hats"][id]["name"]) if own else ("??? (전직)" if adv_hat else "???"), Vector2(508, y2 - 2), (Color(1.0, 0.85, 0.5) if adv_hat else Color.WHITE) if own else Color(0.5, 0.5, 0.56))
+		y2 += 13.0
+	text(_body, "염색약", Vector2(488, y2 + 2), Game.GOLD)
+	y2 += 17.0
 	for id in Game.combat["gear"]["dyes"]:
 		var dd: Dictionary = Game.combat["gear"]["dyes"][id]
 		var own2: bool = Game.dyes_owned.has(id)
