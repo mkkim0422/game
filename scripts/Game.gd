@@ -25,7 +25,6 @@ const TEXT_OUTLINE := Color(0.95, 0.93, 0.86)   # 글씨 테두리(밝은 크림
 const BOLD := preload("res://assets/fonts/Galmuri11-Bold.ttf")
 const GRADES := ["common", "uncommon", "rare", "legendary", "mythic"]
 
-var gender := "male"            # male | female
 var armor_look := "wanderer"    # player_progression.armor.looks[].id
 var level := 1
 var weapon_class := "greatsword"
@@ -999,7 +998,7 @@ func rune_choices(slot: String) -> Array:
 # ---------------------------------------------------------------- 저장할 내용
 func to_save() -> Dictionary:
 	return {"version": 2, "hats_owned": hats_owned, "dyes_owned": dyes_owned, "hat": hat, "hat_show": hat_show, "hair_dye": hair_dye, "cloth_dye": cloth_dye,
-		"gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold, "advanced": advanced,
+		"armor_look": armor_look, "level": level, "xp": xp, "gold": gold, "advanced": advanced,
 		"stats": stats, "stat_points": stat_points, "pets_owned": pets_owned, "pet": pet,
 		"materials": materials, "runes_owned": runes_owned, "cleared": cleared, "rescued": rescued, "unlocked": unlocked,
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
@@ -1012,7 +1011,6 @@ func to_save() -> Dictionary:
 ## 저장 파일 내용을 적용한다. 없는 항목은 새 게임 기본값을 그대로 둔다(버전이 올라가도 옛 저장이 깨지지 않게)
 func from_save(d: Dictionary) -> void:
 	new_game()
-	gender = d.get("gender", gender)
 	armor_look = d.get("armor_look", armor_look)
 	level = int(d.get("level", level))
 	advanced = bool(d.get("advanced", false))
@@ -1887,8 +1885,6 @@ func _read_dev_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		dev[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if dev.has("gender"):
-		gender = dev["gender"]
 	if dev.has("look"):
 		armor_look = dev["look"]
 	if dev.has("weapon"):

@@ -244,7 +244,7 @@ func center() -> Vector2:
 func refresh_look() -> void:
 	# 고양이 용사: 외형 5종 × 성별, 정면·뒷면·옆(오른쪽, 왼쪽은 좌우 반전) 걷기·대기·공격·대시·도약 프레임 전부(CatHero)
 	_single = false
-	_base = CatHero.frames(Game.armor_look, Game.gender)
+	_base = CatHero.frames(Game.armor_look)
 	_apply_dye()
 	spr.texture = _frames["down_idle"][0]
 	_frame_key = "down_idle0"
@@ -253,7 +253,7 @@ func refresh_look() -> void:
 
 ## 지금 고른 머리·의상 염색을 모든 자세 그림에 입힌다(그림마다 한 번만 굽고 Wardrobe가 기억해 둔다)
 func _apply_dye() -> void:
-	_frames = CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)
+	_frames = CatHero.frames(Game.armor_look, Game.hair_dye, Game.cloth_dye)
 
 
 func refresh_loadout() -> void:
@@ -790,7 +790,7 @@ func _place_hat() -> void:
 	_hat.flip_h = spr.flip_h
 	_hat.scale = spr.scale
 	# 귀는 모자 위로: 몸 그림과 같은 프레임·같은 자리
-	_ears.texture = CatHero.ears(Game.gender)[_frame_set][_frame_idx]
+	_ears.texture = CatHero.ears()[_frame_set][_frame_idx]
 	_ears.position = spr.position
 	_ears.offset = spr.offset
 	_ears.rotation = spr.rotation

@@ -3,7 +3,6 @@ extends Node2D
 ## 60x28칸(24px) 격자: walk 영역 안이고 block 영역 밖인 칸만 걸을 수 있다.
 
 const MAP_W := 1584.0
-const GENDER_NAME := {"male": "남자", "female": "여자"}
 
 @onready var player: CharacterBody2D = $Player
 @onready var cam: Camera2D = $Player/Camera
@@ -742,8 +741,8 @@ func _build_mirror_ui() -> void:
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_box.add_child(pic)
-	_mirror_ui = {"pic": pic, "gender": _line("", Color.WHITE), "look": _line("", Color.WHITE)}
-	_line("A / D 갑옷 외형   W / S 성별", Color(1, 0.9, 0.5))
+	_mirror_ui = {"pic": pic, "look": _line("", Color.WHITE)}
+	_line("A / D 갑옷 외형", Color(1, 0.9, 0.5))
 	_refresh_mirror()
 
 
@@ -753,8 +752,7 @@ func _refresh_mirror() -> void:
 	for i in looks.size():
 		if looks[i]["id"] == Game.armor_look:
 			idx = i
-	_mirror_ui["pic"].texture = load(looks[idx][Game.gender])
-	_mirror_ui["gender"].text = "성별   ◀ %s ▶" % GENDER_NAME[Game.gender]
+	_mirror_ui["pic"].texture = CatHero.frames(looks[idx]["id"], Game.hair_dye, Game.cloth_dye)["down_idle"][0]
 	_mirror_ui["look"].text = "갑옷   ◀ %s ▶   (%d / %d)" % [looks[idx]["name"], idx + 1, looks.size()]
 	player.refresh_look()
 
@@ -769,8 +767,6 @@ func _mirror_input(e: InputEvent) -> bool:
 		Game.armor_look = looks[(idx - 1 + looks.size()) % looks.size()]["id"]
 	elif e.is_action_pressed("move_right"):
 		Game.armor_look = looks[(idx + 1) % looks.size()]["id"]
-	elif e.is_action_pressed("move_up") or e.is_action_pressed("move_down"):
-		Game.gender = "female" if Game.gender == "male" else "male"
 	else:
 		return false
 	_refresh_mirror()
@@ -1332,19 +1328,18 @@ func _gear_selftest() -> void:
 	var base_tex: Texture2D = player._base["down"][0]
 	var dyed_tex: Texture2D = player._frames["down"][0]
 	_check("dye_on", dyed_tex != base_tex and _dye_diff(base_tex, dyed_tex) > 150, "바뀐 픽셀 %d" % _dye_diff(base_tex, dyed_tex))
-	# 모든 외형·성별: 마스크가 있고, 염색하면 픽셀이 바뀌되 피부색(살구색)과 검은 외곽선은 하나도 바뀌지 않는다
+	# 모든 외형: 마스크가 있고, 염색하면 픽셀이 바뀌되 피부색(살구색)과 검은 외곽선은 하나도 바뀌지 않는다
 	var all_ok := true
 	var detail := ""
 	for look in Game.looks():
-		for g in ["male", "female"]:
-			var t: Texture2D = load("res://assets/sprites/hero/hero_%s_r0_c0.png" % g) if look["id"] == "wanderer" else load(look[g])
-			var d: Texture2D = Wardrobe.dyed(t, "dye_cobalt", "dye_blood")
-			var changed := _dye_diff(t, d)
-			var hurt := _dye_diff(t, d, true)
-			detail += "%s/%s %d " % [look["id"], g, changed]
-			if changed < 150 or hurt > 0:
-				all_ok = false
-				detail += "(피부·외곽선 %d!) " % hurt
+		var t: Texture2D = load("res://assets/sprites/hero/hero_male_r0_c0.png") if look["id"] == "wanderer" else load(look["sprite"])
+		var d: Texture2D = Wardrobe.dyed(t, "dye_cobalt", "dye_blood")
+		var changed := _dye_diff(t, d)
+		var hurt := _dye_diff(t, d, true)
+		detail += "%s %d " % [look["id"], changed]
+		if changed < 150 or hurt > 0:
+			all_ok = false
+			detail += "(피부·외곽선 %d!) " % hurt
 	_check("dye_all_looks", all_ok, detail)
 	Game.hair_dye = ""
 	Game.cloth_dye = ""
@@ -1361,10 +1356,10 @@ func _gear_selftest() -> void:
 		and Game.hair_dye == "dye_cobalt" and Game.hats_owned.has("hat_crown") and Game.dyes_owned.size() == 2 and Game.item(int(u["uid"]))["unique"] == "u_red_sword", eq_before)
 	var wd := _open_ui("wardrobe")
 	await _wait(0.2)
+	wd.change(1, 1)
 	wd.change(2, 1)
 	wd.change(3, 1)
 	wd.change(4, 1)
-	wd.change(5, 1)
 	_check("wardrobe_ui", true, "모자 %s / 보이기 %s / 머리 %s / 의상 %s" % [Game.hat, Game.hat_show, Game.hair_dye, Game.cloth_dye])
 	wd.close()
 	await _wait(0.2)
@@ -2260,20 +2255,19 @@ func _px_stats(tex: Texture2D, colors: Array = []) -> Dictionary:
 	return out
 
 
-## 고양이 용사: 모든 의상 × 성별의 정면·뒷면·옆(좌우)·대기·걷기·공격·대시·도약 그림, 모자·귀, 염색 동기화 · 하보크 쇼크 연사 자가 검사
+## 고양이 용사(한 명): 모든 의상의 정면·뒷면·옆(좌우)·대기·걷기·공격·대시·도약 그림, 모자·귀, 염색 동기화 · 하보크 쇼크 연사 자가 검사
 func _outfit_havoc_selftest() -> void:
-	var keep := [Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye, Game.hat, Game.hat_show]
+	var keep := [Game.armor_look, "", Game.hair_dye, Game.cloth_dye, Game.hat, Game.hat_show]
 	player.can_move = false
 	var bad: Array = []
 	var n_checked := 0
 	var brightest := 0.0
 	var eye := Color8(40, 30, 52)
 	var ink := Color8(54, 34, 42)
-	var fur_of := {"male": Color8(236, 150, 74), "female": Color8(222, 220, 232)}
+	var fur_of := {CatHero.BODY: Color8(236, 150, 74)}
 	for lk in CatHero.LOOKS:
-		for g in ["male", "female"]:
+		for g in [CatHero.BODY]:
 			Game.armor_look = lk
-			Game.gender = g
 			Game.hair_dye = ""
 			Game.cloth_dye = ""
 			Game.hat = ""
@@ -2334,7 +2328,7 @@ func _outfit_havoc_selftest() -> void:
 		player._since_attack = 9.0
 		player._update_visual(0.016, d)
 		player._place_hat()
-		var ears_tex: Texture2D = CatHero.ears(Game.gender)[player._frame_set][player._frame_idx]
+		var ears_tex: Texture2D = CatHero.ears()[player._frame_set][player._frame_idx]
 		if not player._ears.visible or player._ears.texture != ears_tex or player._ears.flip_h != player.spr.flip_h or player._hat.flip_h != player.spr.flip_h:
 			hat_ok = false
 	var stand_x: float = player._hat.position.x
@@ -2346,7 +2340,6 @@ func _outfit_havoc_selftest() -> void:
 	player._dash_t = 0.0
 	var hat_dyed: bool = Wardrobe.hat_texture("hat_wizard", String(Game.combat["gear"]["dyes"].keys()[0])).get_image().get_data() != Wardrobe.hat_texture("hat_wizard").get_image().get_data()
 	Game.armor_look = keep[0]
-	Game.gender = keep[1]
 	Game.hair_dye = keep[2]
 	Game.cloth_dye = keep[3]
 	Game.hat = keep[4]
@@ -2524,7 +2517,7 @@ func _sunny_ui_selftest() -> void:
 	await get_tree().process_frame
 	player.hp = Game.max_hp() * 0.5
 	phud._update_profile()
-	var face_ok: bool = phud.face != null and phud.face.texture is AtlasTexture and (phud.face.texture as AtlasTexture).atlas == CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
+	var face_ok: bool = phud.face != null and phud.face.texture is AtlasTexture and (phud.face.texture as AtlasTexture).atlas == CatHero.frames(Game.armor_look, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
 	var hp_ok := absf(phud.hp_k - clampf(player.hp / Game.max_hp(), 0.0, 1.0)) < 0.02
 	var gold_in := Rect2(phud.PROFILE).has_point(phud._gold_l.position + Vector2(4, 6))
 	player.hp = Game.max_hp()

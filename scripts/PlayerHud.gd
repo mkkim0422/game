@@ -143,12 +143,12 @@ func _build_profile() -> void:
 
 ## 얼굴 액자에 넣을 그림: 지금 외형·성별·염색의 고양이 정면에서 머리 부분만
 func _refresh_face() -> void:
-	var key := "%s|%s|%s|%s" % [Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye]
+	var key := "%s|%s|%s" % [Game.armor_look, Game.hair_dye, Game.cloth_dye]
 	if key == _face_key:
 		return
 	_face_key = key
 	var at := AtlasTexture.new()
-	at.atlas = CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
+	at.atlas = CatHero.frames(Game.armor_look, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
 	at.region = Rect2(10, 2, 28, 28)
 	face.texture = at
 
@@ -165,7 +165,7 @@ func _update_profile() -> void:
 	else:      # 자원이 없는 무기(대검): 우클릭 기술이 다시 차는 정도
 		var cd := maxf(0.01, float(Game.skill_def().get("cooldown", 1.0)))
 		mp_k = 1.0 if int(player.skill_charges) > 0 else clampf(1.0 - float(player.skill_cd) / cd, 0.0, 1.0)
-	_name_l.text = "Lv.%d %s" % [Game.level, "치즈냥" if Game.gender == "male" else "은빛냥"]
+	_name_l.text = "Lv.%d %s" % [Game.level, "치즈냥"]
 	_hp_num.text = "%s/%s" % [Game.big(ceilf(maxf(0.0, float(player.hp)))), Game.big(max_hp)]
 
 

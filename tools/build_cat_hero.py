@@ -555,7 +555,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     meta = {"frames": FRAMES, "cell": N, "head": {}}
     previews = []
-    for g in ("male", "female"):
+    for g in ("male",):      # 주인공은 고양이 용사 한 명(성별 구분 없음). 예전 "female" 색 정의는 남겨 둠
         ears = Image.new("RGBA", (N * len(FRAMES), N), (0, 0, 0, 0))
         for i, name in enumerate(FRAMES):
             ears.paste(to_images(ears_only(g, name))[0], (i * N, 0))

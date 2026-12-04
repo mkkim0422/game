@@ -1,12 +1,11 @@
 extends Control
-## 타이틀 화면: 남/여 주인공 선택 + 게임 시작.
-## 조작: ←/→ (A/D) 선택, Enter/Space/E 시작, 마우스 클릭도 가능.
+## 타이틀 화면: 주인공(고양이 용사 한 명) + 게임 시작. 성별 선택은 없다.
+## 조작: Enter/Space/E 시작, 마우스 클릭도 가능.
 
 const HERO := "res://assets/sprites/hero/hero_%s_r0_c0.png"
-const GENDERS := ["male", "female"]
-const NAMES := {"male": "치즈냥 용사", "female": "은빛냥 용사"}
+const HERO_NAME := "치즈냥 용사"
 
-var _cards: Dictionary = {}
+var _hero_spr: TextureRect
 var _start: Button
 var _hint: Label
 var _t := 0.0
@@ -51,14 +50,7 @@ func _ready() -> void:
 	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(sub_l)
 
-	var ask := Game.label("주인공을 고르세요", 12, Color(1, 0.93, 0.75))
-	ask.position = Vector2(0, 236)
-	ask.size = Vector2(640, 16)
-	ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(ask)
-
-	for i in GENDERS.size():
-		_make_card(GENDERS[i], Vector2(236 + i * 88, 254))
+	_make_hero(Vector2(280, 250))
 
 	_start = Button.new()
 	_start.text = "게임 시작"
@@ -93,11 +85,10 @@ func _ready() -> void:
 		saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(saved)
 
-	_hint = Game.label("← → 선택   Enter 시작" if _continue_btn == null else "Enter 이어하기", 12, Color(0.8, 0.82, 0.9, 0.9))
+	_hint = Game.label("Enter 시작" if _continue_btn == null else "Enter 이어하기", 12, Color(0.8, 0.82, 0.9, 0.9))
 	_hint.position = Vector2(392 if _continue_btn == null else 452, 331)
 	add_child(_hint)
 
-	_select(Game.gender)
 	if Game.dev.has("continue") and _continue_btn != null:
 		_continue.call_deferred()
 	elif Game.dev.has("autostart"):
@@ -105,46 +96,27 @@ func _ready() -> void:
 		_begin.call_deferred()
 
 
-func _make_card(g: String, pos: Vector2) -> void:
-	var card := Button.new()
-	card.position = pos
-	card.size = Vector2(80, 66)
-	card.focus_mode = Control.FOCUS_NONE
-	card.pressed.connect(_select.bind(g))
-	add_child(card)
-	var spr := TextureRect.new()
-	spr.texture = CatHero.frames("wanderer", g)["down_idle"][0]
-	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	spr.position = Vector2(16, 0)
-	spr.size = Vector2(48, 48)
-	spr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(spr)
-	var name_l := Game.label(NAMES[g], 12)
+## 주인공 한 명(고르는 카드가 아니라 그냥 보여 준다)
+func _make_hero(pos: Vector2) -> void:
+	var box := Panel.new()
+	box.position = pos
+	box.size = Vector2(80, 66)
+	var st := Game.panel_style(Game.GOLD, Color(0.16, 0.13, 0.2, 0.95))
+	st.set_border_width_all(2)
+	box.add_theme_stylebox_override("panel", st)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(box)
+	_hero_spr = TextureRect.new()
+	_hero_spr.texture = CatHero.frames("wanderer")["down_idle"][0]
+	_hero_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_hero_spr.position = Vector2(16, 0)
+	_hero_spr.size = Vector2(48, 48)
+	box.add_child(_hero_spr)
+	var name_l := Game.label(HERO_NAME, 12, Game.GOLD)
 	name_l.position = Vector2(0, 47)
 	name_l.size = Vector2(80, 16)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(name_l)
-	_cards[g] = {"card": card, "spr": spr, "name": name_l}
-
-
-func _select(g: String) -> void:
-	Game.gender = g
-	for key in _cards:
-		var on: bool = key == g
-		var c: Dictionary = _cards[key]
-		var box := Game.panel_style(Game.GOLD if on else Color(0.35, 0.36, 0.45), Color(0.16, 0.13, 0.2, 0.95) if on else Color(0.05, 0.05, 0.09, 0.8))
-		if on:
-			box.set_border_width_all(2)
-		for state in ["normal", "hover", "pressed"]:
-			c["card"].add_theme_stylebox_override(state, box)
-		c["spr"].modulate = Color.WHITE if on else Color(0.8, 0.8, 0.84)
-		c["name"].add_theme_color_override("font_color", Game.GOLD if on else Color(0.6, 0.6, 0.68))
-	# 고른 쪽이 한 번 튀어 오른다
-	var spr: TextureRect = _cards[g]["spr"]
-	var t := create_tween()
-	t.tween_property(spr, "position:y", -8.0, 0.09).set_ease(Tween.EASE_OUT)
-	t.tween_property(spr, "position:y", 0.0, 0.14).set_ease(Tween.EASE_IN)
+	box.add_child(name_l)
 
 
 func _process(delta: float) -> void:
@@ -156,9 +128,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if _starting:
 		return
-	if e.is_action_pressed("move_left") or e.is_action_pressed("move_right"):
-		_select("female" if Game.gender == "male" else "male")
-	elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):
+	if e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):
 		if _continue_btn != null:
 			_continue()
 		else:
@@ -177,10 +147,8 @@ func _begin() -> void:
 		return
 	_starting = true
 	_hint.text = "광장으로 이동 중…"
-	var g := Game.gender
 	Save.backup_before_new_game()
 	Game.new_game()
-	Game.gender = g
 	if not Game.dev.is_empty():
 		Game._read_dev_args_again()
 	Save.save()

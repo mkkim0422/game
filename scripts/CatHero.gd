@@ -15,6 +15,7 @@ const SETS := {
 	"jump_down": ["jump_down", "jump_down"], "jump_up": ["jump_up", "jump_up"], "jump_side": ["jump_side", "jump_side"],
 }
 
+const BODY := "male"      # 주인공은 고양이 용사(치즈냥) 한 명. 그림 파일 이름(cat_<외형>_male.png)에만 남은 꼬리표다 — 성별 선택은 없다
 static var _meta: Dictionary = {}
 static var _cache: Dictionary = {}       # "외형|성별|머리염색|의상염색" -> {묶음: [텍스처, 텍스처]}
 static var _ears: Dictionary = {}
@@ -36,19 +37,19 @@ static func head_offset(frame: String) -> Vector2:
 	return Vector2(float(h[0]), float(h[1]))
 
 
-static func frames(look: String, gender: String, hair := "", cloth := "") -> Dictionary:
+static func frames(look: String, hair := "", cloth := "") -> Dictionary:
 	look = look_id(look)
-	var key := "%s|%s|%s|%s" % [look, gender, hair, cloth]
+	var key := "%s|%s|%s" % [look, hair, cloth]
 	if _cache.has(key):
 		return _cache[key]
 	if _cache.size() > 24:
 		_cache.clear()
-	var sheet: Image = (load(DIR + "cat_%s_%s.png" % [look, gender]) as Texture2D).get_image()
+	var sheet: Image = (load(DIR + "cat_%s_%s.png" % [look, BODY]) as Texture2D).get_image()
 	if sheet.is_compressed():
 		sheet.decompress()
 	sheet.convert(Image.FORMAT_RGBA8)
 	if hair != "" or cloth != "":
-		var mask: Image = (load(DIR + "cat_%s_%s_mask.png" % [look, gender]) as Texture2D).get_image()
+		var mask: Image = (load(DIR + "cat_%s_%s_mask.png" % [look, BODY]) as Texture2D).get_image()
 		sheet = _tint(sheet, mask, Wardrobe.dye_color(hair), Wardrobe.dye_color(cloth))
 	var out := _slice(sheet)
 	_cache[key] = out
@@ -56,14 +57,14 @@ static func frames(look: String, gender: String, hair := "", cloth := "") -> Dic
 
 
 ## 모자를 썼을 때 모자 위에 겹치는 귀(같은 묶음 구조)
-static func ears(gender: String) -> Dictionary:
-	if not _ears.has(gender):
-		var img: Image = (load(DIR + "cat_ears_%s.png" % gender) as Texture2D).get_image()
+static func ears() -> Dictionary:
+	if not _ears.has(BODY):
+		var img: Image = (load(DIR + "cat_ears_%s.png" % BODY) as Texture2D).get_image()
 		if img.is_compressed():
 			img.decompress()
 		img.convert(Image.FORMAT_RGBA8)
-		_ears[gender] = _slice(img)
-	return _ears[gender]
+		_ears[BODY] = _slice(img)
+	return _ears[BODY]
 
 
 static func _slice(sheet: Image) -> Dictionary:

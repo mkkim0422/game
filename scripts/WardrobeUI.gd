@@ -1,9 +1,9 @@
 extends UiPanel
-## 옷장: 전투 능력치와 무관한 겉모습(성별·갑옷 외형·모자·머리 염색·의상 염색)을 고른다.
+## 옷장: 전투 능력치와 무관한 겉모습(갑옷 외형·모자·머리 염색·의상 염색). 주인공은 고양이 용사 한 명이라 성별 선택은 없다을 고른다.
 ## 모자는 던전에서 주우면, 염색약은 가방(I)의 염색약 탭에서 쓰면 영구히 해금되고, 해금한 개수만큼 도감 보너스(드랍률·골드)가 붙는다.
 ## W/S 줄 이동, A/D 바꾸기, Esc 닫기. 마우스로도 누를 수 있다.
 
-const ROWS := ["성별", "갑옷 외형", "모자", "모자 보이기", "머리 염색", "의상·망토 염색"]
+const ROWS := ["갑옷 외형", "모자", "모자 보이기", "머리 염색", "의상·망토 염색"]
 
 var sel := 0
 var _body: Control
@@ -20,12 +20,10 @@ func build() -> void:
 func _options(row: int) -> Array:
 	match row:
 		0:
-			return ["male", "female"]
-		1:
 			return Game.looks().map(func(l) -> String: return l["id"])
-		2:
+		1:
 			return [""] + Wardrobe.HAT_IDS.filter(func(id) -> bool: return Game.hats_owned.has(id))
-		3:
+		2:
 			return ["on", "off"]
 		_:
 			return [""] + Game.combat["gear"]["dyes"].keys().filter(func(id) -> bool: return Game.dyes_owned.has(id))
@@ -34,14 +32,12 @@ func _options(row: int) -> Array:
 func _value(row: int) -> String:
 	match row:
 		0:
-			return Game.gender
-		1:
 			return Game.armor_look
-		2:
+		1:
 			return Game.hat
-		3:
+		2:
 			return "on" if Game.hat_show else "off"
-		4:
+		3:
 			return Game.hair_dye
 	return Game.cloth_dye
 
@@ -49,12 +45,10 @@ func _value(row: int) -> String:
 func _name(row: int, v: String) -> String:
 	match row:
 		0:
-			return "남성" if v == "male" else "여성"
-		1:
 			return String(Game.look_info(v).get("name", v))
-		2:
+		1:
 			return "없음" if v == "" else String(Game.combat["gear"]["hats"][v]["name"])
-		3:
+		2:
 			return "[v] 모자 보이기" if v == "on" else "[  ] 모자 벗기 (머리카락이 보인다)"
 	return "원래 색" if v == "" else String(Game.combat["gear"]["dyes"][v]["name"])
 
@@ -64,16 +58,14 @@ func change(row: int, step: int) -> void:
 	var v: String = opts[(maxi(0, opts.find(_value(row))) + step + opts.size()) % opts.size()]
 	match row:
 		0:
-			Game.gender = v
-		1:
 			Game.armor_look = v
-		2:
+		1:
 			Game.hat = v
-		3:
+		2:
 			Game.hat_show = v == "on"
-		4:
+		3:
 			Game.hair_dye = v
-		5:
+		4:
 			Game.cloth_dye = v
 	sel = row
 	Sfx.play("ui")
@@ -87,7 +79,7 @@ func refresh() -> void:
 	# ---- 왼쪽: 미리 보기(4배)
 	box(Rect2(20, 36, 216, 216), Color(0.4, 0.36, 0.3), Color(0.08, 0.08, 0.11, 0.95), _body)
 	var body := TextureRect.new()
-	body.texture = CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
+	body.texture = CatHero.frames(Game.armor_look, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.position = Vector2(32, 52)
@@ -104,7 +96,7 @@ func refresh() -> void:
 		hat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_body.add_child(hat)
 		var ears := TextureRect.new()      # 고양이 귀는 모자를 뚫고 나온다
-		ears.texture = CatHero.ears(Game.gender)["down_idle"][0]
+		ears.texture = CatHero.ears()["down_idle"][0]
 		ears.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ears.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ears.position = body.position

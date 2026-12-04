@@ -492,35 +492,30 @@
         {
           "id": "wanderer",
           "name": "방랑자의 옷",
-          "male": "res://assets/sprites/characters/char_r0_c0.png",
-          "female": "res://assets/sprites/characters/char_r2_c0.png"
+          "sprite": "res://assets/sprites/characters/char_r0_c0.png"
         },
         {
           "id": "plate",
           "name": "기사의 판금",
-          "male": "res://assets/sprites/characters/char_r0_c2.png",
-          "female": "res://assets/sprites/characters/char_r2_c2.png"
+          "sprite": "res://assets/sprites/characters/char_r0_c2.png"
         },
         {
           "id": "ranger",
           "name": "순찰자의 두건",
-          "male": "res://assets/sprites/characters/char_r0_c4.png",
-          "female": "res://assets/sprites/characters/char_r2_c4.png"
+          "sprite": "res://assets/sprites/characters/char_r0_c4.png"
         },
         {
           "id": "shadow",
           "name": "그림자 복면",
-          "male": "res://assets/sprites/characters/char_r0_c5.png",
-          "female": "res://assets/sprites/characters/char_r2_c5.png"
+          "sprite": "res://assets/sprites/characters/char_r0_c5.png"
         },
         {
           "id": "arcane",
           "name": "비전 로브",
-          "male": "res://assets/sprites/characters/char_r0_c6.png",
-          "female": "res://assets/sprites/characters/char_r2_c6.png"
+          "sprite": "res://assets/sprites/characters/char_r0_c6.png"
         }
       ],
-      "note_cat": "고양이 용사: 외형마다 assets/sprites/cat/cat_<id>_<성별>.png(정면·뒷면·옆 걷기·대기·공격·대시·도약 19프레임)와 같은 자리 염색 마스크. tools/build_cat_hero.py가 만든다. male/female 경로(예전 사람 그림)는 쓰지 않는다"
+      "note_cat": "고양이 용사: 외형마다 assets/sprites/cat/cat_<id>_male.png(정면·뒷면·옆 걷기·대기·공격·대시·도약 19프레임)와 같은 자리 염색 마스크. tools/build_cat_hero.py가 만든다. sprite 경로(예전 사람 그림)는 염색 마스크 검사에만 쓴다. 주인공은 한 명이라 성별 구분 없음"
     },
     "enhancement": {
       "name": "대장간 강화",

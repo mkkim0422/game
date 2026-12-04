@@ -66,7 +66,8 @@ var rushes := 0               # 돌발 러시 횟수(자가 검사용)
 var rush_last := 0
 var recycled := 0             # 멀어져서 다시 화면 밖으로 옮긴 적 수
 var max_seen := 0             # 동시에 살아 있던 적 최대 수
-var swept := 0                # 보스 도전 충격파로 정리한 잡몹 수
+var _gauge_ctrl: Control      # 상단 진행 게이지(0~100%, 33%·66%·100% 보스 마커, 고양이 발바닥)
+var _barrier: Control         # 최종 보스전: 화면 가장자리 은은한 결계 테두리
 var _rush_t := 0.0
 var rot_visual := 0               # 자동 순환으로 무기를 바꾼 순간 손의 무기 그림도 바뀐 횟수
 var spawn_quads: Dictionary = {}   # 웨이브가 나온 방향(4분면) — 360도 확인용
@@ -159,19 +160,14 @@ func _arena_hud() -> void:
 	_stage_l = _hl(card, "%s  %s" % [_stage_code(), st["name"]], Vector2(8, 2), Vector2(150, 14), Game.TEXT_DARK, true)
 	_phase_l = _hl(card, "", Vector2(150, 2), Vector2(178, 14), Color(0.55, 0.4, 0.2), true, 11)
 	_phase_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var gb := ColorRect.new()
-	gb.color = Color(0.36, 0.28, 0.22, 0.8)
-	gb.position = Vector2(8, 19)
-	gb.size = Vector2(318, 14)
-	gb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(gb)
-	_gauge_fill = ColorRect.new()
-	_gauge_fill.color = Color(0.9, 0.62, 0.2)
-	_gauge_fill.position = Vector2(9, 20)
-	_gauge_fill.size = Vector2(0, 12)
-	_gauge_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(_gauge_fill)
-	_gauge_l = _hl(card, "", Vector2(8, 18), Vector2(318, 14), Color(0.95, 0.93, 0.86), false)
+	# 진행 게이지: 굵은 바 + 보스 마커 3개(33% 1차 중간 · 66% 2차 중간 · 100% 최종 왕관) + 끝에 고양이 발바닥
+	_gauge_ctrl = Control.new()
+	_gauge_ctrl.position = Vector2(GAUGE_X, 17)
+	_gauge_ctrl.size = Vector2(GAUGE_W, 20)
+	_gauge_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gauge_ctrl.draw.connect(_draw_gauge)
+	card.add_child(_gauge_ctrl)
+	_gauge_l = _hl(card, "", Vector2(GAUGE_X, 19), Vector2(GAUGE_W, 14), Color(0.98, 0.96, 0.9), false, 11)
 	_gauge_l.add_theme_color_override("font_outline_color", Color(0.25, 0.16, 0.08))
 	_gauge_l.add_theme_constant_override("outline_size", 3)
 	_gauge_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -191,7 +187,7 @@ func _arena_hud() -> void:
 	_gold_l = _hl(card, "", Vector2(228, 37), Vector2(98, 14), Color(0.6, 0.4, 0.05), true, 11)
 	_gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# 게이지를 누르면(보스직행 OFF로 게이지가 찼을 때) 그 단계 보스를 부른다
-	_boss_b = _button("", Rect2(204, 22, 318, 14), func() -> void: summon_phase_boss(), "plain")
+	_boss_b = _button("", Rect2(196 + GAUGE_X, 21, GAUGE_W, 16), func() -> void: summon_phase_boss(), "plain")
 	_boss_b.modulate = Color(1, 1, 1, 0.01)
 	_hunt_b = _button("", Rect2(196, 63, 108, 16), toggle_hunt, "plain")
 	_card_b = _button("", Rect2(309, 63, 108, 16), toggle_card, "plain")
@@ -203,6 +199,13 @@ func _arena_hud() -> void:
 	_side_b.append(_button("황금 목장", Rect2(534, 31, 102, 22), enter_ranch, "plain"))
 	_side_b.append(_button("마을로", Rect2(534, 58, 102, 22), go_town, "plain"))
 	_boss_box.position = Vector2(0, 66)      # 보스 체력바는 토글 줄 밑으로
+	_barrier = Control.new()      # 최종 보스전 결계 테두리(HUD 맨 아래, 클릭은 통과)
+	_barrier.size = Vector2(640, 360)
+	_barrier.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_barrier.visible = false
+	_barrier.draw.connect(_draw_barrier)
+	hud.add_child(_barrier)
+	hud.move_child(_barrier, 0)
 	# 아래: 빌드 아이콘 12칸 · 궁극기 · [장비 · 성장]
 	_bar_ctrl = Control.new()
 	_bar_ctrl.position = Vector2(6, 318)
@@ -323,9 +326,96 @@ func toggle_card() -> void:
 
 
 ## 단계마다 보스까지 잡아야 할 수: [기본, 스테이지당 증가]
+const GAUGE_X := 8.0
+const GAUGE_W := 318.0
+
+
 func phase_need(ph: int) -> int:
 	var k: Array = Game.idle_cfg()["phases"]["kills"][clampi(ph, 1, 3) - 1]
 	return int(k[0]) + int(k[1]) * arena_n
+
+
+## 스테이지 진행도 0~1. 단계마다 1/3씩: 1단계 처치가 차면 33%(1차 중간 보스), 2단계가 차면 66%(2차), 3단계가 차면 100%(최종 보스)
+func progress() -> float:
+	if mode == "victory":
+		return 1.0
+	if mode == "boss":
+		return float(boss_phase) / 3.0
+	return clampf((float(phase - 1) + clampf(float(kills_stage) / maxf(1.0, float(need)), 0.0, 1.0)) / 3.0, 0.0, 1.0)
+
+
+## 마커 i(1·2·3)를 지났는가: 그 보스를 이미 잡았다
+func marker_passed(i: int) -> bool:
+	if i < 3:
+		return mids_won >= i or phase > i
+	return mode == "victory"
+
+
+func _draw_gauge() -> void:
+	var c := _gauge_ctrl
+	var h := 14.0
+	var y0 := 3.0
+	var k := progress()
+	c.draw_rect(Rect2(0, y0, GAUGE_W, h), Color(0.3, 0.22, 0.16, 0.9))
+	var fw := (GAUGE_W - 2.0) * k
+	if fw > 0.0:
+		var col := Color(0.95, 0.62, 0.18) if mode != "boss" else Color(0.92, 0.3, 0.26)
+		c.draw_rect(Rect2(1, y0 + 1, fw, h - 2), col)
+		c.draw_rect(Rect2(1, y0 + 1, fw, 4), col.lightened(0.35))      # 위쪽 하이라이트
+	for i in [1, 2]:      # 구간 눈금
+		c.draw_line(Vector2(GAUGE_W * i / 3.0, y0), Vector2(GAUGE_W * i / 3.0, y0 + h), Color(0.2, 0.14, 0.1, 0.8), 1.0)
+	c.draw_rect(Rect2(0, y0, GAUGE_W, h), Color(0.22, 0.15, 0.1), false, 1.5)
+	# 고양이 발바닥: 지금 진행 끝
+	var px := clampf(fw, 6.0, GAUGE_W - 6.0)
+	_draw_paw(c, Vector2(px, y0 + h * 0.5 + 0.5))
+	# 보스 마커
+	for i in [1, 2, 3]:
+		var at := Vector2(GAUGE_W * i / 3.0 - (8.0 if i == 3 else 0.0), y0 + h * 0.5)
+		var r := 9.0 if i == 3 else 8.0
+		if marker_passed(i):
+			c.draw_circle(at, r, Color(0.3, 0.72, 0.36))
+			c.draw_arc(at, r, 0, TAU, 20, Color(0.12, 0.3, 0.14), 1.5)
+			c.draw_polyline(PackedVector2Array([at + Vector2(-4, 0), at + Vector2(-1, 3), at + Vector2(4, -3)]), Color.WHITE, 2.0)
+			continue
+		var live: bool = mode == "boss" and boss_phase == i
+		var pulse := 0.5 + 0.5 * sin(_t * 8.0)
+		if i == 3:      # 최종 보스: 금 왕관
+			c.draw_circle(at, r, Color(0.45, 0.12, 0.12).lerp(Color(0.8, 0.2, 0.2), pulse if live else 0.0))
+			c.draw_arc(at, r, 0, TAU, 20, Color(0.25, 0.08, 0.05), 1.5)
+			var cr := PackedVector2Array([at + Vector2(-6, 4), at + Vector2(-6, -3), at + Vector2(-3, 0), at + Vector2(0, -5), at + Vector2(3, 0), at + Vector2(6, -3), at + Vector2(6, 4)])
+			c.draw_colored_polygon(cr, Color(1.0, 0.82, 0.25))
+			c.draw_polyline(cr + PackedVector2Array([cr[0]]), Color(0.45, 0.28, 0.05), 1.0)
+		else:      # 중간 보스: 뿔 달린 해골 얼굴
+			c.draw_circle(at, r, Color(0.32, 0.26, 0.4).lerp(Color(0.85, 0.35, 0.3), pulse if live else 0.0))
+			c.draw_arc(at, r, 0, TAU, 20, Color(0.12, 0.08, 0.16), 1.5)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-5, -3), at + Vector2(-7, -8), at + Vector2(-2, -5)]), Color(0.95, 0.9, 0.8))
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(5, -3), at + Vector2(7, -8), at + Vector2(2, -5)]), Color(0.95, 0.9, 0.8))
+			c.draw_circle(at + Vector2(0, 0.5), 4.5, Color(0.95, 0.92, 0.85))
+			c.draw_circle(at + Vector2(-1.8, 0), 1.2, Color(0.15, 0.08, 0.1))
+			c.draw_circle(at + Vector2(1.8, 0), 1.2, Color(0.15, 0.08, 0.1))
+
+
+func _draw_paw(c: Control, at: Vector2) -> void:
+	var ink := Color(0.3, 0.18, 0.12)
+	var pad := Color(1.0, 0.72, 0.78)
+	c.draw_circle(at + Vector2(0, 1.5), 4.2, ink)
+	c.draw_circle(at + Vector2(0, 1.5), 3.2, pad)
+	for o in [Vector2(-4.2, -2.6), Vector2(-1.4, -4.6), Vector2(1.4, -4.6), Vector2(4.2, -2.6)]:
+		c.draw_circle(at + o, 1.9, ink)
+		c.draw_circle(at + o, 1.2, pad)
+
+
+## 최종 보스전 결계: 화면 가장자리에 붉은 금빛이 은은하게 숨 쉰다(가운데는 비워 두어 전투를 가리지 않는다)
+func _draw_barrier() -> void:
+	var b := _barrier
+	var pulse := 0.75 + 0.25 * sin(_t * 2.6)
+	for i in 6:
+		var w := 2.0 + i * 3.0
+		var a := (0.16 - i * 0.024) * pulse
+		var col := Color(1.25, 0.5, 0.32, a)
+		b.draw_rect(Rect2(w * 0.5, w * 0.5, 640 - w, 360 - w), col, false, 3.0)
+	for cx in [Vector2(0, 0), Vector2(640, 0), Vector2(0, 360), Vector2(640, 360)]:      # 네 모서리 룬 빛
+		b.draw_circle(cx, 18.0, Color(1.4, 0.8, 0.35, 0.12 * pulse))
 
 
 func run_need(lv := -1) -> int:
@@ -351,28 +441,21 @@ func add_run_xp(n: int) -> int:
 
 
 func _update_arena_hud() -> void:
-	var names := ["1단계", "2단계", "3단계 최종보스"]
-	var parts: Array = []
-	for i in 3:
-		parts.append(("[%s]" if i + 1 == phase else "%s") % names[i])
-	_phase_l.text = " ▶ ".join(parts)
 	var full := kills_stage >= need
+	var pct := progress() * 100.0
+	_phase_l.text = "%d%%  ·  %d단계" % [int(floor(pct)), phase]
 	if mode == "boss":
-		_gauge_fill.color = Color(0.86, 0.22, 0.24)
-		var hp := 0.0
-		var mx := 1.0
-		for b in _bosses:
-			if is_instance_valid(b):
-				hp += maxf(0.0, b.hp)
-				mx += b.max_hp
-		_gauge_fill.size.x = 316.0 * clampf(hp / mx, 0.0, 1.0)
-		_gauge_l.text = "%s 보스!" % ("최종" if boss_phase == 3 else "%d차 중간" % boss_phase)
+		_gauge_l.text = "%s 보스 등장!" % ("최종" if boss_phase == 3 else "%d차 중간" % boss_phase)
+	elif mode == "victory":
+		_gauge_l.text = "%s 돌파!" % _stage_code()
+	elif full and not Game.auto_boss:
+		_gauge_l.text = "게이지를 누르거나 B — 보스 소환"
 	else:
-		_gauge_fill.color = Color(0.9, 0.62, 0.2) if not full else Color(0.95, 0.78, 0.25)
-		_gauge_fill.size.x = 316.0 * clampf(float(kills_stage) / need, 0.0, 1.0)
-		_gauge_l.text = ("%d단계  처치 %d / %d" % [phase, kills_stage, need]) if not full else ("보스 등장!" if Game.auto_boss else "게이지를 누르거나 B — 보스 소환")
-		if mode == "victory":
-			_gauge_l.text = "%s 돌파!" % _stage_code()
+		_gauge_l.text = ""
+	_gauge_ctrl.queue_redraw()
+	_barrier.visible = mode == "boss" and boss_phase == 3
+	if _barrier.visible:
+		_barrier.queue_redraw()
 	_boss_b.visible = mode == "hunt" and full and not Game.auto_boss
 	_lv_l.text = "Lv.%d" % run_lv
 	_xp_fill.size.x = 168.0 * clampf(float(run_xp) / run_need(), 0.0, 1.0)
@@ -404,6 +487,12 @@ func _process(delta: float) -> void:
 					rush()
 				if Game.auto_boss and kills_stage >= need:
 					summon_phase_boss()
+		"boss":      # 보스가 나와도 웨이브·러시는 계속 몰려온다(보스와 몹 떼를 같이 쓸어버리는 난전)
+			if not test_hold:
+				_waves(delta)
+				_rush_t -= delta
+				if _rush_t <= 0.0:
+					rush()
 		"revive":      # 쓰러짐: 잠깐 뒤 그 스테이지 1단계부터 다시(판 빌드 초기화)
 			if _mode_t <= 0.0:
 				restarts += 1
@@ -577,7 +666,7 @@ func _recycle() -> void:
 	var lim := float(_ic["recycle_dist"])
 	var rect: Rect2 = rooms[0]["rect"]
 	for m in alive_cache:
-		if is_instance_valid(m) and not m.is_boss and m.global_position.distance_to(player.global_position) > lim:
+		if is_instance_valid(m) and not m.is_boss and not m.has_meta("test_probe") and m.global_position.distance_to(player.global_position) > lim:
 			m.global_position = _spawn_spot(rect, _ic["spawn_dist"])
 			recycled += 1
 
@@ -662,7 +751,7 @@ func _collect_all() -> void:
 
 # ---------------------------------------------------------------- 보스 도전
 ## 그 단계 보스를 부른다(게이지가 찼을 때 자동 또는 B 키·게이지 누르기, 관리자는 force로 아무 때나).
-## 1·2단계는 중간 보스(잡몹은 그대로), 3단계는 WARNING! 충격파로 잡몹을 걷어낸 뒤 최종 보스. 제한시간은 없다
+## 1·2단계는 중간 보스, 3단계는 WARNING! 배너와 최종 보스(화면 가장자리 결계 테두리). 잡몹은 지우지 않고 웨이브도 계속 온다. 제한시간은 없다
 func summon_phase_boss(force := false, which := -1) -> bool:
 	if player.dead or mode == "victory" or mode == "revive" or (mode == "boss" and not force):
 		return false
@@ -679,8 +768,6 @@ func summon_phase_boss(force := false, which := -1) -> bool:
 	var keep: Dictionary = st["boss"]
 	if ph < 3:
 		st["boss"] = st["mid_bosses"][ph - 1]
-	else:
-		_sweep_shockwave()
 	_populate_boss(rooms[0])
 	st["boss"] = keep
 	var rect: Rect2 = rooms[0]["rect"]
@@ -813,19 +900,6 @@ func _boss_fail(reason: String) -> void:
 	_say_banner("보스 도전 실패 (%s) — 사냥으로 돌아갑니다" % reason, Color(1.0, 0.6, 0.45), 2.0)
 	_refresh_buttons()
 	Game.test("arena_boss_fail", "%s %s" % [_stage_code(), reason])
-
-
-## [보스 도전] WARNING 충격파: 주인공에게서 화면 끝까지 퍼지는 금빛 고리가 지나가며 잡몹을 펑 하고 정리한다(보상 없음)
-func _sweep_shockwave() -> void:
-	var at := player.global_position
-	CombatFx.spawn($Fx, "ring", {"pos": at, "r0": 10, "r1": 520, "color": Color(1.6, 1.25, 0.5), "dur": 0.45, "width": 10.0})
-	CombatFx.spawn($Fx, "ring", {"pos": at, "r0": 4, "r1": 380, "color": Color(1.4, 0.5, 0.4), "dur": 0.35, "width": 5.0})
-	Game.add_shake(6.0, true)
-	for m in _alive():
-		if not m.is_boss:
-			CombatFx.spawn($Fx, "ring", {"pos": m.center(), "r0": 2, "r1": 16, "color": Color(1.3, 1.1, 0.6), "dur": 0.25, "width": 2.0})
-			swept += 1
-	_clear_field()
 
 
 ## 일반 몬스터·하수인·탄·예고 장판·용암을 보상 없이 걷어낸다
@@ -1099,6 +1173,41 @@ func _kill_bosses() -> void:
 		await get_tree().process_frame
 
 
+var _keep_ok := false
+var _keep_n := [0, 0]
+
+
+## 게이지를 i번째 마커까지 채우고(보스직행 ON) 보스가 나올 때까지 기다린 뒤, 나오기 직전 잡몹이 그대로 살아 있는지 본다
+func _boss_at_marker(i: int) -> void:
+	var t_end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < t_end and (get_tree().paused or _alive().filter(func(m) -> bool: return not m.is_boss).size() < 5):
+		if not get_tree().paused:
+			_waves(99.0)
+		await get_tree().process_frame
+	var before: Array = _alive().filter(func(m) -> bool: return not m.is_boss)
+	kills_stage = need
+	var bt := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < bt and (get_tree().paused or mode != "boss"):
+		await get_tree().process_frame
+	await get_tree().process_frame
+	var kept: Array = before.filter(func(m) -> bool: return is_instance_valid(m) and not m.is_queued_for_deletion())
+	_keep_n = [before.size(), kept.size()]
+	_keep_ok = mode == "boss" and boss_phase == i and before.size() >= 5 and kept.size() >= before.size() - 2      # 우연히 죽은 한두 마리는 봐준다
+	Game.test("boss_marker", "%d번 마커: 잡몹 %d → %d" % [i, before.size(), kept.size()])
+
+
+## 성별 구분이 완전히 없어졌는가: Game 변수·세이브·타이틀·옷장·그림 파일
+func _gender_removed() -> Dictionary:
+	var title_c: Dictionary = (load("res://scripts/Title.gd") as Script).get_script_constant_map()
+	var ward_c: Dictionary = (load("res://scripts/WardrobeUI.gd") as Script).get_script_constant_map()
+	var save_d: Dictionary = Game.to_save()
+	var flat := JSON.stringify(save_d)
+	var files_gone := not ResourceLoader.exists("res://assets/sprites/cat/cat_wanderer_female.png") and not ResourceLoader.exists("res://assets/sprites/cat/cat_ears_female.png")
+	var ok: bool = not ("gender" in Game) and not flat.contains("\"gender\"") and not title_c.has("GENDERS") and not (ward_c["ROWS"] as Array).has("성별") and files_gone \
+		and CatHero.frames(Game.armor_look)["down_idle"].size() > 0 and CatHero.ears()["down_idle"].size() > 0
+	return {"ok": ok, "detail": "Game.gender 없음 %s · 세이브 gender 키 없음 %s · 타이틀 선택 없음 %s · 옷장 줄 %s · 암컷 그림 삭제 %s" % [str(not ("gender" in Game)), str(not flat.contains("\"gender\"")), str(not title_c.has("GENDERS")), str(ward_c["ROWS"]), str(files_gone)]}
+
+
 func _arena_selftest() -> void:
 	await _wait_s(0.5)
 	print("TEST arena selftest start %s" % _stage_code())
@@ -1110,6 +1219,8 @@ func _arena_selftest() -> void:
 	_refresh_buttons()
 	# ⓪ 큰 숫자 표기
 	var fmt := [Game.big(1250), Game.big(12500), Game.big(3450000), Game.big(1.2e9), Game.big(4.5e12)]
+	var gr := _gender_removed()
+	_check("gender_removed", gr["ok"], gr["detail"])
 	_check("big_number_format", fmt == ["1,250", "12.5K", "3.45M", "1.20B", "4.50T"], " → ".join(fmt))
 	# 펫: 동행 2마리(지상 1 + 공중 1 자동) + 미출격 보유 패시브
 	for id in Game.combat["pets"]["order"]:
@@ -1137,7 +1248,7 @@ func _arena_selftest() -> void:
 		if c is UpgradeBar:
 			has_bar = true
 	_check("hud_clean", not has_bar and upbar == null and _bar_ctrl.visible and _ult_b.visible and _hub_b.text == "장비 · 성장" and not _slot_row.visible
-		and _hunt_b.text.begins_with("자동전투") and _card_b.text.begins_with("카드자동") and _autoboss_b.text.begins_with("보스직행") and _phase_l.text.contains("[1단계]"),
+		and _hunt_b.text.begins_with("자동전투") and _card_b.text.begins_with("카드자동") and _autoboss_b.text.begins_with("보스직행") and _phase_l.text.contains("1단계") and _phase_l.text.contains("%") and _gauge_ctrl.visible,
 		"%s / %s / %s · %s" % [_hunt_b.text, _card_b.text, _autoboss_b.text, _phase_l.text])
 	# 자동 전투 6초: 웨이브·자동 이동·처치·경험치 보석 → 판 레벨업 → 3지선다(자동 선택) · 무기는 바뀌지 않는다
 	var cls0 := Game.weapon_class
@@ -1215,7 +1326,7 @@ func _arena_selftest() -> void:
 	player.auto_move = Vector2.ZERO
 	var near_p := [_probe(player.global_position + Vector2(-120, 50)), _probe(player.global_position + Vector2(120, -60)), _probe(player.global_position + Vector2(20, 80))]
 	var sr: Rect2 = ult.screen_rect(1.0 + float(Game.ult_def("staff")["area_per_grade"]) * Game.weapon_grade_order())
-	var far_p := _probe(Vector2(sr.end.x + 160.0, player.global_position.y))
+	var far_p := _probe(Vector2(sr.end.x + 420.0, player.global_position.y))
 	await get_tree().process_frame
 	_cache_alive()
 	ult.cd = 0.0
@@ -1436,40 +1547,49 @@ func _arena_selftest() -> void:
 	_check("ult_auto_fire", ult.casts > c0, "쿨이 차면 저절로 %s" % ult.cls_name())
 	if is_instance_valid(pr2):
 		pr2.queue_free()
-	# ③ 3단계 진행: 1차 중간 보스 → 보급 상자 → 2단계 → 2차 중간 보스 → 3단계 클라이맥스 러시 → WARNING 최종 보스(잡몹 정리) → 돌파
-	Game.cheat["atk"] = 0.000001      # 보스가 바로 죽지 않게
+	# ③ 진행 게이지 0→100%: 33% 1차 중간 보스 · 66% 2차 중간 보스 · 100% WARNING 최종 보스. 보스가 나와도 잡몹은 남고 웨이브는 계속 온다
+	Game.cheat["atk"] = 0.000001      # 보스·잡몹이 바로 죽지 않게
 	Game.auto_boss = true
 	_refresh_buttons()
-	kills_stage = need
-	await _wait_s(0.3)
-	var bt := Time.get_ticks_msec() + 3000      # 레벨업 카드 창으로 잠깐 멈춰 있었으면 소환될 때까지
-	while Time.get_ticks_msec() < bt and (get_tree().paused or mode != "boss"):
-		await get_tree().process_frame
+	kills_stage = need - 1
+	await get_tree().process_frame
+	_update_arena_hud()
+	var p_before := progress()
+	_check("gauge_fill_live", mode == "hunt" and p_before > 0.3 and p_before < 1.0 / 3.0 and not marker_passed(1) and _phase_l.text.begins_with("%d%%" % int(floor(p_before * 100.0))),
+		"처치 %d/%d → 게이지 %.1f%% ('%s') · 아직 마커 전" % [kills_stage, need, p_before * 100.0, _phase_l.text])
+	await _boss_at_marker(1)
 	var b1_ok: bool = mode == "boss" and boss_phase == 1 and _bosses.size() == 1 and String(_boss.get("kind", "")) == "mid_boss" and _boss_box.visible
+	_check("gauge_33_mid1", b1_ok and is_equal_approx(progress(), 1.0 / 3.0) and _phase_l.text.begins_with("33%") and _keep_ok, "33%% 도달 → %s 소환 · 잡몹 %d → %d마리 그대로" % [String(_boss.get("name", "")), _keep_n[0], _keep_n[1]])
 	var warn0 := int(Game.test_count.get("warning", 0))
+	var wv0 := int(Game.test_count.get("wave_spawn", 0))
+	var thin := 0
+	for m in _alive():      # 자리를 비워 줘야 새 웨이브가 들어온다
+		if not m.is_boss and thin < 30:
+			m.queue_free()
+			thin += 1
 	await _wait_s(3.0)
-	_check("phase1_mid_boss_no_timer", b1_ok and mode == "boss" and boss_phase == 1 and warn0 == int(Game.test_count.get("warning", 0)) and not _gauge_l.text.contains("초"),
-		"%s · 3초 뒤에도 %s %d단계(제한시간 없음) · 게이지 '%s' · 소환 %s · WARNING %d→%d" % [String(_boss.get("name", "")), mode, boss_phase, _gauge_l.text, str(b1_ok), warn0, int(Game.test_count.get("warning", 0))])
+	_check("boss_waves_continue", mode == "boss" and boss_phase == 1 and int(Game.test_count.get("wave_spawn", 0)) > wv0 and _alive().filter(func(m) -> bool: return not m.is_boss).size() > 0 and warn0 == int(Game.test_count.get("warning", 0)),
+		"보스전 3초 동안 웨이브 %d번 더 · 제한시간 없음 · 게이지 '%s'" % [int(Game.test_count.get("wave_spawn", 0)) - wv0, _gauge_l.text])
 	var ch0 := int(Game.test_count.get("draft_open", 0))
 	await _kill_bosses()
 	gt = Time.get_ticks_msec() + 5000
 	while Time.get_ticks_msec() < gt and (int(Game.test_count.get("supply_chest", 0)) == 0 or int(Game.test_count.get("draft_open", 0)) == ch0):
 		await get_tree().process_frame
 	await _wait_s(0.9)
-	_check("mid_boss_chest_phase2", mids_won == 1 and phase == 2 and mode == "hunt" and int(Game.test_count.get("supply_chest", 0)) > 0 and int(Game.test_count.get("draft_open", 0)) > ch0 and not get_tree().paused,
-		"1차 중간 보스 처치 → 황금 보급 상자 → 카드 · %d단계 (게이지 %d)" % [phase, need])
+	_check("mid_boss_chest_phase2", mids_won == 1 and phase == 2 and mode == "hunt" and int(Game.test_count.get("supply_chest", 0)) > 0 and int(Game.test_count.get("draft_open", 0)) > ch0 and not get_tree().paused
+		and marker_passed(1) and not marker_passed(2) and progress() >= 1.0 / 3.0 - 0.001 and progress() < 0.4,
+		"1차 중간 보스 처치 → 황금 보급 상자 → 카드 · %d단계 · 33%% 마커 체크 · 게이지 %.0f%%" % [phase, progress() * 100.0])
 	var rush0 := rushes
-	kills_stage = need
-	await _wait_s(0.3)
-	var b2_ok: bool = mode == "boss" and boss_phase == 2
+	await _boss_at_marker(2)
+	var b2_ok: bool = mode == "boss" and boss_phase == 2 and is_equal_approx(progress(), 2.0 / 3.0) and _phase_l.text.begins_with("66%") and _keep_ok
+	_check("gauge_66_mid2", b2_ok, "66%% 도달 → %s 소환 · 잡몹 %d → %d마리 그대로" % [String(_boss.get("name", "")), _keep_n[0], _keep_n[1]])
 	await _kill_bosses()
 	await _wait_s(0.3)
-	_check("phase3_climax", b2_ok and mids_won == 2 and phase == 3 and rushes > rush0 and _phase_l.text.contains("[3단계 최종보스]"), "2차 중간 보스 → 3단계 · 클라이맥스 러시 %d번" % (rushes - rush0))
-	var sw0b := swept
-	kills_stage = need
-	await _wait_s(0.3)
-	_check("final_boss_warning_sweep", mode == "boss" and boss_phase == 3 and int(Game.test_count.get("warning", 0)) > warn0 and swept > sw0b and _alive().all(func(m) -> bool: return m.is_boss or m.is_add),
-		"WARNING · 잡몹 %d마리 정리 · %s" % [swept - sw0b, String(_boss.get("name", ""))])
+	_check("phase3_climax", mids_won == 2 and phase == 3 and rushes > rush0 and marker_passed(2) and _phase_l.text.contains("3단계"), "2차 중간 보스 → 3단계 · 클라이맥스 러시 %d번" % (rushes - rush0))
+	await _boss_at_marker(3)
+	_check("gauge_100_final_warning", mode == "boss" and boss_phase == 3 and is_equal_approx(progress(), 1.0) and _phase_l.text.begins_with("100%") and int(Game.test_count.get("warning", 0)) > warn0
+		and _keep_ok and _barrier.visible,
+		"100%% 도달 → WARNING! %s · 잡몹 %d → %d마리 그대로 · 결계 테두리 %s" % [String(_boss.get("name", "")), _keep_n[0], _keep_n[1], str(_barrier.visible)])
 	Game.dev["arenatest_part"] = "2"
 	Game.dev["arenatest_stage"] = str(arena_n)
 	Game.dev["arenatest_gold"] = str(Game.gold)
@@ -1477,13 +1597,13 @@ func _arena_selftest() -> void:
 	Game.cheat["atk"] = 1.0
 	await _kill_bosses()
 	await _wait_s(0.3)
-	_check("final_boss_win", mode == "victory" and wins == 1 and Game.arena_stage == arena_n + 1, "%s 돌파 → %s" % [_stage_code(), Game.arena_code(Game.arena_stage)])
+	_check("final_boss_win", mode == "victory" and wins == 1 and Game.arena_stage == arena_n + 1 and marker_passed(3) and not _barrier.visible, "%s 돌파 → %s" % [_stage_code(), Game.arena_code(Game.arena_stage)])
 
 
 func _arena_selftest_part2() -> void:
 	await _wait_s(0.6)
 	var st0 := int(Game.dev.get("arenatest_stage", "0"))
-	_check("next_stage_reset", arena_n == st0 + 1 and phase == 1 and mode == "hunt" and Game.build.is_empty() and Game.evo.is_empty() and not get_tree().paused and run_lv == 1,
+	_check("next_stage_reset", arena_n == st0 + 1 and progress() < 0.05 and not marker_passed(1) and phase == 1 and mode == "hunt" and Game.build.is_empty() and Game.evo.is_empty() and not get_tree().paused and run_lv == 1,
 		"%s 1단계 · 판 빌드 초기화 · 멈춤 없음" % Game.arena_code())
 	Game.cheat["god"] = true
 	Game.auto_card = true
