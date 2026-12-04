@@ -385,8 +385,8 @@
       "speed": 55,
       "ai": "melee_chase",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r0_c0.png",
-        "res://assets/sprites/monsters/biome_monster_r0_c1.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c0.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c1.png"
       ],
       "xp": 6
     },
@@ -398,8 +398,8 @@
       "speed": 70,
       "ai": "swarm",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r1_c0.png",
-        "res://assets/sprites/monsters/biome_monster_r1_c1.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c0.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c1.png"
       ],
       "xp": 6
     },
@@ -411,8 +411,8 @@
       "speed": 85,
       "ai": "hit_and_run",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r0_c2.png",
-        "res://assets/sprites/monsters/biome_monster_r0_c3.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c2.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c3.png"
       ],
       "xp": 6
     },
@@ -424,8 +424,8 @@
       "speed": 60,
       "ai": "ranged_kite",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r1_c2.png",
-        "res://assets/sprites/monsters/biome_monster_r1_c3.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c2.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c3.png"
       ],
       "xp": 6
     },
@@ -438,9 +438,9 @@
       "ai": "ranged_kite",
       "element": "fire",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r0_c4.png",
-        "res://assets/sprites/monsters/biome_monster_r0_c5.png",
-        "res://assets/sprites/monsters/biome_monster_r0_c6.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c4.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c5.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c6.png"
       ],
       "xp": 6
     },
@@ -453,9 +453,9 @@
       "ai": "slow_slam",
       "element": "fire",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r1_c4.png",
-        "res://assets/sprites/monsters/biome_monster_r1_c5.png",
-        "res://assets/sprites/monsters/biome_monster_r1_c6.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c4.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c5.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c6.png"
       ],
       "xp": 6
     },
@@ -468,9 +468,9 @@
       "ai": "leap_ambush",
       "element": "dark",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r0_c7.png",
-        "res://assets/sprites/monsters/biome_monster_r0_c8.png",
-        "res://assets/sprites/monsters/biome_monster_r0_c9.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c7.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c8.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r0_c9.png"
       ],
       "xp": 6
     },
@@ -483,9 +483,9 @@
       "ai": "caster_summon",
       "element": "dark",
       "sprites": [
-        "res://assets/sprites/monsters/biome_monster_r1_c7.png",
-        "res://assets/sprites/monsters/biome_monster_r1_c8.png",
-        "res://assets/sprites/monsters/biome_monster_r1_c9.png"
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c7.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c8.png",
+        "res://assets/sprites/monsters_bright/biome_monster_r1_c9.png"
       ],
       "xp": 6
     }
@@ -494,12 +494,13 @@
     {
       "id": "act1",
       "index": 1,
-      "name": "잊혀진 지하묘지",
-      "name_en": "Sunken Catacombs",
+      "name": "햇살 초원 유적",
+      "name_en": "Sunlit Meadow Ruins",
       "tiles": {
-        "floor": "res://assets/tiles/biome_block_r0_c0.png",
-        "wall": "res://assets/tiles/biome_block_r0_c1.png",
-        "wall_broken": "res://assets/tiles/biome_block_r0_c2.png"
+        "floor": "res://assets/tiles/sunny/act1_floor.png",
+        "floor_alt": "res://assets/tiles/sunny/act1_floor_alt.png",
+        "wall": "res://assets/tiles/sunny/act1_wall.png",
+        "wall_broken": "res://assets/tiles/sunny/act1_wall_broken.png"
       },
       "primary_material": "scrap",
       "secondary_material": "mana",
@@ -538,11 +539,13 @@
     {
       "id": "act2",
       "index": 2,
-      "name": "불타는 용광로",
-      "name_en": "Ashen Foundry",
+      "name": "황금 사암 협곡",
+      "name_en": "Golden Sandstone Canyon",
       "tiles": {
-        "floor": "res://assets/tiles/biome_block_r0_c3.png",
-        "wall": "res://assets/tiles/biome_block_r0_c4.png"
+        "floor": "res://assets/tiles/sunny/act2_floor.png",
+        "floor_alt": "res://assets/tiles/sunny/act2_floor_alt.png",
+        "wall": "res://assets/tiles/sunny/act2_wall.png",
+        "wall_broken": "res://assets/tiles/sunny/act2_wall_broken.png"
       },
       "primary_material": "ember",
       "secondary_material": "mana",
@@ -581,11 +584,13 @@
     {
       "id": "act3",
       "index": 3,
-      "name": "심연의 첨탑",
-      "name_en": "Abyssal Spire",
+      "name": "천공의 황금 성역",
+      "name_en": "Golden Sky Sanctum",
       "tiles": {
-        "floor": "res://assets/tiles/biome_block_r0_c5.png",
-        "wall": "res://assets/tiles/biome_block_r0_c6.png"
+        "floor": "res://assets/tiles/sunny/act3_floor.png",
+        "floor_alt": "res://assets/tiles/sunny/act3_floor_alt.png",
+        "wall": "res://assets/tiles/sunny/act3_wall.png",
+        "wall_broken": "res://assets/tiles/sunny/act3_wall_broken.png"
       },
       "primary_material": "heart",
       "secondary_material": "ember",
@@ -878,8 +883,8 @@
         "kind": "mid_boss",
         "base": "skeleton_sword",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r0_c0.png",
-          "res://assets/sprites/monsters/biome_monster_r0_c1.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c0.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c1.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -1170,8 +1175,8 @@
         "kind": "mid_boss",
         "base": "goblin_knife",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r0_c2.png",
-          "res://assets/sprites/monsters/biome_monster_r0_c3.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c2.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c3.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -1463,8 +1468,8 @@
         "kind": "mid_boss",
         "base": "skeleton_bare",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r1_c0.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c1.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c0.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c1.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -1766,10 +1771,10 @@
           "2페이즈: 물결 충격파 3연속"
         ],
         "sprites": [
-          "res://assets/sprites/bosses/biome_boss_r0_c0.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c1.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c2.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c3.png"
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c0.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c1.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c2.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c3.png"
         ],
         "hp": 22262,
         "damage": 71.4
@@ -2033,9 +2038,9 @@
         "kind": "mid_boss",
         "base": "ember_imp",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r0_c4.png",
-          "res://assets/sprites/monsters/biome_monster_r0_c5.png",
-          "res://assets/sprites/monsters/biome_monster_r0_c6.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c4.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c5.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c6.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -2316,9 +2321,9 @@
         "kind": "mid_boss",
         "base": "furnace_golem",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r1_c4.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c5.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c6.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c4.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c5.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c6.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -2600,9 +2605,9 @@
         "kind": "mid_boss",
         "base": "furnace_golem",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r1_c4.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c5.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c6.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c4.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c5.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c6.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -2896,9 +2901,9 @@
           "2페이즈: 과열 — 바닥 용암 지대 확장"
         ],
         "sprites": [
-          "res://assets/sprites/bosses/biome_boss_r0_c4.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c5.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c6.png"
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c4.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c5.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c6.png"
         ],
         "hp": 306322,
         "damage": 400.4
@@ -3163,9 +3168,9 @@
         "kind": "mid_boss",
         "base": "void_cultist",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r1_c7.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c8.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c9.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c7.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c8.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c9.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -3446,9 +3451,9 @@
         "kind": "mid_boss",
         "base": "abyss_stalker",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r0_c7.png",
-          "res://assets/sprites/monsters/biome_monster_r0_c8.png",
-          "res://assets/sprites/monsters/biome_monster_r0_c9.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c7.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c8.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r0_c9.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -3730,9 +3735,9 @@
         "kind": "mid_boss",
         "base": "void_cultist",
         "sprites": [
-          "res://assets/sprites/monsters/biome_monster_r1_c7.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c8.png",
-          "res://assets/sprites/monsters/biome_monster_r1_c9.png"
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c7.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c8.png",
+          "res://assets/sprites/monsters_bright/biome_monster_r1_c9.png"
         ],
         "visual": {
           "scale": 1.4,
@@ -4023,9 +4028,9 @@
           "3페이즈: 광선 2줄 + 추적자 소환"
         ],
         "sprites": [
-          "res://assets/sprites/bosses/biome_boss_r0_c7.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c8.png",
-          "res://assets/sprites/bosses/biome_boss_r0_c9.png"
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c7.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c8.png",
+          "res://assets/sprites/bosses_bright/biome_boss_r0_c9.png"
         ],
         "hp": 2881800,
         "damage": 1745.0

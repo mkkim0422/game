@@ -48,7 +48,7 @@ const PALETTE := {
 	"s": Color(0.45, 0.48, 0.56), "S": Color(0.72, 0.76, 0.84), "a": Color(0.14, 0.18, 0.42), "A": Color(0.24, 0.32, 0.68),
 	"k": Color(0.07, 0.06, 0.08), "b": Color(0.36, 0.3, 0.22), "B": Color(0.55, 0.46, 0.33), "p": Color(0.3, 0.2, 0.5), "P": Color(0.48, 0.34, 0.75),
 	"y": Color(0.8, 0.6, 0.15), "Y": Color(1.0, 0.85, 0.3), "g": Color(0.2, 0.4, 0.25), "G": Color(0.32, 0.6, 0.38), "r": Color(0.7, 0.2, 0.2),
-	"R": Color(0.95, 0.25, 0.25), "w": Color(0.82, 0.8, 0.74), "W": Color(1.0, 1.0, 0.96), "c": Color(0.35, 0.8, 1.0), "d": Color(0.35, 0.12, 0.14),
+	"R": Color(0.95, 0.25, 0.25), "w": Color(0.82, 0.8, 0.74), "W": Color(0.95, 0.95, 0.92), "c": Color(0.35, 0.8, 1.0), "d": Color(0.35, 0.12, 0.14),
 	"D": Color(0.62, 0.2, 0.2),
 }
 
@@ -63,19 +63,25 @@ static var _dyed: Dictionary = {}      # "그림 경로" -> 염색한 ImageTextu
 static var _dyed_combo := ""
 
 
-static func hat_texture(id: String) -> Texture2D:
+## dye(머리 염색약 = 포인트 천)를 주면 모자 천 부분(외곽선 k·금 y/Y·보석 c·깃털 w/W 말고)을 그 색으로 물들인다
+static func hat_texture(id: String, dye := "") -> Texture2D:
 	if not HATS.has(id):
 		return null
-	if not _hat_tex.has(id):
+	var key := id + "|" + dye
+	if not _hat_tex.has(key):
+		var to := dye_color(dye)
 		var rows: Array = HATS[id]
 		var img := Image.create(20, rows.size(), false, Image.FORMAT_RGBA8)
 		for y in rows.size():
 			for x in mini(20, String(rows[y]).length()):
 				var ch: String = rows[y][x]
 				if PALETTE.has(ch):
-					img.set_pixel(x, y, PALETTE[ch])
-		_hat_tex[id] = ImageTexture.create_from_image(img)
-	return _hat_tex[id]
+					var c: Color = PALETTE[ch]
+					if to.a > 0.5 and not "kyYcwW".contains(ch):
+						c = Color.from_hsv(to.h, to.s * (0.55 if "sS".contains(ch) else 1.0), clampf(c.v * 0.55 + to.v * 0.45, 0.0, 0.95))
+					img.set_pixel(x, y, c)
+		_hat_tex[key] = ImageTexture.create_from_image(img)
+	return _hat_tex[key]
 
 
 ## tex에 머리(hair)·의상(cloth) 염색을 입힌 그림. 염색이 없거나 마스크가 없는 그림은 tex를 그대로 돌려준다

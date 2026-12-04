@@ -437,10 +437,10 @@ func _npc_spot(p: Vector2) -> Vector2:
 # ---------------------------------------------------------------- HUD
 func _build_hud() -> void:
 	var title := Game.label("에테르 광장", 12, Game.GOLD)
-	title.position = Vector2(8, 5)
+	title.position = Vector2(186, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
 	hud.add_child(title)
 	_district_l = Game.label("", 12, Color(0.8, 0.9, 1.0))
-	_district_l.position = Vector2(8, 21)
+	_district_l.position = Vector2(186, 21)
 	hud.add_child(_district_l)
 
 	_power_l = Game.label("", 12, Color.WHITE)
@@ -455,14 +455,14 @@ func _build_hud() -> void:
 	hud.add_child(hint)
 	_build_combat_hud()
 	phud = PlayerHud.new()
-	phud.gold_pos = Vector2(8, 52)      # 마을: 왼쪽 위 체력 바 아래
+	phud.player = player      # 프로필 카드(고양이 얼굴·체력·자원·골드)
 	phud.log_bottom = 286.0
 	hud.add_child(phud)
 	phud.open_character.connect(func() -> void:
 		if _ui == null and _map == null:
 			_open_ui("character"))
 	_adv_l = Game.label("★ 전직할 수 있습니다 — 광장 마법진 오른쪽 「전직의 제단」에서 E", 12, Color(1.0, 0.88, 0.45))
-	_adv_l.position = Vector2(0, 40)
+	_adv_l.position = Vector2(0, 62)      # 왼쪽 위 프로필 카드(4~56) 아래
 	_adv_l.size = Vector2(640, 16)
 	_adv_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_adv_l.visible = false
@@ -506,6 +506,8 @@ func _build_combat_hud() -> void:
 	_hp_l = Game.label("", 12, Color.WHITE)
 	_hp_l.position = Vector2(104, 33)
 	hud.add_child(_hp_l)
+	for old in [back, _hp_fill, _shield_fill, _hp_l]:      # 예전 체력 바: 값은 계속 맞추되 보이지 않는다(프로필 카드가 대신)
+		old.visible = false
 
 	_loadout_l = Game.label("", 12, Game.GOLD)
 	_loadout_l.position = Vector2(8, 290)
@@ -1185,8 +1187,10 @@ func _check(name: String, ok: bool, detail := "") -> void:
 
 func _gear_selftest() -> void:
 	await _wait(0.3)
-	if Game.dev.has("skillpettest"):      # 개발용: 마지막 묶음(스킬·펫·관리자 맵)만 빠르게
+	if Game.dev.has("skillpettest"):      # 개발용: 마지막 묶음(스킬·펫·관리자 맵·의상 방향·하보크 연사)만 빠르게
 		await _skill_pet_map_selftest()
+		await _outfit_havoc_selftest()
+		await _sunny_ui_selftest()
 		print("TEST geartest done")
 		get_tree().quit()
 		return
@@ -1412,6 +1416,8 @@ func _gear_selftest() -> void:
 	await _vfx_proc_selftest()
 	await _rescale_admin_selftest()
 	await _skill_pet_map_selftest()
+	await _outfit_havoc_selftest()
+	await _sunny_ui_selftest()
 	print("TEST geartest done")
 	get_tree().quit()
 
@@ -1542,7 +1548,9 @@ func _vfx_proc_selftest() -> void:
 	var k1: Dictionary = ac["greatsword"]["skill"]
 	var k2: Dictionary = ac["bow"]["skill"]
 	var k3: Dictionary = ac["staff"]["skill"]
-	_check("advance_spec_values", int(k1["radius"]) == 185 and is_equal_approx(float(k1["damage"]), 1.95) and is_equal_approx(float(k1["stagger"]), 0.35)
+	_check("advance_spec_values", int(k1["radius"]) == 185 and is_equal_approx(float(k1["damage"]), 1.75) and is_equal_approx(float(k1["cooldown"]), 2.2)
+		and is_equal_approx(float(k1["windup"]), 0.09) and is_equal_approx(float(k1["ring_gap"]), 0.035) and is_equal_approx(float(k1["hitstop"]), 0.025)
+		and is_equal_approx(float(k1["field_damage"]), 0.18) and is_equal_approx(float(k1["stagger"]), 0.35)
 		and k1["rings"].map(func(v) -> int: return int(v)) == [70, 125, 185] and int(k1["leap"]) == 130 and int(k1["pull_radius"]) == 200 and int(k1["field_radius"]) == 150
 		and int(k2["width"]) == 40 and int(k2["range"]) == 540 and is_equal_approx(float(k2["damage"]), 2.4) and int(k2["backstep"]) == 65 and int(k2["pillars"]) == 5 and is_equal_approx(float(k2["pillar_damage"]), 1.0)
 		and int(k3["radius"]) == 115 and is_equal_approx(float(k3["damage"]), 2.5) and int(k3["chain_range"]) == 135 and int(k3["chain_bounces"]) == 4 and is_equal_approx(float(k3["chain_damage"]), 0.85)
@@ -1998,7 +2006,7 @@ func _skill_pet_map_selftest() -> void:
 	player._skill_lock = 0.0
 	var fields0 := get_tree().get_nodes_in_group("skill_fields").size()
 	player._cast(Game.skill_def())
-	await _wait(0.09)
+	await _wait(0.04)
 	var air: float = player.z_lift
 	var air_shadow: float = player.shadow.scale.x
 	var lv: SkillField = null
@@ -2036,7 +2044,7 @@ func _skill_pet_map_selftest() -> void:
 	player.global_position = home
 	player._skill_lock = 0.0
 	player._cast(Game.skill_def())
-	await _wait(0.08)
+	await _wait(0.04)
 	var mid_air: float = player.z_lift
 	Game.switch_class("bow")
 	player.refresh_loadout()
@@ -2228,6 +2236,301 @@ func _skill_pet_map_selftest() -> void:
 	Game.weapon_enhance = 0
 	Game.apply_equipped()
 	player.can_move = true
+
+
+## 그림에서 불투명 픽셀 수 · 특정 색 픽셀 수 · 가장 밝은 채널
+func _px_stats(tex: Texture2D, colors: Array = []) -> Dictionary:
+	var out := {"opaque": 0, "w": 0, "max": 0.0, "hits": []}
+	for c in colors:
+		out["hits"].append(0)
+	if tex == null:
+		return out
+	var img := tex.get_image()
+	if img.is_compressed():
+		img.decompress()
+	out["w"] = img.get_width()
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.5:
+				out["opaque"] += 1
+				out["max"] = maxf(out["max"], maxf(c.r, maxf(c.g, c.b)))
+				for i in colors.size():
+					if c.is_equal_approx(colors[i]) or (absf(c.r - colors[i].r) < 0.006 and absf(c.g - colors[i].g) < 0.006 and absf(c.b - colors[i].b) < 0.006):
+						out["hits"][i] += 1
+	return out
+
+
+## 고양이 용사: 모든 의상 × 성별의 정면·뒷면·옆(좌우)·대기·걷기·공격·대시·도약 그림, 모자·귀, 염색 동기화 · 하보크 쇼크 연사 자가 검사
+func _outfit_havoc_selftest() -> void:
+	var keep := [Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye, Game.hat, Game.hat_show]
+	player.can_move = false
+	var bad: Array = []
+	var n_checked := 0
+	var brightest := 0.0
+	var eye := Color8(40, 30, 52)
+	var ink := Color8(54, 34, 42)
+	var fur_of := {"male": Color8(236, 150, 74), "female": Color8(222, 220, 232)}
+	for lk in CatHero.LOOKS:
+		for g in ["male", "female"]:
+			Game.armor_look = lk
+			Game.gender = g
+			Game.hair_dye = ""
+			Game.cloth_dye = ""
+			Game.hat = ""
+			player.refresh_look()
+			player.refresh_wardrobe()
+			var tag := "%s/%s" % [lk, g]
+			for set_name in CatHero.SETS:
+				for k in 2:
+					var st := _px_stats(player._frames[set_name][k])
+					n_checked += 1
+					brightest = maxf(brightest, st["max"])
+					if int(st["opaque"]) < 250 or int(st["w"]) != 48:
+						bad.append("%s %s%d 빈 그림(%d)" % [tag, set_name, k, int(st["opaque"])])
+			# 정면엔 눈이 있고 뒷면엔 없다
+			for dir in ["down", "up", "side"]:
+				var eyes: int = _px_stats(player._frames[dir][0], [eye])["hits"][0]
+				if (dir == "up") != (eyes == 0):
+					bad.append("%s %s 눈 픽셀 %d" % [tag, dir, eyes])
+			# 실제 방향 전환(걷기·대기): 맞는 묶음 + 좌우 반전
+			for d in [[Vector2.DOWN, "down", false], [Vector2.UP, "up", false], [Vector2.RIGHT, "side", false], [Vector2.LEFT, "side", true]]:
+				player._since_attack = 9.0
+				player._update_visual(0.016, d[0])
+				var ok_walk: bool = player._frames[d[1]].has(player.spr.texture) and (player.spr.flip_h == d[2])
+				player._update_visual(0.016, Vector2.ZERO)
+				var ok_idle: bool = player._frames[d[1] + "_idle"].has(player.spr.texture) and (player.spr.flip_h == d[2])
+				if not ok_walk or not ok_idle:
+					bad.append("%s %s 걷기 %s 대기 %s" % [tag, str(d[0]), ok_walk, ok_idle])
+			# 도약(2.5D 높이) 프레임
+			player.z_lift = -10.0
+			player._update_visual(0.016, Vector2.ZERO)
+			if not String(player._frame_set).begins_with("jump_"):
+				bad.append("%s 도약 프레임 없음(%s)" % [tag, player._frame_set])
+			player.z_lift = 0.0
+			# 염색: 정·후·측·공격·대시 모두 같은 색으로 바뀌고 털·외곽선은 그대로
+			var undyed := {}
+			for set_name in ["down", "up", "side", "attack", "dash"]:
+				undyed[set_name] = player._frames[set_name][0]
+			Game.hair_dye = String(Game.combat["gear"]["dyes"].keys()[0])
+			Game.cloth_dye = String(Game.combat["gear"]["dyes"].keys()[1])
+			player.refresh_wardrobe()
+			for set_name in undyed:
+				var a2: Texture2D = undyed[set_name]
+				var b2: Texture2D = player._frames[set_name][0]
+				if a2.get_image().get_data() == b2.get_image().get_data():
+					bad.append("%s %s 염색 안 됨" % [tag, set_name])
+				var sa: Array = _px_stats(a2, [fur_of[g], ink])["hits"]
+				var sb: Array = _px_stats(b2, [fur_of[g], ink])["hits"]
+				if sa != sb:
+					bad.append("%s %s 털·외곽선 변함 %s→%s" % [tag, set_name, str(sa), str(sb)])
+	# 모자 + 귀: 모자를 쓰면 귀가 모자 위에 같은 프레임으로, 대시 땐 모자가 앞으로 숙인 머리를 따라간다
+	Game.hat = "hat_wizard"
+	Game.hat_show = true
+	Game.armor_look = "wanderer"
+	player.refresh_look()
+	player.refresh_wardrobe()
+	var hat_ok := true
+	for d in [Vector2.DOWN, Vector2.UP, Vector2.RIGHT, Vector2.LEFT]:
+		player._since_attack = 9.0
+		player._update_visual(0.016, d)
+		player._place_hat()
+		var ears_tex: Texture2D = CatHero.ears(Game.gender)[player._frame_set][player._frame_idx]
+		if not player._ears.visible or player._ears.texture != ears_tex or player._ears.flip_h != player.spr.flip_h or player._hat.flip_h != player.spr.flip_h:
+			hat_ok = false
+	var stand_x: float = player._hat.position.x
+	player._dash_t = 0.1
+	player._dash_dir = Vector2.RIGHT
+	player._update_visual(0.016, Vector2.ZERO)
+	player._place_hat()
+	var dash_hat: Vector2 = player._hat.position
+	player._dash_t = 0.0
+	var hat_dyed: bool = Wardrobe.hat_texture("hat_wizard", String(Game.combat["gear"]["dyes"].keys()[0])).get_image().get_data() != Wardrobe.hat_texture("hat_wizard").get_image().get_data()
+	Game.armor_look = keep[0]
+	Game.gender = keep[1]
+	Game.hair_dye = keep[2]
+	Game.cloth_dye = keep[3]
+	Game.hat = keep[4]
+	Game.hat_show = keep[5]
+	player.refresh_look()
+	player.refresh_wardrobe()
+	_check("cat_all_views", bad.is_empty(), "%d칸 검사 · 문제 %s" % [n_checked, str(bad.slice(0, 6))])
+	_check("cat_hdr_safe", brightest <= 0.951, "고양이 그림 가장 밝은 채널 %.3f (0.95 이하)" % brightest)
+	_check("cat_hat_ears", hat_ok and dash_hat.x > stand_x + 3.0 and hat_dyed, "귀 겹침 %s · 대시 모자 x %.0f→%.0f · 모자 염색 %s" % [hat_ok, stand_x, dash_hat.x, hat_dyed])
+	# ---- 하보크 쇼크 연사: 0.14초에 잠금이 풀려 다시 쓸 수 있고, 높이는 쌓이지 않으며 균열은 동시에 2개까지
+	Game.advanced = true
+	Game.switch_class("greatsword")
+	player.refresh_loadout()
+	Game.cheat["no_cd"] = true
+	var home := player.global_position
+	player.test_aim = home
+	player._skill_lock = 0.0
+	var c0: int = player.skill_casts
+	var max_up := 0.0
+	var max_fields := 0
+	player._skill()
+	var lock0: float = player._skill_lock
+	var waited := 0.0
+	while player._skill_lock > 0.0 and waited < 0.6:      # 역경직(time_scale)이 끼어도 잠금이 실제로 풀리는지 본다
+		await _wait(0.02)
+		waited += 0.02
+	var unlock_t: float = lock0 if player._skill_lock <= 0.0 else -1.0
+	await _wait(0.25)
+	for i in 8:
+		player._skill_lock = maxf(player._skill_lock, 0.0)
+		player._skill()
+		for j in 16:
+			await _wait(0.01)
+			max_up = maxf(max_up, -player.z_lift)
+			max_fields = maxi(max_fields, get_tree().get_nodes_in_group("skill_fields").filter(func(f) -> bool: return is_instance_valid(f) and f.kind == "lava").size())
+	var spam_casts: int = player.skill_casts - c0
+	await _wait(0.4)
+	var z_end: float = player.z_lift
+	# 선입력: 잠금 중에 누른 우클릭(0.12초 버퍼)이 풀리는 순간 나간다
+	player.can_move = true
+	player._skill()
+	await _wait(0.03)
+	var c1: int = player.skill_casts
+	player._skill_buf = player.SKILL_BUFFER
+	for i in 30:
+		await _wait(0.01)
+		if player.skill_casts > c1:
+			break
+	var buffered: bool = player.skill_casts > c1
+	player.can_move = false
+	await _wait(0.4)
+	Game.cheat["no_cd"] = false
+	player.test_aim = Vector2.INF
+	_check("havoc_fast_unlock", is_equal_approx(unlock_t, 0.14), "잠금 %.2f초 → 풀림 %s(기다린 %.2f초)" % [lock0, unlock_t > 0.0, waited])
+	_check("havoc_spam_stable", spam_casts == 9 and max_up <= 26.5 and is_zero_approx(z_end) and is_zero_approx(player.look.position.y) and max_fields <= 2,
+		"연사 %d번 · 최고 높이 %.1f · 균열 최대 %d개 · 끝 높이 %.1f" % [spam_casts, max_up, max_fields, z_end])
+	_check("skill_input_buffer", buffered, "잠금 중 선입력 → 풀리자마자 시전 %s" % buffered)
+	get_tree().call_group("skill_fields", "queue_free")
+	player.can_move = true
+
+
+## 그림의 가장 밝은 채널·평균 명도
+func _tex_light(path: String) -> Vector2:
+	var tex: Texture2D = load(path)
+	if tex == null:
+		return Vector2(-1, -1)
+	var img := tex.get_image()
+	if img.is_compressed():
+		img.decompress()
+	var mx := 0.0
+	var sum := 0.0
+	var n := 0
+	var step := maxi(1, img.get_width() / 96)
+	for y in range(0, img.get_height(), step):
+		for x in range(0, img.get_width(), step):
+			var c := img.get_pixel(x, y)
+			if c.a > 0.5:
+				mx = maxf(mx, maxf(c.r, maxf(c.g, c.b)))
+				sum += c.v
+				n += 1
+	return Vector2(mx, sum / maxf(1.0, n))
+
+
+static func _max_ch(c: Color) -> float:
+	return maxf(c.r, maxf(c.g, c.b))
+
+
+## 밝은 테마 자가 검사: ① 액트별 밝은 타일·바탕(0.95 이하) · 어두운 암전 없음 ② HDR 분리(바탕·UI는 0.95 이하, 가산 이펙트만 1.05 넘게)
+## ③ 캐주얼 UI(크림 창·로열 블루 제목 띠·진한 글씨·쫀득 버튼)와 고양이 프로필 HUD
+func _sunny_ui_selftest() -> void:
+	# ---- ① 액트 테마
+	var bad: Array = []
+	var names: Array = []
+	for act in Game.stages["acts"]:
+		names.append(String(act["name"]))
+		for key in ["floor", "floor_alt", "wall", "wall_broken"]:
+			if not act["tiles"].has(key):
+				bad.append("%s %s 없음" % [act["id"], key])
+				continue
+			var lv := _tex_light(String(act["tiles"][key]))
+			if lv.x < 0.0 or lv.x > 0.951 or (key.begins_with("floor") and lv.y < 0.45):
+				bad.append("%s %s 최대 %.2f 평균 %.2f" % [act["id"], key, lv.x, lv.y])
+	var dr: Dictionary = (load("res://scripts/DungeonRun.gd") as GDScript).get_script_constant_map()
+	for c in dr["BG"] + dr["CHASM"]:
+		if _max_ch(c) > 0.951 or c.v < 0.3:
+			bad.append("바탕색 %s" % str(c))
+	var src := FileAccess.get_file_as_string("res://scripts/DungeonRun.gd")
+	var no_dark: bool = dr["SUNNY"] and not src.contains("CanvasModulate.new()")
+	_check("sunny_act_themes", bad.is_empty() and no_dark and names == ["햇살 초원 유적", "황금 사암 협곡", "천공의 황금 성역"],
+		"%s · 암전 없음 %s · 문제 %s" % [" / ".join(names), no_dark, str(bad.slice(0, 4))])
+	# ---- ② HDR 분리
+	var town_l := _tex_light("res://assets/maps/town_plaza_sunny.png")
+	var title_l := _tex_light("res://assets/ui/title_sunny.png")
+	var mon_l := _tex_light(String(Game.stages["monsters"].values()[0]["sprites"][0])) if Game.stages.has("monsters") else Vector2(0.9, 0.5)
+	var ui_cols: Array = [Game.CREAM, Game.CREAM_HI, Game.ROYAL, Game.GOLD_EDGE, Game.TEXT_OUTLINE, Game.panel_style().bg_color, Game.panel_style(Color.WHITE, Color.WHITE).bg_color]
+	for kind in ["plain", "primary", "on"]:
+		for stt in ["normal", "hover", "pressed"]:
+			ui_cols.append(Game.button_style(kind, stt).bg_color)
+	var ui_max := 0.0
+	for c in ui_cols:
+		ui_max = maxf(ui_max, _max_ch(c))
+	var fx := CombatFx.spawn(self, "core", {"pos": player.position, "radius": 20.0, "color": Color(1, 0.6, 0.3), "dur": 0.1})
+	var add_fx: bool = fx.material is CanvasItemMaterial and (fx.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD
+	var env: Environment = Game.world_env.environment
+	var hdr_on: bool = bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d", false)) and env.glow_enabled and env.glow_hdr_threshold >= 1.049
+	_check("hdr_split", hdr_on and add_fx and town_l.x <= 0.951 and title_l.x <= 0.951 and mon_l.x <= 0.951 and ui_max <= 0.951,
+		"HDR %s · 이펙트 가산 %s · 마을 %.2f · 제목 %.2f · 몬스터 %.2f · UI %.2f (0.95 이하) · 임계 %.2f" % [hdr_on, add_fx, town_l.x, title_l.x, mon_l.x, ui_max, env.glow_hdr_threshold])
+	# ---- ③ UI: 시설 창 6종 + 캐릭터 창
+	var ui_bad: Array = []
+	for kind in ["inventory", "character", "wardrobe", "forge", "furnace", "alchemy", "board"]:
+		var ui: Node = _open_ui(kind)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if ui == null or not ui is UiPanel:
+			ui_bad.append("%s 안 열림" % kind)
+			continue
+		var up := ui as UiPanel
+		if up.frame_panel == null or up.header_band == null or up.header_labels.is_empty():
+			ui_bad.append("%s 제목 띠 %s/%s/%d" % [kind, up.frame_panel != null, up.header_band != null, up.header_labels.size()])
+		elif (up.frame_panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.v < 0.8:
+			ui_bad.append("%s 창 바탕이 어둡다" % kind)
+		var light_text := 0
+		var unhooked := 0
+		for n in up.root.find_children("*", "Label", true, false) + up.root.find_children("*", "Button", true, false):
+			var c := n as Control
+			if not c.is_visible_in_tree():
+				continue
+			if c is Button and not c.has_meta("ui_hooked"):
+				unhooked += 1
+			if not c.has_meta("ui_keep") and c is Label and c.get_theme_color("font_color").v > 0.62 and c.get_theme_color("font_color").a > 0.3:
+				light_text += 1
+		if light_text > 0 or unhooked > 0:
+			ui_bad.append("%s 밝은 글씨 %d · 움직임 없는 버튼 %d" % [kind, light_text, unhooked])
+		up.close()
+		await get_tree().process_frame
+	# 쫀득 버튼: 누르면 작아졌다가 놓으면 제자리로
+	var b := Button.new()
+	b.text = "검사"
+	b.position = Vector2(300, 200)
+	b.size = Vector2(60, 20)
+	hud.add_child(b)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	b.button_down.emit()
+	await _wait(0.07)
+	var pressed_k := b.scale.x
+	b.button_up.emit()
+	await _wait(0.45)
+	var back_k := b.scale.x
+	var hooked: bool = b.has_meta("ui_hooked")
+	b.queue_free()
+	_check("casual_ui_windows", ui_bad.is_empty(), "7개 창 · 문제 %s" % str(ui_bad.slice(0, 4)))
+	_check("ui_button_bounce", hooked and pressed_k < 0.97 and absf(back_k - 1.0) < 0.02, "눌림 %.2f → 놓음 %.2f" % [pressed_k, back_k])
+	# 프로필 HUD: 고양이 얼굴 액자 + 루비 체력 + 사파이어 자원 + 금화
+	await get_tree().process_frame
+	player.hp = Game.max_hp() * 0.5
+	phud._update_profile()
+	var face_ok: bool = phud.face != null and phud.face.texture is AtlasTexture and (phud.face.texture as AtlasTexture).atlas == CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
+	var hp_ok := absf(phud.hp_k - clampf(player.hp / Game.max_hp(), 0.0, 1.0)) < 0.02
+	var gold_in := Rect2(phud.PROFILE).has_point(phud._gold_l.position + Vector2(4, 6))
+	player.hp = Game.max_hp()
+	_check("cat_profile_hud", phud.profile_card != null and face_ok and hp_ok and gold_in and phud.mp_k >= 0.0,
+		"얼굴 %s · 체력 %.2f · 자원 %.2f · 금화 카드 안 %s · 칠한 UI %d개 · 쫀득 버튼 %d개" % [face_ok, phud.hp_k, phud.mp_k, gold_in, Game.ui_styled, Game.ui_bounced])
 
 
 ## 검사용 허수아비(죽지 않고 맞은 피해만 알려 준다)

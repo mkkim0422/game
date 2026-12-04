@@ -5,7 +5,10 @@ extends Node2D
 ## 맨 끝 보스 방을 비우면 정산 후 마을로 돌아간다. 죽어도 마을로 돌아간다.
 
 const CELL := DungeonGenerator.CELL
-const BG := [Color(0.035, 0.05, 0.05), Color(0.06, 0.035, 0.03), Color(0.04, 0.025, 0.07)]
+## 밝은 동화풍(햇살 초원 · 황금 사암 협곡 · 천공의 성역). 바탕·타일·소품 색은 0.95 이하(HDR 글로우 임계 1.05에 번지지 않게)
+const BG := [Color(0.42, 0.62, 0.34), Color(0.8, 0.6, 0.42), Color(0.6, 0.78, 0.92)]
+const SUNNY := true            # 어두운 암전(CanvasModulate)·점광원을 쓰지 않는다. 빛나는 것은 가산 혼합 스킬 이펙트·오라뿐
+const CHASM := [Color(0.3, 0.62, 0.78), Color(0.26, 0.72, 0.7), Color(0.66, 0.84, 0.95)]      # 연못 · 오아시스 · 하늘 틈
 const STEP := DungeonGenerator.STEP
 const STAIRS := preload("res://assets/tiles/biome_prop_r0_c0.png")
 const CHEST := preload("res://assets/tiles/biome_prop_r1_c2.png")
@@ -131,6 +134,8 @@ func _ready() -> void:
 	_tex = {"floor": load(act["tiles"]["floor"]), "wall": load(act["tiles"]["wall"])}
 	if act["tiles"].has("wall_broken"):
 		_tex["broken"] = load(act["tiles"]["wall_broken"])
+	if act["tiles"].has("floor_alt"):
+		_tex["alt"] = load(act["tiles"]["floor_alt"])
 	for key in _tex:
 		_used[key] = Rect2(_tex[key].get_image().get_used_rect())      # 타일 그림은 96칸 안에 여백이 있어 그 안쪽만 쓴다
 	# 발밑 기준 Y-정렬: 위쪽(뒤)에 선 것이 먼저 그려져 앞에 선 적·석상에 가려진다
@@ -289,21 +294,22 @@ func _draw_tiles() -> void:
 	var cells: Dictionary = layout["cells"]
 	for c in cells:
 		var p := Vector2(c) * CELL
-		tiles.draw_texture_rect_region(_tex["floor"], Rect2(p, Vector2(CELL, CELL)), _used["floor"])
-		if _wall_cells.has(c + Vector2i(0, -1)):     # 벽 바로 아래 바닥에는 그림자
-			for i in 6:
-				tiles.draw_rect(Rect2(p, Vector2(CELL, 34 - i * 5)), Color(0, 0, 0, 0.12))
+		var fk := "alt" if _tex.has("alt") and absi(c.x * 5 + c.y * 11 + (c.x * c.y) % 7) % 4 == 0 else "floor"      # 잔디·모래·문장 칸을 섞는다
+		tiles.draw_texture_rect_region(_tex[fk], Rect2(p, Vector2(CELL, CELL)), _used[fk])
+		if _wall_cells.has(c + Vector2i(0, -1)):     # 벽 바로 아래 바닥에는 옅은 그늘(낮 햇살이라 짧고 푸르스름하게)
+			for i in 5:
+				tiles.draw_rect(Rect2(p, Vector2(CELL, 26 - i * 5)), Color(0.1, 0.16, 0.3, 0.06))
 		if _wall_cells.has(c + Vector2i(-1, 0)):
 			for i in 3:
-				tiles.draw_rect(Rect2(p, Vector2(16 - i * 5, CELL)), Color(0, 0, 0, 0.1))
+				tiles.draw_rect(Rect2(p, Vector2(14 - i * 4, CELL)), Color(0.1, 0.16, 0.3, 0.05))
 	for c in _wall_cells:
 		var key := "wall"
 		if _tex.has("broken") and absi(c.x * 7 + c.y * 13) % 6 == 0:
 			key = "broken"
-		tiles.draw_rect(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), BG[int(st["act"]) - 1].lightened(0.09))
+		tiles.draw_rect(Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), BG[int(st["act"]) - 1])
 		tiles.draw_texture_rect_region(_tex[key], Rect2(Vector2(c) * CELL, Vector2(CELL, CELL)), _used[key])
-		if layout["cells"].has(c + Vector2i(0, 1)):      # 바닥과 맞닿은 벽 아랫변은 어둡게 눌러 높이감을 준다
-			tiles.draw_rect(Rect2(Vector2(c) * CELL + Vector2(0, CELL - 6), Vector2(CELL, 6)), Color(0, 0, 0, 0.45))
+		if layout["cells"].has(c + Vector2i(0, 1)):      # 바닥과 맞닿은 벽 아랫변은 살짝 눌러 높이감을 준다
+			tiles.draw_rect(Rect2(Vector2(c) * CELL + Vector2(0, CELL - 5), Vector2(CELL, 5)), Color(0.18, 0.12, 0.16, 0.3))
 	_draw_geo()
 	_draw_props()
 
@@ -650,41 +656,34 @@ func _draw_geo() -> void:
 		var g: Dictionary = room["geo"]
 		# 높은 바닥은 밝게, 낮은 바닥은 어둡게
 		for plat in g["high"]:
-			_floor_patch(plat, Color(1.38, 1.38, 1.46))
+			_floor_patch(plat, Color(1.0, 1.0, 1.0))      # 1.0을 넘기면 HDR 글로우로 번진다(밝은 타일이 0.95라 높은 단은 그대로, 낮은 단만 어둡게)
 			_shade_right(Rect2(plat.position + Vector2(0, 12), plat.size + Vector2(0, STEP)), 26.0, 0.14)
 		for low in g["low"]:
-			_floor_patch(low, Color(0.66, 0.66, 0.73))
+			_floor_patch(low, Color(0.8, 0.82, 0.88))
 			for i in 5:      # 서쪽 난간이 드리우는 그늘
 				tiles.draw_rect(Rect2(low.position.x + 4, low.position.y + STEP, 24.0 * (1.0 - i / 5.0), low.size.y - STEP), Color(0, 0, 0, 0.09))
-		# 구덩이: 1지역 심연 틈 · 2지역 용암 강 · 3지역 공허 균열
+		# 구덩이: 1막 맑은 연못 · 2막 청록 오아시스 · 3막 구름이 흐르는 하늘 틈
 		for ch in g["chasm"]:
-			if a == 2:
-				tiles.draw_rect(ch.grow(9.0), Color(1.0, 0.4, 0.1, 0.09))
-			tiles.draw_rect(ch.grow(3.0), Color(0.02, 0.02, 0.03, 0.95))
-			tiles.draw_rect(ch, [Color(0.015, 0.025, 0.05), Color(0.78, 0.25, 0.04), Color(0.05, 0.01, 0.1)][a - 1])
-			if a == 2:
-				var lr := Rect2(LAVA.get_image().get_used_rect())
-				var x: float = ch.position.x + 6.0
-				while x < ch.end.x - 6.0:
-					var y: float = ch.position.y + 14.0
-					while y < ch.end.y - 4.0:
-						var d := Rect2(x, y, minf(32.0, ch.end.x - 6.0 - x), minf(26.0, ch.end.y - 4.0 - y))
-						tiles.draw_texture_rect_region(LAVA, d, lr)
-						y += 26.0
-					x += 32.0
-			else:
-				for i in 3:
-					tiles.draw_rect(ch.grow(-8.0 - i * 8.0), Color(0.2, 0.35, 0.55, 0.05) if a == 1 else Color(0.45, 0.15, 0.8, 0.07))
-				if a == 3:
-					for i in int(ch.get_area() / 600.0):
-						var hsh := absi(int(ch.position.x) * 31 + int(ch.position.y) * 17 + i * 7919)
-						tiles.draw_rect(Rect2(ch.position + Vector2(6 + hsh % int(ch.size.x - 12), 16 + (hsh / 97) % int(ch.size.y - 22)), Vector2(1 + i % 2, 1 + i % 2)), Color(0.85, 0.7, 1.0, 0.75))
-			for i in 4:      # 건너편 벽이 아래로 꺼지는 면
-				tiles.draw_rect(Rect2(ch.position.x, ch.position.y, ch.size.x, 18.0 - i * 4.0), Color(0, 0, 0, 0.3))
-			for i in 3:
-				tiles.draw_rect(Rect2(ch.position.x, ch.position.y, 9.0 - i * 3.0, ch.size.y), Color(0, 0, 0, 0.25))
-			tiles.draw_rect(Rect2(ch.position.x - 3, ch.position.y - 3, ch.size.x + 6, 2), Color(1, 1, 1, 0.2))
-			tiles.draw_rect(Rect2(ch.position.x - 3, ch.position.y - 3, 2, ch.size.y + 6), Color(1, 1, 1, 0.14))
+			var water: Color = CHASM[a - 1]
+			tiles.draw_rect(ch.grow(3.0), Color(0.36, 0.26, 0.22, 0.9) if a != 3 else Color(0.9, 0.78, 0.42))      # 물가 흙 둔덕 / 금테
+			tiles.draw_rect(ch, water)
+			for i in 3:      # 가장자리일수록 얕고 밝게
+				tiles.draw_rect(ch.grow(-6.0 - i * 7.0), water.darkened(0.06 * (i + 1)))
+			var hsh0 := absi(int(ch.position.x) * 31 + int(ch.position.y) * 17)
+			for i in int(ch.get_area() / 900.0):
+				var hsh := hsh0 + i * 7919
+				var at: Vector2 = ch.position + Vector2(8 + hsh % maxi(1, int(ch.size.x - 20)), 10 + (hsh / 97) % maxi(1, int(ch.size.y - 20)))
+				if a == 1 and i % 3 == 0:      # 연잎
+					tiles.draw_circle(at, 5.0, Color(0.36, 0.66, 0.34))
+					tiles.draw_circle(at + Vector2(1, -1), 1.5, Color(0.92, 0.6, 0.72))
+				elif a == 3:      # 흐르는 구름
+					tiles.draw_circle(at, 7.0, Color(0.95, 0.95, 0.95, 0.85))
+					tiles.draw_circle(at + Vector2(7, 2), 5.0, Color(0.95, 0.95, 0.95, 0.85))
+				else:      # 물결 반짝임
+					tiles.draw_rect(Rect2(at, Vector2(6, 1)), Color(0.85, 0.95, 0.95, 0.7))
+			for i in 3:      # 건너편 둑이 드리우는 그늘
+				tiles.draw_rect(Rect2(ch.position.x, ch.position.y, ch.size.x, 12.0 - i * 4.0), Color(0.1, 0.2, 0.35, 0.12))
+			tiles.draw_rect(Rect2(ch.position.x - 3, ch.position.y - 3, ch.size.x + 6, 2), Color(0.95, 0.92, 0.8, 0.5))
 		# 절벽 면: 벽 타일 윗부분을 잘라 세우고, 그 아래로 짙은 그림자
 		for face in g["faces"]:
 			var x2: float = face.position.x
@@ -708,12 +707,12 @@ func _draw_geo() -> void:
 		for sd in g["stairs"]:
 			var s: Rect2 = sd["rect"]
 			if sd["dir"] == "v":
-				tiles.draw_rect(s.grow_individual(2, 0, 2, 0), Color(0.05, 0.04, 0.04, 0.9))
+				tiles.draw_rect(s.grow_individual(2, 0, 2, 0), Color(0.36, 0.28, 0.24, 0.9))
 				tiles.draw_texture_rect_region(STAIRS, s, sr)
 				for i in 4:
 					tiles.draw_rect(Rect2(s.position.x, s.position.y + i * s.size.y / 4.0, s.size.x, 1), Color(1, 1, 1, 0.22))
 			else:
-				tiles.draw_rect(s.grow_individual(0, 2, 0, 2), Color(0.05, 0.04, 0.04, 0.9))
+				tiles.draw_rect(s.grow_individual(0, 2, 0, 2), Color(0.36, 0.28, 0.24, 0.9))
 				_draw_turned(STAIRS, s, sr)
 				for i in 4:
 					tiles.draw_rect(Rect2(s.position.x + i * s.size.x / 4.0, s.position.y, 1, s.size.y), Color(1, 1, 1, 0.22))
@@ -744,10 +743,10 @@ func _draw_geo() -> void:
 						py += 16.0
 		# 다리: 아래로 그림자를 먼저 깔고 널판을 얹는다
 		var br := Rect2(BRIDGE.get_image().get_used_rect())
-		var tint: Color = [Color.WHITE, Color(0.72, 0.68, 0.7), Color(0.72, 0.68, 0.98)][a - 1]
+		var tint: Color = [Color(0.95, 0.92, 0.86), Color(0.95, 0.85, 0.75), Color(0.92, 0.9, 0.95)][a - 1]
 		for bd in g["bridges"]:
 			var b2: Rect2 = bd["rect"]
-			tiles.draw_rect(Rect2(b2.position + Vector2(3, 6), b2.size), Color(0, 0, 0, 0.5))
+			tiles.draw_rect(Rect2(b2.position + Vector2(3, 6), b2.size), Color(0.1, 0.2, 0.35, 0.25))
 			if bd["dir"] == "h":
 				tiles.draw_texture_rect_region(BRIDGE, b2, br, tint)
 			else:
@@ -777,13 +776,13 @@ func _prop(room: Dictionary, name: String, base: Vector2, size: float, h: int) -
 	if not _prop_ok(room, base):
 		return
 	if name == "rubble":
-		var stone: Color = [Color(0.42, 0.47, 0.43), Color(0.4, 0.3, 0.27), Color(0.34, 0.3, 0.46)][int(st["act"]) - 1]
+		var stone: Color = [Color(0.78, 0.76, 0.66), Color(0.82, 0.58, 0.42), Color(0.86, 0.86, 0.92)][int(st["act"]) - 1]
 		for i in 4:
 			var o := Vector2(((h >> (i * 3)) % 22) - 11, -((h >> (i * 2 + 1)) % 7))
 			var sz := Vector2(5 + (h >> i) % 6, 4 + (h >> (i + 2)) % 4)
 			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y) + Vector2(1, 2), sz), Color(0, 0, 0, 0.4))
 			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y), sz), stone.darkened(0.1 * (i % 3)))
-			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y), Vector2(sz.x, 1)), stone.lightened(0.3))
+			tiles.draw_rect(Rect2(base + o - Vector2(0, sz.y), Vector2(sz.x, 1)), stone.lightened(0.12))
 		return
 	if not _props.has(name):
 		_props[name] = load("res://assets/tiles/biome_prop_%s.png" % name)
@@ -909,27 +908,22 @@ func _light(pos: Vector2, color: Color, radius: float, energy: float) -> PointLi
 	l.position = pos
 	l.enabled = false          # 가까운 것만 _update_lights가 켠다(한 그림에 닿는 광원 수 제한)
 	add_child(l)
+	if SUNNY:      # 밝은 낮 테마: 점광원은 더하기라 0.95 바닥을 1.05 넘게 밀어 하얗게 번진다 → 만들되 켜지 않는다
+		l.visible = false
+		return l
 	_lights.append({"node": l, "e": energy, "speed": randf_range(2.0, 4.5), "phase": randf() * TAU})
 	return l
 
 
 func _build_atmosphere() -> void:
 	var a := int(st["act"])
-	# 전체를 살짝 어둡게 눌러 광원 주변이 살아나게 한다
-	var cm := CanvasModulate.new()
-	cm.color = [Color(0.8, 0.84, 0.86), Color(0.86, 0.79, 0.77), Color(0.8, 0.78, 0.9)][a - 1]
-	add_child(cm)
-	var hero := _light(Vector2(0, -12), Color(1.0, 0.97, 0.9), 120.0, 0.45)       # 주인공 주변은 원래 밝기로
-	remove_child(hero)
-	player.add_child(hero)
-	hero.enabled = true
-	_lights.pop_back()
-	var warm: Color = [Color(1.0, 0.62, 0.25), Color(1.0, 0.5, 0.18), Color(0.7, 0.45, 1.0)][a - 1]
+	# 밝은 낮 테마: 화면 전체를 누르던 암전(CanvasModulate)과 주인공 조명은 쓰지 않는다
+	var warm: Color = [Color(0.95, 0.62, 0.25), Color(0.95, 0.55, 0.2), Color(0.95, 0.8, 0.35)][a - 1]
 	for room in rooms:
 		# 횃불: 북쪽 벽에 두 칸에 하나꼴
 		var cr: Rect2i = room["cells"]
 		for cx in range(cr.position.x, cr.end.x):
-			if (cx - cr.position.x) % 2 == 0 and _wall_cells.has(Vector2i(cx, cr.position.y - 1)):
+			if a != 1 and (cx - cr.position.x) % 2 == 0 and _wall_cells.has(Vector2i(cx, cr.position.y - 1)):      # 1막 초원엔 횃불이 없다(2막 화로 · 3막 금빛 화로)
 				var t := Torch.new()
 				t.color = warm
 				t.position = Vector2(cx + 0.5, cr.position.y) * CELL + Vector2(0, -26)
@@ -950,33 +944,112 @@ func _build_atmosphere() -> void:
 			for pd in g["pillars"]:
 				if pd["type"] == "crystal":
 					_light(pd["pos"] + Vector2(0, -22), Color(0.7, 0.45, 1.0), 76.0, 0.75)
-	# 화면 맨 위에 떠다니는 입자: 지하묘지 포자 · 용광로 상승 불티 · 첨탑 빛가루
+	# 화면 맨 위에 떠다니는 입자: 1막 햇살 먼지 + 나비 · 2막 반짝이는 모래·청록 마력 · 3막 금빛 빛가루 + 발밑을 흐르는 구름
 	hud.layer = 5
 	var layer := CanvasLayer.new()
 	layer.layer = 2
+	layer.name = "Ambient"
 	add_child(layer)
 	var ps := CPUParticles2D.new()
+	ps.name = "Motes"
 	ps.position = Vector2(320, 180)
 	ps.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	ps.emission_rect_extents = Vector2(340, 200)
-	ps.amount = [44, 60, 52][a - 1]
-	ps.lifetime = [7.0, 4.5, 6.0][a - 1]
+	ps.amount = [36, 44, 52][a - 1]
+	ps.lifetime = [7.0, 5.5, 6.0][a - 1]
 	ps.preprocess = ps.lifetime
-	ps.direction = Vector2(0.3, -1)
-	ps.spread = [180.0, 25.0, 180.0][a - 1]
-	ps.gravity = [Vector2(2, -3), Vector2(3, -30), Vector2(0, -6)][a - 1]
-	ps.initial_velocity_min = [3.0, 8.0, 2.0][a - 1]
-	ps.initial_velocity_max = [9.0, 20.0, 7.0][a - 1]
+	ps.direction = Vector2(0.4, -1)
+	ps.spread = [180.0, 60.0, 180.0][a - 1]
+	ps.gravity = [Vector2(3, -2), Vector2(9, -4), Vector2(0, -6)][a - 1]
+	ps.initial_velocity_min = [2.0, 6.0, 2.0][a - 1]
+	ps.initial_velocity_max = [7.0, 14.0, 7.0][a - 1]
 	ps.scale_amount_min = 1.0
-	ps.scale_amount_max = [2.4, 2.0, 2.2][a - 1]
-	ps.color = [Color(0.78, 0.95, 0.7), Color(1.0, 0.55, 0.15), Color(0.85, 0.72, 1.0)][a - 1]
+	ps.scale_amount_max = [2.4, 1.8, 2.2][a - 1]
+	ps.color = [Color(0.95, 0.92, 0.62), Color(0.55, 0.92, 0.88), Color(0.95, 0.85, 0.45)][a - 1]
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1, 1, 1, 0))
-	ramp.add_point(0.25, Color(1, 1, 1, [0.4, 0.85, 0.7][a - 1]))
-	ramp.add_point(0.7, Color(1, 1, 1, [0.3, 0.6, 0.5][a - 1]))
+	ramp.add_point(0.25, Color(1, 1, 1, 0.7))
+	ramp.add_point(0.7, Color(1, 1, 1, 0.5))
 	ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0))
 	ps.color_ramp = ramp
 	layer.add_child(ps)
+	if a == 1:      # 나비: 날갯짓 2장 그림을 번갈아(좌우 폭이 줄었다 늘었다) 하며 천천히 떠다닌다
+		var bf := CPUParticles2D.new()
+		bf.name = "Butterflies"
+		bf.texture = _butterfly_tex()
+		bf.position = Vector2(320, 180)
+		bf.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		bf.emission_rect_extents = Vector2(330, 190)
+		bf.amount = 7
+		bf.lifetime = 9.0
+		bf.preprocess = 9.0
+		bf.direction = Vector2(1, -0.3)
+		bf.spread = 180.0
+		bf.gravity = Vector2.ZERO
+		bf.initial_velocity_min = 8.0
+		bf.initial_velocity_max = 16.0
+		bf.angular_velocity_min = 0.0
+		bf.scale_amount_min = 1.0
+		bf.scale_amount_max = 1.4
+		var wing := Curve.new()      # 날갯짓: 크기가 빠르게 들썩인다
+		for i in 21:
+			wing.add_point(Vector2(i / 20.0, 0.55 + 0.45 * absf(sin(i * 2.4))))
+		bf.scale_amount_curve = wing
+		var hues := Gradient.new()
+		hues.set_color(0, Color(0.95, 0.62, 0.78))
+		hues.add_point(0.35, Color(0.95, 0.86, 0.42))
+		hues.add_point(0.7, Color(0.6, 0.78, 0.95))
+		hues.set_color(hues.get_point_count() - 1, Color(0.95, 0.95, 0.92))
+		bf.color_initial_ramp = hues
+		layer.add_child(bf)
+	elif a == 3:      # 발밑을 흐르는 구름: 바닥 바로 위(캐릭터 뒤)에 반투명 흰 덩어리가 천천히 흘러간다
+		var cl := CPUParticles2D.new()
+		cl.name = "Clouds"
+		cl.texture = _cloud_tex()
+		cl.z_index = -2
+		cl.local_coords = false
+		cl.position = Vector2.ZERO
+		cl.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		var b := bounds()
+		cl.position = b.get_center()
+		cl.emission_rect_extents = b.size * 0.5
+		cl.amount = clampi(int(b.get_area() / 60000.0), 12, 60)
+		cl.lifetime = 14.0
+		cl.preprocess = 14.0
+		cl.direction = Vector2(1, 0.1)
+		cl.spread = 10.0
+		cl.gravity = Vector2.ZERO
+		cl.initial_velocity_min = 6.0
+		cl.initial_velocity_max = 12.0
+		cl.scale_amount_min = 1.5
+		cl.scale_amount_max = 3.0
+		var fade := Gradient.new()
+		fade.set_color(0, Color(0.95, 0.95, 0.95, 0))
+		fade.add_point(0.3, Color(0.95, 0.95, 0.95, 0.32))
+		fade.add_point(0.7, Color(0.95, 0.95, 0.95, 0.32))
+		fade.set_color(fade.get_point_count() - 1, Color(0.95, 0.95, 0.95, 0))
+		cl.color_ramp = fade
+		add_child(cl)
+
+
+func _butterfly_tex() -> Texture2D:
+	var img := Image.create(7, 5, false, Image.FORMAT_RGBA8)
+	for p in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(5, 0), Vector2i(6, 0), Vector2i(4, 1), Vector2i(5, 1), Vector2i(6, 1), Vector2i(5, 2),
+			Vector2i(1, 3), Vector2i(2, 3), Vector2i(4, 3), Vector2i(5, 3)]:
+		img.set_pixelv(p, Color(0.95, 0.95, 0.95))
+	for y in 5:
+		img.set_pixel(3, y, Color(0.25, 0.18, 0.2))
+	return ImageTexture.create_from_image(img)
+
+
+func _cloud_tex() -> Texture2D:
+	var img := Image.create(24, 12, false, Image.FORMAT_RGBA8)
+	for y in 12:
+		for x in 24:
+			var d := minf(Vector2(x - 8, y - 7).length() / 6.0, minf(Vector2(x - 15, y - 6).length() / 7.0, Vector2(x - 20, y - 8).length() / 4.0))
+			if d < 1.0:
+				img.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - d) * 2.0, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
 
 
 ## 가까운 광원 11개만 켜고 일렁이게 한다
@@ -2060,7 +2133,7 @@ func _result_panel(title: String, color: Color, lines: Array) -> void:
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_overlay)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0.03, 0.6)
+	dim.color = Color(0.32, 0.24, 0.16, 0.4)      # 밝은 테마: 따뜻한 옅은 베일
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(dim)
 	var panel := PanelContainer.new()
@@ -2106,10 +2179,10 @@ func _leave() -> void:
 # ---------------------------------------------------------------- HUD
 func _build_hud() -> void:
 	var title := Game.label("%s  %s" % [_stage_code(), st["name"]], 12, Game.GOLD)
-	title.position = Vector2(8, 5)
+	title.position = Vector2(186, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
 	hud.add_child(title)
 	_info_l = Game.label("", 12, Color(0.72, 0.9, 1.0))
-	_info_l.position = Vector2(8, 19)
+	_info_l.position = Vector2(186, 19)
 	hud.add_child(_info_l)
 	var back := ColorRect.new()
 	back.color = Color(0, 0, 0, 0.6)
@@ -2129,6 +2202,8 @@ func _build_hud() -> void:
 	_hp_l = Game.label("", 12, Color.WHITE)
 	_hp_l.position = Vector2(134, 34)
 	hud.add_child(_hp_l)
+	for old in [back, _hp_fill, _shield_fill, _hp_l]:      # 예전 체력 바: 값은 계속 맞추되 보이지 않는다(프로필 카드가 대신)
+		old.visible = false
 
 	_bless_l = Game.label("", 12, Color(0.6, 0.95, 1.0))
 	_bless_l.position = Vector2(440, 132)
@@ -2181,7 +2256,7 @@ func _build_hud() -> void:
 	keys.position = Vector2(8, 320)
 	hud.add_child(keys)
 	phud = PlayerHud.new()
-	phud.gold_pos = Vector2(560, 114)
+	phud.player = player      # 프로필 카드(고양이 얼굴·체력·자원·골드)
 	phud.log_bottom = 318.0
 	phud.extra_gold = func() -> int: return _gold_found
 	hud.add_child(phud)

@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/TownPlaza.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/maps/town_plaza_v2.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/maps/town_plaza_sunny.png" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="3"]
 [ext_resource type="Script" path="res://scripts/ShakeCamera.gd" id="4"]
 

@@ -1,0 +1,102 @@
+{
+ "frames": [
+  "down_idle0",
+  "down_idle1",
+  "down_walk0",
+  "down_walk1",
+  "up_idle0",
+  "up_idle1",
+  "up_walk0",
+  "up_walk1",
+  "side_idle0",
+  "side_idle1",
+  "side_walk0",
+  "side_walk1",
+  "attack0",
+  "attack1",
+  "dash0",
+  "dash1",
+  "jump_down",
+  "jump_up",
+  "jump_side"
+ ],
+ "cell": 48,
+ "head": {
+  "down_idle0": [
+   0,
+   0
+  ],
+  "down_idle1": [
+   0,
+   0
+  ],
+  "down_walk0": [
+   0,
+   0
+  ],
+  "down_walk1": [
+   0,
+   0
+  ],
+  "up_idle0": [
+   0,
+   0
+  ],
+  "up_idle1": [
+   0,
+   0
+  ],
+  "up_walk0": [
+   0,
+   0
+  ],
+  "up_walk1": [
+   0,
+   0
+  ],
+  "side_idle0": [
+   1,
+   0
+  ],
+  "side_idle1": [
+   1,
+   0
+  ],
+  "side_walk0": [
+   1,
+   0
+  ],
+  "side_walk1": [
+   1,
+   0
+  ],
+  "attack0": [
+   0,
+   0
+  ],
+  "attack1": [
+   2,
+   0
+  ],
+  "dash0": [
+   6,
+   5
+  ],
+  "dash1": [
+   6,
+   5
+  ],
+  "jump_down": [
+   0,
+   0
+  ],
+  "jump_up": [
+   0,
+   0
+  ],
+  "jump_side": [
+   1,
+   0
+  ]
+ }
+}

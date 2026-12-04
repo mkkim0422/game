@@ -153,8 +153,35 @@ static func _paint(id: String, move: Callable) -> Texture2D:
 			var px := to.x + 1
 			var py := to.y + 1
 			if px >= 0 and py >= 0 and px < img.get_width() and py < img.get_height():
-				img.set_pixel(px, py, c)
+				img.set_pixel(px, py, pop(c))
+	_outline(img)
 	return ImageTexture.create_from_image(img)
+
+
+## 밝은 필드용 색 보정: 채도를 올리고 어두운 곳을 살짝 들되 0.95를 넘지 않는다(HDR 글로우 임계 1.05)
+static func pop(c: Color) -> Color:
+	if c.v < 0.14:      # 원래 외곽선·눈은 그대로
+		return c
+	var out := Color.from_hsv(c.h, clampf(c.s * 1.2 + 0.04, 0.0, 1.0), clampf(0.08 + c.v * 0.96, 0.0, 0.95), c.a)
+	return Color(minf(out.r, 0.95), minf(out.g, 0.95), minf(out.b, 0.95), out.a)
+
+
+## 둘레 1px 진한 자주빛 외곽선(밝은 바닥 위에서 윤곽이 또렷하게)
+static func _outline(img: Image) -> void:
+	var w := img.get_width()
+	var h := img.get_height()
+	var add: Array = []
+	for y in h:
+		for x in w:
+			if img.get_pixel(x, y).a > 0.1:
+				continue
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(x, y) + o
+				if q.x >= 0 and q.y >= 0 and q.x < w and q.y < h and img.get_pixelv(q).a > 0.5:
+					add.append(Vector2i(x, y))
+					break
+	for p2 in add:
+		img.set_pixelv(p2, Color(0.21, 0.13, 0.16))
 
 
 static func _same(x: int, y: int, _c: String) -> Vector2i:

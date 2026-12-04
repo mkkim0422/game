@@ -86,9 +86,8 @@ func refresh() -> void:
 	clear(_body)
 	# ---- 왼쪽: 미리 보기(4배)
 	box(Rect2(20, 36, 216, 216), Color(0.4, 0.36, 0.3), Color(0.08, 0.08, 0.11, 0.95), _body)
-	var tex: Texture2D = load("res://assets/sprites/hero/hero_%s_r%d_c%d.png" % [Game.gender, 0, 0]) if Game.armor_look == "wanderer" else load(Game.look_info(Game.armor_look)[Game.gender])
 	var body := TextureRect.new()
-	body.texture = Wardrobe.dyed(tex, Game.hair_dye, Game.cloth_dye)
+	body.texture = CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)["down_idle"][0]
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.position = Vector2(32, 52)
@@ -97,13 +96,21 @@ func refresh() -> void:
 	_body.add_child(body)
 	if Game.hat != "" and Game.hat_show:
 		var hat := TextureRect.new()
-		hat.texture = Wardrobe.hat_texture(Game.hat)
+		hat.texture = Wardrobe.hat_texture(Game.hat, Game.hair_dye)
 		hat.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		hat.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		hat.position = body.position + Vector2(14, -2) * 4.0
 		hat.size = Vector2(80, 64)
 		hat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_body.add_child(hat)
+		var ears := TextureRect.new()      # 고양이 귀는 모자를 뚫고 나온다
+		ears.texture = CatHero.ears(Game.gender)["down_idle"][0]
+		ears.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ears.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ears.position = body.position
+		ears.size = body.size
+		ears.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_body.add_child(ears)
 	var col: Dictionary = Game.combat["gear"]["collection"]
 	var n := Game.hats_owned.size() + Game.dyes_owned.size()
 	text(_body, "도감 %d / %d" % [n, Game.combat["gear"]["hats"].size() + Game.combat["gear"]["dyes"].size()], Vector2(20, 260), Game.GOLD, 216)

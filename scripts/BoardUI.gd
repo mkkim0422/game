@@ -65,7 +65,7 @@ func _draw_supply() -> void:
 		var border := Game.GOLD if open else (Color(0.3, 0.55, 0.35) if got else Color(0.3, 0.3, 0.38))
 		var card := box(Rect2(x, 80, 83, 150), border, Color(0.2, 0.16, 0.08, 0.95) if open else Color(0.07, 0.07, 0.11, 0.9), _body)
 		if open:
-			card.modulate = Color(1.15, 1.15, 1.15)
+			card.modulate = Color(1, 1, 1)      # UI는 1.0을 넘기지 않는다(HDR 글로우)
 		text(card, "%d일차" % (i + 1), Vector2(0, 5), Game.GOLD if not got else Color(0.5, 0.75, 0.55), 83, HORIZONTAL_ALIGNMENT_CENTER)
 		var ic := icon(card, _supply_icon(s), Vector2(25, 26), 32)
 		ic.modulate = Color(1, 1, 1, 0.35) if got else Color.WHITE

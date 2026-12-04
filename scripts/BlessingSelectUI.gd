@@ -38,7 +38,7 @@ static func open(parent: Node, list: Array) -> BlessingSelectUI:
 func _ready() -> void:
 	size = Vector2(640, 360)      # 부모(HUD)가 CanvasLayer라 앵커 대신 화면 크기를 직접 준다
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0.03, 0.66)
+	dim.color = Color(0.32, 0.24, 0.16, 0.42)      # 밝은 테마: 따뜻한 옅은 베일
 	dim.size = size
 	add_child(dim)
 	var title := Game.label("에테르의 축복 — 한 장을 고르세요", 12, Color(0.6, 0.95, 1.0))
@@ -59,7 +59,7 @@ func _ready() -> void:
 		_build_card(i, Rect2(x0 + i * (w + gap), TOP, w, h), k, lay)
 
 	var strip := ColorRect.new()      # 아래 설명 두 줄이 전투 HUD 글자와 겹쳐 보이지 않게 가린다
-	strip.color = Color(0.03, 0.03, 0.06, 0.94)
+	strip.color = Color(Game.CREAM, 0.95)
 	strip.position = Vector2(0, TOP + h + 2)
 	strip.size = Vector2(640, 360.0 - (TOP + h + 2))
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE

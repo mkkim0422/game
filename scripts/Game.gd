@@ -9,7 +9,16 @@ const TOWN := "res://scenes/TownPlaza.tscn"
 const DUNGEON := "res://scenes/DungeonRun.tscn"
 const OPEN_FROM_START := ["a1_s01", "a1_s02", "a1_s03", "a1_s04", "a1_s05"]   # 초기 테스트용 기본 개방
 const GOLD := Color(0.93, 0.76, 0.36)
-const INK := Color(0.06, 0.06, 0.1, 0.93)
+const INK := Color(0.06, 0.06, 0.1, 0.93)      # (예전 어두운 창 바탕. panel_style이 밝은 크림으로 바꿔 그린다)
+# ---- 밝은 캐주얼 UI 팔레트(모두 0.95 이하: HDR 글로우 임계 1.05에 닿지 않는다)
+const CREAM := Color(0.95, 0.92, 0.82)          # 창 바탕(따뜻한 크림·아이보리)
+const CREAM_HI := Color(0.95, 0.88, 0.62)       # 고른 줄 바탕(연한 금빛)
+const ROYAL := Color(0.2, 0.36, 0.78)           # 제목 띠·주 버튼(로열 블루)
+const ROYAL_D := Color(0.12, 0.22, 0.52)
+const GOLD_EDGE := Color(0.82, 0.6, 0.2)        # 둥근 금테
+const GOLD_EDGE_D := Color(0.58, 0.38, 0.1)     # 금테 아래쪽(베벨 그림자)
+const TEXT_DARK := Color(0.17, 0.17, 0.32)      # 진한 남색 글씨
+const TEXT_OUTLINE := Color(0.95, 0.93, 0.86)   # 글씨 테두리(밝은 크림)
 const BOLD := preload("res://assets/fonts/Galmuri11-Bold.ttf")
 const GRADES := ["common", "uncommon", "rare", "legendary", "mythic"]
 
@@ -92,6 +101,8 @@ func _ready() -> void:
 	_setup_input()
 	new_game()
 	_setup_glow()
+	_install_theme()
+	get_tree().node_added.connect(_on_node_added)
 	# 물리 틱을 화면 주사율에 맞춘다(아래 _sync_tick_rate). 창을 다른 모니터로 옮겨도 따라가게 1초마다 다시 본다
 	var tick_timer := Timer.new()
 	tick_timer.wait_time = 1.0
@@ -1603,14 +1614,173 @@ func look_info(id: String) -> Dictionary:
 
 
 # ---------------------------------------------------------------- UI 공용
+## 창·칸 모양: 따뜻한 크림 바탕 + 둥근 금테 + 아래쪽이 두꺼운 테(입체감) + 옅은 갈색 그림자.
+## 예전 코드가 넘기던 어두운 바탕색은 크림으로(따뜻한 어두운 색 = 고른 줄 → 연한 금빛), 회색 테는 금테로 바꿔 그린다.
+## 등급·속성 같은 뜻 있는 테두리 색은 살리되 크림 위에서 보이게 조금 진하게.
 func panel_style(border := GOLD, bg := INK) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(2)
+	s.bg_color = ui_bg(bg)
+	if border.a < 0.05:
+		s.border_color = Color(GOLD_EDGE, 0.0)
+	elif border.s < 0.2:
+		s.border_color = GOLD_EDGE
+	else:
+		s.border_color = _cap(border.darkened(0.18))
+	s.set_border_width_all(2)
+	s.border_width_bottom = 3
+	s.set_corner_radius_all(6)
 	s.set_content_margin_all(7)
+	s.shadow_color = Color(0.35, 0.22, 0.1, 0.22 * s.bg_color.a)
+	s.shadow_size = 2
+	s.shadow_offset = Vector2(0, 2)
+	s.anti_aliasing = true
 	return s
+
+
+static func _cap(c: Color) -> Color:
+	return Color(minf(c.r, 0.95), minf(c.g, 0.95), minf(c.b, 0.95), c.a)
+
+
+## 바탕색 바꾸기: 어두운 바탕 → 크림(투명도는 살린다), 따뜻한 어두운 바탕(고른 줄) → 연한 금빛, 밝은 색은 0.95 아래로만
+func ui_bg(bg: Color) -> Color:
+	if bg.a < 0.02:
+		return bg
+	if bg.v < 0.42:
+		var warm := bg.r > bg.b + 0.06 and bg.s > 0.3
+		var base := CREAM_HI if warm else CREAM
+		return Color(base, clampf(bg.a + 0.15, 0.0, 0.97))
+	return _cap(bg)
+
+
+## 글씨 색 바꾸기(밝은 창 위에서 읽히게): 흰·회색 → 진한 남색, 밝은 색 → 같은 색조의 진한 색. 이미 어두운 색은 그대로
+func ui_ink(c: Color) -> Color:
+	if c.a < 0.05 or c.v <= 0.56:
+		return c
+	var a := lerpf(c.a, 1.0, 0.45)
+	if c.s < 0.22:
+		return Color(TEXT_DARK, a)
+	var v := 0.42 if (c.h > 0.08 and c.h < 0.2) else 0.5      # 금·노랑은 더 진하게(갈색빛)
+	return Color.from_hsv(c.h, clampf(c.s * 1.15 + 0.15, 0.0, 1.0), v, a)
+
+
+# ---------------------------------------------------------------- 캐주얼 UI: 모든 화면 글씨·버튼에 자동으로
+## 새로 생긴 노드 가운데 화면(CanvasLayer) 위의 글씨·버튼을 밝은 테마로 칠하고, 버튼엔 눌렸다 튀어 오르는 움직임을 단다.
+## 나중에 색을 바꿔도(theme_changed) 다시 칠한다. 메타 "ui_keep"이 있으면(파란 제목 띠·주 버튼 위 흰 글씨) 건드리지 않는다.
+var ui_casual := true
+var ui_styled := 0            # 자가 검사용: 지금까지 칠한 UI 노드 수
+var ui_bounced := 0
+
+
+func _on_node_added(n: Node) -> void:
+	if not ui_casual or not (n is Label or n is Button or n is RichTextLabel):
+		return
+	_style_ui.call_deferred(n)
+
+
+static func on_screen_ui(n: Node) -> bool:
+	var p := n.get_parent()
+	while p != null:
+		if p is CanvasLayer:
+			return true
+		if p is Node2D:
+			return false
+		p = p.get_parent()
+	return n.get_tree() != null and n.get_tree().current_scene != null and n.get_tree().current_scene is Control      # 제목 화면(Control 장면)
+
+
+func _style_ui(n) -> void:      # 타입을 적지 않는다: 그 사이 지워진 노드가 넘어올 수 있다
+	if not is_instance_valid(n) or not n.is_inside_tree() or not on_screen_ui(n):
+		return
+	var c := n as Control
+	if not c.has_meta("ui_hooked"):
+		c.set_meta("ui_hooked", true)
+		c.theme_changed.connect(_restyle.bind(c))
+		if c is Button:
+			_add_bounce(c)
+	_restyle(c)
+	ui_styled += 1
+
+
+func _restyle(c) -> void:
+	if not is_instance_valid(c) or c.has_meta("ui_keep") or c.has_meta("ui_busy"):
+		return
+	c.set_meta("ui_busy", true)
+	var keys: Array = ["font_color"] if not c is Button else ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]
+	if c is RichTextLabel:
+		keys = ["default_color"]
+	for k in keys:
+		if c.has_theme_color_override(k) or k == "font_color" or k == "default_color":
+			var cur: Color = c.get_theme_color(k)
+			var to := ui_ink(cur)
+			if not to.is_equal_approx(cur):
+				c.add_theme_color_override(k, to)
+	if c.get_theme_color("font_outline_color").v < 0.5:
+		c.add_theme_color_override("font_outline_color", Color(TEXT_OUTLINE, 0.85))
+	if c is Label or c is Button:
+		c.add_theme_constant_override("outline_size", maxi(3, c.get_theme_constant("outline_size")))
+	c.remove_meta("ui_busy")
+
+
+## 버튼: 마우스를 올리면 살짝 커지고, 누르면 0.92로 눌렸다 놓으면 1.08로 튀어 올랐다 제자리(쫀득)
+func _add_bounce(b: Button) -> void:
+	ui_bounced += 1
+	var to := func(k: float, t: float, trans := Tween.TRANS_QUAD) -> void:
+		if not is_instance_valid(b) or not b.is_inside_tree():
+			return
+		b.pivot_offset = b.size * 0.5
+		if b.has_meta("ui_tw"):
+			var old: Tween = b.get_meta("ui_tw")
+			if old != null and old.is_valid():
+				old.kill()
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2(k, k), t).set_trans(trans).set_ease(Tween.EASE_OUT)
+		b.set_meta("ui_tw", tw)
+	b.mouse_entered.connect(func() -> void: to.call(1.04, 0.08))
+	b.mouse_exited.connect(func() -> void: to.call(1.0, 0.1))
+	b.button_down.connect(func() -> void: to.call(0.92, 0.05))
+	b.button_up.connect(func() -> void:
+		to.call(1.08, 0.07)
+		get_tree().create_timer(0.07, true, false, true).timeout.connect(func() -> void: to.call(1.0, 0.16, Tween.TRANS_BACK)))
+
+
+## 버튼 모양(크림 베벨 / 로열 블루 주 버튼 / 고른 상태). state: normal·hover·pressed·disabled
+func button_style(kind: String, state: String) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	var bg: Color = {"plain": Color(0.95, 0.9, 0.74), "primary": ROYAL, "on": CREAM_HI}[kind]
+	if state == "hover":
+		bg = _cap(bg.lightened(0.08))
+	elif state == "pressed":
+		bg = bg.darkened(0.08)
+	elif state == "disabled":
+		bg = Color(0.8, 0.78, 0.74)
+	s.bg_color = bg
+	s.border_color = ROYAL_D if kind == "primary" else (GOLD_EDGE if state != "disabled" else Color(0.62, 0.6, 0.58))
+	s.set_border_width_all(2)
+	s.border_width_bottom = 1 if state == "pressed" else 4      # 눌리면 아래 테가 얇아져 쑥 들어간 것처럼
+	s.set_corner_radius_all(7)
+	s.content_margin_left = 6
+	s.content_margin_right = 6
+	s.content_margin_top = 2 + (2 if state == "pressed" else 0)
+	s.content_margin_bottom = 2
+	s.anti_aliasing = true
+	return s
+
+
+## 앱 전체 기본 테마(직접 모양을 안 준 버튼·창·글씨도 밝게)
+func _install_theme() -> void:
+	var th := Theme.new()
+	th.set_color("font_color", "Label", TEXT_DARK)
+	th.set_color("font_outline_color", "Label", Color(TEXT_OUTLINE, 0.85))
+	th.set_constant("outline_size", "Label", 3)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		th.set_stylebox(st, "Button", button_style("plain", st))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		th.set_color(k, "Button", TEXT_DARK)
+	th.set_color("font_outline_color", "Button", Color(TEXT_OUTLINE, 0.85))
+	th.set_stylebox("panel", "Panel", panel_style(GOLD_EDGE, CREAM))
+	th.set_stylebox("panel", "PanelContainer", panel_style(GOLD_EDGE, CREAM))
+	get_tree().root.theme = th
 
 
 func label(text: String, size := 12, color := Color.WHITE) -> Label:

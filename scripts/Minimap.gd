@@ -28,8 +28,8 @@ func _draw() -> void:
 	var size := Vector2(tex.get_size())
 	var me: Vector2 = dungeon.map_px(dungeon.player.global_position)
 	# ---- 구석 미니맵: 플레이어를 가운데 두고 주변만
-	draw_rect(BOX.grow(2), Color(0.02, 0.02, 0.04, 0.85))
-	draw_rect(BOX, Color(0.05, 0.05, 0.08, 0.7))
+	draw_rect(BOX.grow(2), Color(0.58, 0.38, 0.1, 0.9))      # 금테
+	draw_rect(BOX, Color(0.3, 0.24, 0.2, 0.62))              # 따뜻한 양피지빛 바탕(밝은 칸이 또렷하게)
 	var view := Rect2(me - BOX.size / ZOOM * 0.5, BOX.size / ZOOM)
 	var src := view.intersection(Rect2(Vector2.ZERO, size))
 	if src.size.x > 0.0 and src.size.y > 0.0:

@@ -4,7 +4,7 @@ extends UiPanel
 
 signal mythic
 
-const PANEL := preload("res://assets/ui/alchemy_panel_r0_c0.png")
+const PANEL := preload("res://assets/ui/alchemy_panel_sunny.png")      # 낮 햇살 톤(tools/build_sunny_tiles.py)
 const S := 0.242                      # 패널 그림(1246x1363)을 화면에 놓는 배율
 const ORIGIN := Vector2(8, 15)
 const SLOTS := [Vector2(622, 268), Vector2(250, 662), Vector2(995, 662)]   # 그림 속 재료 칸 3곳
@@ -60,7 +60,8 @@ func build() -> void:
 	_result_icon = icon(_result_box, null, Vector2(6, 6), 32)
 
 	var x := 322.0
-	text(root, "에테르 연금 마법진", Vector2(x, 12), Game.GOLD)
+	box(Rect2(x - 10, 4, 640 - x + 4, 352))      # 오른쪽 크림 창(맨 위 로열 블루 제목 띠)
+	text(root, "에테르 연금 마법진", Vector2(x, 9), Game.GOLD)
 	text(root, "재료 3칸 + 룬 1칸 → 일반~신화 장비 연성", Vector2(x, 28), Color(0.55, 0.9, 1.0))
 	for i in 3:
 		_target_btns.append(button(root, {"weapon": "무기", "armor": "갑옷", "trinket": "장신구"}[TARGETS[i]], Rect2(x + i * 104, 48, 98, 20), _set_target.bind(TARGETS[i])))
@@ -96,7 +97,7 @@ func _slot(at: Vector2, on_press: Callable) -> Button:
 	b.size = Vector2(34, 34)
 	b.focus_mode = Control.FOCUS_NONE
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.09, 0.09, 0.12)
+	st.bg_color = Game.CREAM
 	st.set_corner_radius_all(17)
 	var hover: StyleBoxFlat = st.duplicate()
 	hover.bg_color = Color(0.2, 0.2, 0.28)

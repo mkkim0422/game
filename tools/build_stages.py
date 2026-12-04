@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-M = "res://assets/sprites/monsters/biome_monster_"
-B = "res://assets/sprites/bosses/biome_boss_"
-T = "res://assets/tiles/biome_block_"
+M = "res://assets/sprites/monsters_bright/biome_monster_"      # 밝은 필드용으로 한 톤 올린 그림(tools/build_bright_monsters.py)
+B = "res://assets/sprites/bosses_bright/biome_boss_"
+T = "res://assets/tiles/sunny/"      # 밝은 동화풍 타일(tools/build_sunny_tiles.py가 만든다)
 
 MONSTERS = {
     "skeleton_sword": {"name": "해골 검병", "act": 1, "hp": 40, "damage": 8, "speed": 55, "ai": "melee_chase", "sprites": [M + "r0_c0.png", M + "r0_c1.png"]},
@@ -46,24 +46,24 @@ ELITES = {
 }
 
 ACTS = [
-    {"id": "act1", "index": 1, "name": "잊혀진 지하묘지", "name_en": "Sunken Catacombs", "boss": "drowned_king",
-     "tiles": {"floor": T + "r0_c0.png", "wall": T + "r0_c1.png", "wall_broken": T + "r0_c2.png"},
+    {"id": "act1", "index": 1, "name": "햇살 초원 유적", "name_en": "Sunlit Meadow Ruins", "boss": "drowned_king",
+     "tiles": {"floor": T + "act1_floor.png", "floor_alt": T + "act1_floor_alt.png", "wall": T + "act1_wall.png", "wall_broken": T + "act1_wall_broken.png"},
      "primary_material": "scrap", "secondary_material": "mana", "key": "catacomb_key",
      "pool": ["skeleton_sword", "skeleton_bare", "goblin_knife", "goblin_thrower"],
      "names": ["젖은 입구", "이끼 낀 회랑", "무너진 납골당", "도굴꾼의 야영지", "묘지기의 문",
                "잠긴 예배당", "뼈의 수로", "썩은 나무다리", "고블린 굴", "도굴단 본거지",
                "가라앉은 서고", "물안개 묘역", "기사들의 안치소", "촛불 없는 지하도", "뼈무덤",
                "왕가의 계단", "침수된 보물고", "왕의 근위 묘실", "옥좌로 가는 수문", "가라앉은 옥좌"]},
-    {"id": "act2", "index": 2, "name": "불타는 용광로", "name_en": "Ashen Foundry", "boss": "forge_warden",
-     "tiles": {"floor": T + "r0_c3.png", "wall": T + "r0_c4.png"},
+    {"id": "act2", "index": 2, "name": "황금 사암 협곡", "name_en": "Golden Sandstone Canyon", "boss": "forge_warden",
+     "tiles": {"floor": T + "act2_floor.png", "floor_alt": T + "act2_floor_alt.png", "wall": T + "act2_wall.png", "wall_broken": T + "act2_wall_broken.png"},
      "primary_material": "ember", "secondary_material": "mana", "key": "foundry_key",
      "pool": ["ember_imp", "furnace_golem"],
      "names": ["재의 하역장", "식은 컨베이어", "풀무실", "슬래그 수로", "임프의 화덕",
                "톱니 통로", "증기 배관실", "녹슨 주형 창고", "용암 다리", "슬래그 처리장",
                "제련 구역", "과열된 보일러", "쇳물 운하", "화부들의 숙소", "쌍둥이 화로",
                "중앙 승강기", "주조 대공방", "냉각 실패 구역", "감시자의 대문", "대용광로"]},
-    {"id": "act3", "index": 3, "name": "심연의 첨탑", "name_en": "Abyssal Spire", "boss": "spire_eye",
-     "tiles": {"floor": T + "r0_c5.png", "wall": T + "r0_c6.png"},
+    {"id": "act3", "index": 3, "name": "천공의 황금 성역", "name_en": "Golden Sky Sanctum", "boss": "spire_eye",
+     "tiles": {"floor": T + "act3_floor.png", "floor_alt": T + "act3_floor_alt.png", "wall": T + "act3_wall.png", "wall_broken": T + "act3_wall_broken.png"},
      "primary_material": "heart", "secondary_material": "ember", "key": "spire_key",
      "pool": ["abyss_stalker", "void_cultist"],
      "names": ["첨탑 기단", "거꾸로 선 계단", "속삭임의 회랑", "수정 정원", "수도원장의 방",

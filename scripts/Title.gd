@@ -4,7 +4,7 @@ extends Control
 
 const HERO := "res://assets/sprites/hero/hero_%s_r0_c0.png"
 const GENDERS := ["male", "female"]
-const NAMES := {"male": "남자 주인공", "female": "여자 주인공"}
+const NAMES := {"male": "치즈냥 용사", "female": "은빛냥 용사"}
 
 var _cards: Dictionary = {}
 var _start: Button
@@ -16,10 +16,10 @@ var _confirm_new := false     # 저장이 있을 때 새 게임은 한 번 더 �
 
 
 func _ready() -> void:
-	# 아래쪽을 어둡게 눌러 글자가 읽히게 한다
+	# 아래쪽에 옅은 크림 안개를 깔아 진한 글씨가 읽히게 한다(밝은 낮 테마)
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0, 0, 0, 0))
-	grad.set_color(1, Color(0.02, 0.02, 0.06, 0.92))
+	grad.set_color(0, Color(Game.CREAM, 0))
+	grad.set_color(1, Color(Game.CREAM, 0.78))
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
 	gt.fill_from = Vector2(0, 0)
@@ -31,6 +31,25 @@ func _ready() -> void:
 	shade.size = Vector2(640, 160)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
+
+	# 제목: 크림 글씨 + 로열 블루 굵은 테두리
+	var logo := Game.label("에테르의 광장", 32, Color(0.95, 0.9, 0.66))
+	logo.add_theme_font_override("font", Game.BOLD)
+	logo.add_theme_color_override("font_outline_color", Game.ROYAL_D)
+	logo.add_theme_constant_override("outline_size", 9)
+	logo.set_meta("ui_keep", true)
+	logo.position = Vector2(0, 14)
+	logo.size = Vector2(640, 40)
+	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(logo)
+	var sub_l := Game.label("고양이 용사의 햇살 모험", 12, Color(0.95, 0.93, 0.84))
+	sub_l.add_theme_color_override("font_outline_color", Game.ROYAL)
+	sub_l.add_theme_constant_override("outline_size", 4)
+	sub_l.set_meta("ui_keep", true)
+	sub_l.position = Vector2(0, 52)
+	sub_l.size = Vector2(640, 16)
+	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(sub_l)
 
 	var ask := Game.label("주인공을 고르세요", 12, Color(1, 0.93, 0.75))
 	ask.position = Vector2(0, 236)
@@ -48,12 +67,7 @@ func _ready() -> void:
 	_start.focus_mode = Control.FOCUS_NONE
 	_start.add_theme_font_override("font", load("res://assets/fonts/Galmuri11-Bold.ttf"))
 	_start.add_theme_font_size_override("font_size", 12)
-	_start.add_theme_color_override("font_color", Color(0.13, 0.07, 0.0))
-	_start.add_theme_color_override("font_hover_color", Color(0.13, 0.07, 0.0))
-	_start.add_theme_color_override("font_pressed_color", Color(0.13, 0.07, 0.0))
-	_start.add_theme_stylebox_override("normal", Game.panel_style(Color(1, 0.95, 0.7), Game.GOLD))
-	_start.add_theme_stylebox_override("hover", Game.panel_style(Color.WHITE, Color(1, 0.86, 0.48)))
-	_start.add_theme_stylebox_override("pressed", Game.panel_style(Color.WHITE, Color(0.8, 0.62, 0.25)))
+	_primary(_start, true)
 	_start.pressed.connect(_begin)
 	add_child(_start)
 	if Save.has_save():
@@ -66,20 +80,12 @@ func _ready() -> void:
 		_continue_btn.focus_mode = Control.FOCUS_NONE
 		_continue_btn.add_theme_font_override("font", load("res://assets/fonts/Galmuri11-Bold.ttf"))
 		_continue_btn.add_theme_font_size_override("font_size", 12)
-		for key in ["font_color", "font_hover_color", "font_pressed_color"]:
-			_continue_btn.add_theme_color_override(key, Color(0.13, 0.07, 0.0))
-		_continue_btn.add_theme_stylebox_override("normal", Game.panel_style(Color(1, 0.95, 0.7), Game.GOLD))
-		_continue_btn.add_theme_stylebox_override("hover", Game.panel_style(Color.WHITE, Color(1, 0.86, 0.48)))
-		_continue_btn.add_theme_stylebox_override("pressed", Game.panel_style(Color.WHITE, Color(0.8, 0.62, 0.25)))
+		_primary(_continue_btn, true)
 		_continue_btn.pressed.connect(_continue)
 		add_child(_continue_btn)
 		_start.text = "새 게임"
 		_start.position = Vector2(324, 326)
-		for key in ["font_color", "font_hover_color", "font_pressed_color"]:
-			_start.add_theme_color_override(key, Color(0.85, 0.87, 0.93))
-		_start.add_theme_stylebox_override("normal", Game.panel_style(Color(0.36, 0.37, 0.46), Color(0.08, 0.08, 0.13, 0.95)))
-		_start.add_theme_stylebox_override("hover", Game.panel_style(Color(1, 0.95, 0.7), Color(0.16, 0.15, 0.22, 0.95)))
-		_start.add_theme_stylebox_override("pressed", Game.panel_style(Color(1, 0.95, 0.7), Color(0.16, 0.15, 0.22, 0.95)))
+		_primary(_start, false)
 		var saved := Game.label("저장: Lv.%d · 클리어 %d곳 · %s" % [int(info.get("level", 1)), info.get("cleared", {}).size(),
 			String(info.get("saved_at", "")).replace("T", " ")], 12, Color(0.75, 0.95, 1.0))
 		saved.position = Vector2(0, 218)
@@ -107,7 +113,8 @@ func _make_card(g: String, pos: Vector2) -> void:
 	card.pressed.connect(_select.bind(g))
 	add_child(card)
 	var spr := TextureRect.new()
-	spr.texture = load(HERO % g)
+	spr.texture = CatHero.frames("wanderer", g)["down_idle"][0]
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	spr.position = Vector2(16, 0)
 	spr.size = Vector2(48, 48)
 	spr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -142,7 +149,7 @@ func _select(g: String) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	var glow := 1.0 + 0.12 * (0.5 + 0.5 * sin(_t * 4.0))
+	var glow := 0.9 + 0.1 * (0.5 + 0.5 * sin(_t * 4.0))      # 1.0을 넘기면 HDR 글로우로 번진다: 0.9~1.0 사이에서 숨 쉰다
 	(_continue_btn if _continue_btn != null else _start).modulate = Color(glow, glow, glow, 1.0)
 
 
@@ -190,3 +197,18 @@ func _continue() -> void:
 		_starting = false
 		return
 	Game.goto(Game.TOWN)
+
+
+## 둥근 베벨 버튼: 주 버튼은 로열 블루 + 크림 글씨, 나머지는 크림 + 남색 글씨
+func _primary(b: Button, on: bool) -> void:
+	var fg := Color(0.95, 0.93, 0.84) if on else Game.TEXT_DARK
+	for key in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(key, fg)
+	b.add_theme_color_override("font_outline_color", Game.ROYAL_D if on else Color(Game.TEXT_OUTLINE, 0.85))
+	b.add_theme_constant_override("outline_size", 3)
+	if on:
+		b.set_meta("ui_keep", true)
+	else:
+		b.remove_meta("ui_keep")
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, Game.button_style("primary" if on else "plain", st))

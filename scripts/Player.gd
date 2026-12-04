@@ -7,6 +7,7 @@ signal loadout_changed
 signal died
 signal hurt(amount: float)
 
+const SKILL_BUFFER := 0.12     # 우클릭 선입력 시간
 const HERO := "res://assets/sprites/hero/hero_%s_r%d_c%d.png"
 const ICON_ANGLE := PI / 4.0          # 무기 아이콘 원본은 오른쪽 위(-45도)를 본다
 const SKILL_COLOR := Color(1.0, 0.9, 0.55)
@@ -44,7 +45,12 @@ var _flames: Array = []       # 불타는 발자국 축복: {"pos", "t", "tick"}
 
 var _frames: Dictionary = {}
 var _base: Dictionary = {}    # 염색하기 전 원래 그림. _frames는 여기에 지금 염색을 입힌 것
-var _single := false          # 특수 갑옷 4종은 정면 그림 한 장뿐
+var _single := false          # (예전 한 장짜리 갑옷용. 고양이 용사는 모든 외형이 방향·모션 프레임을 다 가져 늘 false)
+var _frame_key := "down_idle0"  # 지금 보이는 고양이 프레임 이름(모자·귀 자리 보정용)
+var _ears: Sprite2D            # 모자를 쓰면 모자 위로 귀가 뚫고 나온다
+var _frame_set := "down_idle"
+var _frame_idx := 0
+var _t_alive := 0.0
 var _walk_t := 0.0
 var sprinting := false        # 질주 중(마을·비전투 자동, 또는 Shift)
 var _fin_heal_cd := 0.0       # 막타 회복: 여러 적을 한꺼번에 베어도 한 번만
@@ -118,6 +124,8 @@ var _armor_t := 0.0          # 시전 중 슈퍼아머: 맞아도 움찔(붉은 
 var _cast_gen := 0           # 시전을 취소하면 1 오른다. 대기 중이던 다음 단계는 이 값이 바뀌었으면 멈춘다
 var _loadout_cls := ""
 var test_aim := Vector2.INF  # 자가 검사용 조준점(INF면 마우스)
+var skill_casts := 0          # 우클릭을 실제로 쓴 횟수(자가 검사용)
+var _skill_buf := 0.0        # 우클릭 선입력(0.12초): 잠금·쿨타임이 곧 끝나면 그때 나간다
 static var _shadow_img: Texture2D
 
 
@@ -226,30 +234,18 @@ func center() -> Vector2:
 
 # ---------------------------------------------------------------- 외형·무기
 func refresh_look() -> void:
-	var g := Game.gender
-	_single = Game.armor_look != "wanderer"
-	if _single:
-		var tex: Texture2D = load(Game.look_info(Game.armor_look)[g])
-		_base = {"down": [tex, tex], "up": [tex, tex], "side": [tex, tex], "attack": [tex, tex], "dash": [tex, tex]}
-	else:
-		_base = {
-			# 정면 그림은 r0_c0 한 장뿐이다(r0_c1은 3/4 옆모습이라 섞으면 정면↔옆모습이 깜빡인다). 걷는 느낌은 기울기·바운스·먼지로 낸다
-			"down": [load(HERO % [g, 0, 0]), load(HERO % [g, 0, 0])],
-			"up": [load(HERO % [g, 0, 2]), load(HERO % [g, 0, 3])],
-			"side": [load(HERO % [g, 0, 4]), load(HERO % [g, 0, 5])],
-			"dash": [load(HERO % [g, 1, 0]), load(HERO % [g, 1, 1])],
-			"attack": [load(HERO % [g, 0, 4]), load(HERO % [g, 0, 5])],
-		}
+	# 고양이 용사: 외형 5종 × 성별, 정면·뒷면·옆(오른쪽, 왼쪽은 좌우 반전) 걷기·대기·공격·대시·도약 프레임 전부(CatHero)
+	_single = false
+	_base = CatHero.frames(Game.armor_look, Game.gender)
 	_apply_dye()
-	spr.texture = _frames["down"][0]
+	spr.texture = _frames["down_idle"][0]
+	_frame_key = "down_idle0"
 	spr.scale = Vector2.ONE
 
 
 ## 지금 고른 머리·의상 염색을 모든 자세 그림에 입힌다(그림마다 한 번만 굽고 Wardrobe가 기억해 둔다)
 func _apply_dye() -> void:
-	_frames = {}
-	for key in _base:
-		_frames[key] = [Wardrobe.dyed(_base[key][0], Game.hair_dye, Game.cloth_dye), Wardrobe.dyed(_base[key][1], Game.hair_dye, Game.cloth_dye)]
+	_frames = CatHero.frames(Game.armor_look, Game.gender, Game.hair_dye, Game.cloth_dye)
 
 
 func refresh_loadout() -> void:
@@ -304,8 +300,13 @@ func refresh_wardrobe() -> void:
 		_hat = Sprite2D.new()
 		_hat.z_index = 1
 		(look if look != null else self).add_child(_hat)
-	_hat.texture = Wardrobe.hat_texture(Game.hat) if Game.hat_show else null
+	_hat.texture = Wardrobe.hat_texture(Game.hat, Game.hair_dye) if Game.hat_show else null
 	_hat.visible = _hat.texture != null
+	if _ears == null:
+		_ears = Sprite2D.new()
+		_ears.z_index = 2
+		(look if look != null else self).add_child(_ears)
+	_ears.visible = _hat.visible
 	if not _base.is_empty():
 		_apply_dye()
 
@@ -362,26 +363,18 @@ func _physics_process(delta: float) -> void:
 			_dash(input)
 		if (Input.is_action_pressed("attack") or (auto and not Game.dev.has("noattack") and _nearest_enemy(center(), 230.0) != null)) and _atk_cd <= 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0:
 			_basic()
-		if Input.is_action_just_pressed("skill") or (auto and Game.dev.has("skill") and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0 and _nearest_enemy(center(), 210.0) != null):      # 봇은 적이 가까이 있을 때만 쓴다
+		var press := Input.is_action_just_pressed("skill")
+		if press and (_skill_lock > 0.0 or _dash_t > 0.0 or (skill_charges <= 0 and skill_cd <= SKILL_BUFFER)):
+			_skill_buf = SKILL_BUFFER      # 아직 못 쓴다: 선입력으로 받아 두었다가 풀리는 순간 쏜다
+			press = false
+		if _skill_buf > 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0 and skill_charges > 0:
+			_skill_buf = 0.0
+			press = true
+		if press or (auto and Game.dev.has("skill") and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0 and _nearest_enemy(center(), 210.0) != null):      # 봇은 적이 가까이 있을 때만 쓴다
 			_skill()
 
 	_update_visual(delta, input)
-	if _hat != null and _hat.visible:
-		# 모자는 몸 자세(바운스·갸우뚱·스쿼시)가 정해진 뒤 같은 틱에 따라간다. 먼저 맞추면 한 틱 늦고, 기울기를 빼면 머리와 어긋난다
-		# 대시 그림은 몸을 숙이고 달리는 자세라 머리가 앞으로 나가고 낮아진다(실측: 남 9px 앞·8px 아래, 여 8px 앞·7px 아래, 약 12도 숙임).
-		# 한 장짜리 갑옷 외형은 대시 때도 같은 그림이라 보정하지 않는다
-		var head := Vector2(0, -37)
-		var lean := 0.0
-		var hat_left := facing_left
-		if _dash_t > 0.0 and not _single:
-			var fwd := -1.0 if spr.flip_h else 1.0
-			head += Vector2(9.0 * fwd, 8.0) if Game.gender == "male" else Vector2(8.0 * fwd, 7.0)
-			lean = 0.21 * fwd
-			hat_left = spr.flip_h
-		_hat.position = spr.position + (head * spr.scale).rotated(spr.rotation)
-		_hat.rotation = spr.rotation + lean
-		_hat.flip_h = hat_left
-		_hat.scale = spr.scale
+	_place_hat()
 	if _impact_hit:
 		Game.hitstop(_impact_stop)
 		if _impact > 0.0:      # 막타·치명타·우클릭 기술이 맞았을 때만 흔든다
@@ -411,6 +404,7 @@ func _tick(delta: float) -> void:
 	_skill_lock = maxf(0.0, _skill_lock - delta)
 	_pose_t = maxf(0.0, _pose_t - delta)
 	_armor_t = maxf(0.0, _armor_t - delta)
+	_skill_buf = maxf(0.0, _skill_buf - delta)
 	_z_hold = maxf(0.0, _z_hold - delta)
 	if _z_hold <= 0.0 and z_lift != 0.0:
 		reset_z()      # 안전장치: 높이 연출이 끝났어야 할 때가 지나면 무조건 땅으로
@@ -436,6 +430,7 @@ func _tick(delta: float) -> void:
 	_hurt_inv = maxf(0.0, _hurt_inv - delta)
 	_tick_flames(delta)
 	_since_attack += delta
+	_t_alive += delta
 	_calm_t += delta
 	_fin_heal_cd = maxf(0.0, _fin_heal_cd - delta)
 	poison_guard = maxf(0.0, poison_guard - delta)
@@ -540,15 +535,30 @@ func _update_visual(delta: float, input: Vector2) -> void:
 	# 위상은 누적한다. 예전처럼 (걸은 시간 ÷ 지금 보폭)으로 구하면 벽에 비비거나 느려져 속도가 바뀌는 틱마다 위상이 건너뛰어 몸이 튄다
 	_walk_ph = _walk_ph + delta / pace if moving else 0.0
 	var step := int(_walk_ph) % 2
+	# 고양이 용사 프레임 고르기: 대시 > 도약(2.5D 높이) > 공격 자세 > 걷기 > 대기(꼬리 살랑·가끔 눈 깜빡)
+	var set_name: String = facing
+	var fi := step
 	if _dash_t > 0.0:
-		spr.texture = _frames["dash"][0]
+		set_name = "dash"
+		fi = int(_dash_t * 20.0) % 2
 		spr.flip_h = _dash_dir.x < 0.0
-	elif _pose_t > 0.0 and not _single and facing == "side" and not moving:
-		spr.texture = _frames["attack"][1]
+	elif z_lift < -4.0:
+		set_name = "jump_" + facing
+		fi = 0
+		spr.flip_h = facing_left if facing == "side" else false
+	elif _pose_t > 0.0 and facing == "side" and not moving:
+		set_name = "attack"
+		fi = 1 if _pose_t < 0.16 or _since_attack < 0.12 else 0
 		spr.flip_h = aim.x < 0.0
 	else:
-		spr.texture = _frames[facing][step]
-		spr.flip_h = facing_left if (facing == "side" or _single) else false
+		if not moving:
+			set_name = facing + "_idle"
+			fi = 1 if fmod(_t_alive, 2.6) > 2.35 else 0
+		spr.flip_h = facing_left if facing == "side" else false
+	spr.texture = _frames[set_name][fi]
+	_frame_key = String(_frames["_names"][set_name][fi])
+	_frame_set = set_name
+	_frame_idx = fi
 
 	if _single:
 		# 한 장짜리 갑옷: 좌우 반전 + 스쿼시 앤 스트레치로 걷는 느낌을 낸다
@@ -646,6 +656,29 @@ func _puff(at: Vector2, count: int, power: float) -> void:
 		tw.tween_property(d, "scale", Vector2(2.0, 2.0) if _biome < 2 else Vector2(0.4, 0.4), life)
 		tw.tween_property(d, "modulate:a", 0.0, life)
 		tw.chain().tween_callback(d.queue_free)
+
+
+## 모자·귀를 지금 몸 프레임에 맞춘다
+func _place_hat() -> void:
+	if _hat == null or not _hat.visible:
+		return
+	# 모자는 몸 자세(바운스·갸우뚱·스쿼시)가 정해진 뒤 같은 틱에 따라간다. 먼저 맞추면 한 틱 늦고, 기울기를 빼면 머리와 어긋난다
+	# 고양이 머리 꼭대기(모자 자리): 프레임마다 머리가 옮겨 간 만큼(CatHero 메타, 왼쪽을 보면 x 반전)
+	var fwd := -1.0 if spr.flip_h else 1.0
+	var off := CatHero.head_offset(_frame_key)
+	var head := Vector2(off.x * fwd, -37.0 + off.y)
+	var lean := 0.21 * fwd if _dash_t > 0.0 else 0.0
+	_hat.position = spr.position + (head * spr.scale).rotated(spr.rotation)
+	_hat.rotation = spr.rotation + lean
+	_hat.flip_h = spr.flip_h
+	_hat.scale = spr.scale
+	# 귀는 모자 위로: 몸 그림과 같은 프레임·같은 자리
+	_ears.texture = CatHero.ears(Game.gender)[_frame_set][_frame_idx]
+	_ears.position = spr.position
+	_ears.offset = spr.offset
+	_ears.rotation = spr.rotation
+	_ears.scale = spr.scale
+	_ears.flip_h = spr.flip_h
 
 
 func _start_squash() -> void:
@@ -1503,6 +1536,7 @@ func _skill() -> void:
 	if skill_charges == Game.skill_max_charges():
 		skill_cd = Game.skill_cooldown()
 	skill_charges -= 1
+	skill_casts += 1
 	_skill_seen.clear()
 	_since_attack = 0.0
 	_calm_t = 0.0
@@ -1551,9 +1585,11 @@ func _cast(s: Dictionary) -> void:
 			var ldir := land - global_position
 			var ldist := ldir.length()
 			ldir = ldir / ldist if ldist > 2.0 else aim
-			_skill_lock = t1 + 0.12 * 3 + 0.15
+			reset_z()      # 연사: 앞 시전의 높이가 남아 있어도 땅에서 다시 뛴다(높이가 쌓이지 않는다)
+			# 착탄(0.14초) 직후 잠금 해제: 남은 충격파·균열은 뒤에서 계속되고, 그동안 다시 우클릭·이동·대시 가능
+			_skill_lock = float(s["unlock_at"])
 			_pose_t = _skill_lock
-			_armor_t = _skill_lock
+			_armor_t = t1 + float(s["ring_gap"]) * 2.0 + 0.05
 			_weapon_grow = 1.35
 			if ldist > 2.0:
 				_step_in(ldir, ldist, t1)      # 몸(충돌)은 땅으로 미끄러져 가서 벽을 넘지 않는다

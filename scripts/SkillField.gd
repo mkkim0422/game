@@ -21,7 +21,16 @@ var _arcs: Array = []          # 번개 아크 [점들, 남은 시간]
 var _arc_t := 0.0
 
 
+const MAX_PER_KIND := 2      # 같은 시전자·같은 종류 장판은 동시에 2개까지(연사해도 프레임이 버티게). 넘치면 가장 오래된 것부터 지운다
+
+
 static func make(parent: Node, who: Node2D, at: Vector2, field_kind: String, r: float, dur: float, every: float, dmg: float, stun := 0.0) -> SkillField:
+	var mine: Array = parent.get_tree().get_nodes_in_group("skill_fields").filter(func(o) -> bool:
+		return is_instance_valid(o) and o.caster == who and o.kind == field_kind)
+	while mine.size() >= MAX_PER_KIND:
+		var old: Node = mine.pop_front()
+		old.remove_from_group("skill_fields")
+		old.queue_free()
 	var f := SkillField.new()
 	f.caster = who
 	f.kind = field_kind

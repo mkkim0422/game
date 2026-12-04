@@ -15,10 +15,11 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.01, 0.03, 0.72)
+	dim.color = Color(0.32, 0.24, 0.16, 0.38)      # 밝은 테마: 검은 암막 대신 따뜻하고 옅은 베일
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
 	build()
+	_header()
 	refresh()
 
 
@@ -58,15 +59,60 @@ func key(e: InputEvent, codes: Array) -> bool:
 	return e is InputEventKey and e.pressed and not e.echo and codes.has(e.physical_keycode)
 
 
+var frame_panel: Panel        # 화면의 큰 창(맨 처음 root에 만든 box)
+var header_band: Panel        # 그 창 위쪽의 로열 블루 제목 띠
+var header_labels: Array = []
+
+
 # ---------------------------------------------------------------- 부품
 func box(rect: Rect2, border := Game.GOLD, bg := Game.INK, parent: Control = null) -> Panel:
 	var p := Panel.new()
 	p.position = rect.position
 	p.size = rect.size
-	p.add_theme_stylebox_override("panel", Game.panel_style(border, bg))
+	var st := Game.panel_style(border, bg)
+	if parent == null and frame_panel == null and rect.size.x >= 200.0 and rect.size.y >= 120.0:
+		# 큰 창: 테를 굵은 금테로, 모서리를 더 둥글게
+		st.border_color = Game.GOLD_EDGE
+		st.set_border_width_all(3)
+		st.border_width_bottom = 5
+		st.set_corner_radius_all(10)
+		st.bg_color = Color(Game.CREAM, 0.97)
+		frame_panel = p
+	p.add_theme_stylebox_override("panel", st)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(parent if parent != null else root).add_child(p)
 	return p
+
+
+## 큰 창 맨 위에 로열 블루 제목 띠를 깔고, 그 띠 위에 놓인 제목 글씨를 크림색으로
+func _header() -> void:
+	if frame_panel == null:
+		return
+	var r := Rect2(frame_panel.position, frame_panel.size)
+	header_band = Panel.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Game.ROYAL
+	st.border_color = Game.ROYAL_D
+	st.border_width_bottom = 3
+	st.corner_radius_top_left = 8
+	st.corner_radius_top_right = 8
+	st.anti_aliasing = true
+	header_band.add_theme_stylebox_override("panel", st)
+	header_band.position = r.position + Vector2(3, 3)
+	header_band.size = Vector2(r.size.x - 6, 20)
+	header_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(header_band)
+	root.move_child(header_band, frame_panel.get_index() + 1)
+	for c in root.get_children():
+		if c is Button and c.position.y < r.position.y + 14 and c.position.x >= r.position.x and c.position.x < r.end.x:
+			header_labels.append(c)      # 제목 대신 띠 위에 놓인 탭 버튼(가방): 크림 베벨 버튼 그대로
+			continue
+		if c is Label and c.position.y >= r.position.y - 2 and c.position.y < r.position.y + 14 and c.position.x >= r.position.x and c.position.x < r.end.x:
+			c.set_meta("ui_keep", true)
+			c.add_theme_color_override("font_color", Color(0.95, 0.93, 0.84))
+			c.add_theme_color_override("font_outline_color", Game.ROYAL_D)
+			c.add_theme_font_override("font", Game.BOLD)
+			header_labels.append(c)
 
 
 func text(parent: Control, value: String, pos: Vector2, color := Color.WHITE, width := 0.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -109,20 +155,19 @@ func button(parent: Control, value: String, rect: Rect2, on_press: Callable, pri
 	return b
 
 
-## 버튼 색: primary는 금색 바탕(주 행동), on은 선택된 상태
+## 버튼 색: primary는 로열 블루(주 행동, 크림 글씨), on은 선택된 상태(연한 금빛). 둥근 베벨 모양은 Game.button_style
 func paint(b: Button, primary := false, on := false) -> void:
-	var dark := Color(0.13, 0.07, 0.0)
-	var fg := dark if primary else (Game.GOLD if on else Color(0.85, 0.87, 0.93))
+	var kind := "primary" if primary else ("on" if on else "plain")
+	var fg := Color(0.95, 0.93, 0.84) if primary else (Color(0.45, 0.28, 0.05) if on else Game.TEXT_DARK)
+	if primary:
+		b.set_meta("ui_keep", true)
+		b.add_theme_color_override("font_outline_color", Game.ROYAL_D)
+	else:
+		b.remove_meta("ui_keep")
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
-		b.add_theme_color_override(state, fg if state != "font_disabled_color" else Color(0.5, 0.5, 0.55))
-	var normal := Game.panel_style(Color(1, 0.95, 0.7), Game.GOLD) if primary else Game.panel_style(Game.GOLD if on else Color(0.36, 0.37, 0.46), Color(0.2, 0.16, 0.08, 0.95) if on else Color(0.08, 0.08, 0.13, 0.95))
-	var hover := Game.panel_style(Color.WHITE, Color(1, 0.86, 0.48)) if primary else Game.panel_style(Color(1, 0.95, 0.7), Color(0.16, 0.15, 0.22, 0.95))
-	for st in [normal, hover]:
-		st.set_content_margin_all(2)
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", hover)
-	b.add_theme_stylebox_override("disabled", Game.panel_style(Color(0.25, 0.25, 0.3), Color(0.07, 0.07, 0.1, 0.95)))
+		b.add_theme_color_override(state, fg if state != "font_disabled_color" else Color(0.45, 0.43, 0.42))
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, Game.button_style(kind, st))
 
 
 func icon(parent: Control, tex: Texture2D, pos: Vector2, px := 16.0) -> TextureRect:
@@ -140,7 +185,7 @@ func icon(parent: Control, tex: Texture2D, pos: Vector2, px := 16.0) -> TextureR
 
 func bar(parent: Control, rect: Rect2, color: Color) -> ColorRect:
 	var back := ColorRect.new()
-	back.color = Color(0, 0, 0, 0.7)
+	back.color = Color(0.36, 0.26, 0.2, 0.55)
 	back.position = rect.position - Vector2(1, 1)
 	back.size = rect.size + Vector2(2, 2)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
