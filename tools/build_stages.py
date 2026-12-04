@@ -168,6 +168,12 @@ def expected_build(g):
 
 
 STATS = PROG["stats"]
+PROC = COMBAT["gear"]["on_hit_proc"]
+
+
+def proc_mult(grade):
+    """전설 이상 무기의 타격 시 발동 마법(벼락·유성)이 더해 주는 기대 DPS 배율."""
+    return 1 + PROC["expected_dps_bonus"] if grade in PROC["grades"] else 1.0
 
 
 def stat_points(level):
@@ -195,7 +201,7 @@ def player_stats(level, grade, enhance, with_stats=True):
     max_hp = lv["base_max_hp"] * lv["max_hp_growth_per_level"] ** (level - 1) * GRADE[grade] * step
     armor = PROG["armor"]["base_armor_value"] * GRADE[grade] * step
     if with_stats:
-        dps *= stat_dps_mult(level)
+        dps *= stat_dps_mult(level) * proc_mult(grade)
         max_hp += stat_sum(level, "max_hp")
         armor += stat_sum(level, "armor")
     return {"effective_dps": dps, "max_hp": max_hp, "armor_value": armor,
@@ -208,7 +214,7 @@ def boss_seconds(kind, sid):
 
 def enemy_hp_scale(g, n):
     """적 체력 배율. 성장률 × 기대 스탯(고르게 찍었을 때)의 DPS 배율 — 스탯을 찍어도 처치 시간이 예전과 같게."""
-    return hp_scale(n) * stat_dps_mult(g)
+    return hp_scale(n) * stat_dps_mult(g) * proc_mult(expected_build(g)["grade"])
 
 
 def enemy_dmg_scale(g, n):

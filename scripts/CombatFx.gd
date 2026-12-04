@@ -26,6 +26,51 @@ static func spawn(parent: Node, fx_kind: String, params: Dictionary) -> CombatFx
 	return fx
 
 
+## 다층 가산 타격: 순백 코어 + 원소색 외곽 글로우 + 충격 고리 + ✦ 별빛 n개 + 불티 파티클(embers > 0일 때)
+static func impact(parent: Node, pos: Vector2, color: Color, radius: float, stars := 2, embers := 0, ring := 0.0) -> void:
+	spawn(parent, "core", {"pos": pos, "radius": radius, "color": color, "dur": 0.2, "z": 12})
+	if ring > 0.0:
+		spawn(parent, "ring", {"pos": pos, "r0": radius * 0.4, "r1": ring, "color": color, "dur": 0.32, "width": 3.0, "z": 11})
+		spawn(parent, "ring", {"pos": pos, "r0": radius * 0.2, "r1": ring * 0.7, "color": Color(1.4, 1.4, 1.3), "dur": 0.22, "width": 1.5, "z": 11})
+	for i in stars:
+		var off := Vector2.from_angle(randf() * TAU) * randf_range(radius * 0.3, radius * 1.1)
+		spawn(parent, "star", {"pos": pos + off, "size": randf_range(6.0, 11.0) * (1.0 + radius / 60.0), "color": color.lerp(Color.WHITE, 0.4),
+			"dur": randf_range(0.22, 0.34), "spin": randf() * 0.5, "z": 13})
+	if embers > 0:
+		AdvanceFx.sparks(parent, pos, color.lerp(Color(1.0, 0.7, 0.3), 0.5), embers, 90.0 + radius * 2.0)
+
+
+## 기본 근접 적중: 각도가 다른 초승달 베기 2~3겹 + 파편 불꽃
+static func crescents(parent: Node, pos: Vector2, angle: float, color: Color, big := false) -> void:
+	var n := 3 if big else 2
+	for i in n:
+		var a := angle + deg_to_rad([-28.0, 24.0, 2.0][i]) + randf_range(-0.15, 0.15)
+		spawn(parent, "arc", {"pos": pos - Vector2.from_angle(a) * 14.0, "radius": 18.0 + 5.0 * i, "angle": a, "arc": 70.0 - i * 10.0,
+			"dir": 1.0 if i % 2 == 0 else -1.0, "color": color.lerp(Color.WHITE, 0.25), "dur": 0.14 + 0.03 * i, "z": 12})
+	spawn(parent, "burst", {"pos": pos, "radius": 16.0 if big else 11.0, "count": 8 if big else 5, "color": Color(1.3, 1.15, 0.8), "dur": 0.16, "spin": randf() * TAU, "z": 12})
+
+
+## 굵은 외곽선 콜아웃 글씨(예: "연쇄 폭발!")가 튀어나왔다 사라진다
+static func callout(parent: Node, pos: Vector2, value: String, color: Color) -> Label:
+	var l := Game.label(value, 16, color)
+	l.add_theme_font_override("font", Game.BOLD)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	l.size = Vector2(160, 20)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.pivot_offset = Vector2(80, 10)
+	l.position = pos - Vector2(80, 10)
+	l.z_index = 45
+	l.scale = Vector2(1.9, 1.9)
+	parent.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "position:y", l.position.y - 18.0, 0.8)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.3).set_delay(0.5)
+	tw.tween_callback(l.queue_free)
+	return l
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if follow != null and is_instance_valid(follow):
@@ -93,6 +138,21 @@ func _draw() -> void:
 				var d2 := Vector2.from_angle(ang3)
 				draw_line(d2 * r3 * (0.3 + 0.7 * k), d2 * r3 * (0.7 + 0.7 * k), Color(color, fade), 2.0)
 			draw_circle(Vector2.ZERO, r3 * 0.45 * fade, Color(1, 1, 1, fade))
+		"star":       # 십자 별빛 ✦: 가늘고 긴 마름모 두 개 + 하얀 심
+			var grow := sin(minf(1.0, k * 1.6) * PI)
+			var s := float(p.get("size", 8.0)) * (0.35 + 0.65 * grow)
+			var w := s * 0.16
+			draw_set_transform(Vector2.ZERO, float(p.get("spin", 0.0)) + k * 0.6)
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -s), Vector2(w, 0), Vector2(0, s), Vector2(-w, 0)]), Color(color, fade))
+			draw_colored_polygon(PackedVector2Array([Vector2(-s, 0), Vector2(0, -w), Vector2(s, 0), Vector2(0, w)]), Color(color, fade))
+			draw_circle(Vector2.ZERO, maxf(1.0, s * 0.2), Color(1.6, 1.6, 1.6, fade))
+			draw_set_transform(Vector2.ZERO)
+		"core":       # 순백 발광 코어(HDR 1 이상이라 2D 글로우가 번진다) + 원소색 외곽 글로우
+			var r4 := float(p.get("radius", 12.0))
+			var g := 1.0 - pow(k, 0.6)
+			draw_circle(Vector2.ZERO, r4 * (1.0 + 0.8 * k), Color(color, 0.28 * g))
+			draw_circle(Vector2.ZERO, r4 * (0.75 + 0.4 * k), Color(color * 1.25, 0.45 * g))
+			draw_circle(Vector2.ZERO, r4 * 0.45 * (1.0 - 0.5 * k), Color(1.7, 1.7, 1.6, g))
 		"ghost":      # 대시 잔상
 			var tex: Texture2D = p.get("texture", null)
 			if tex != null:

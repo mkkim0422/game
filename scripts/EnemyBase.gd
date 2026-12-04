@@ -145,22 +145,29 @@ func _popup(amount: float, crit: bool, info: Dictionary) -> void:
 		text = "Crit! " + text
 	if info.has("text"):
 		text = "%s %s" % [info["text"], text]
-	var l := Game.label(text, 16 if crit else 12, color)
+	# 치명타·각성기 숫자는 1.4~1.7배 크게, 두꺼운 검은 외곽선, 흰색으로 번쩍였다가 황금색으로 물들며 탄성 있게 튀어나온다
+	var big: bool = crit or info.get("big", false)
+	var size := (20 if crit else 17) if big else 12
+	var l := Game.label(text, size, Color.WHITE if big and not info.has("color") else color)
 	l.add_theme_font_override("font", Game.BOLD)
-	l.size = Vector2(120, 18)
+	l.add_theme_constant_override("outline_size", 6 if big else 3)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95 if big else 0.75))
+	l.size = Vector2(160, 24)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.pivot_offset = Vector2(60, 9)
-	l.z_index = 40
+	l.pivot_offset = Vector2(80, 12)
+	l.z_index = 41 if big else 40
 	_popup_side = -_popup_side
-	var start := center() + Vector2(-60 + _popup_side * randf_range(4, 14), -30 + randf_range(-4, 4))
+	var start := center() + Vector2(-80 + _popup_side * randf_range(4, 14), -34 + randf_range(-4, 4))
 	l.position = start
 	get_parent().add_child(l)
-	var rise := 30.0 if crit else 22.0
+	var rise := 30.0 if big else 22.0
 	var tw := l.create_tween()
 	tw.set_parallel(true)
-	if crit:
-		l.scale = Vector2(1.7, 1.7)
-		tw.tween_property(l, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if big:
+		l.scale = Vector2(1.9, 1.9)
+		tw.tween_property(l, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		if not info.has("color"):
+			tw.tween_property(l, "theme_override_colors/font_color", Color(1.0, 0.82, 0.25) if crit else Color(1.0, 0.92, 0.6), 0.3)
 	tw.tween_property(l, "position:y", start.y - rise, 0.7).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "position:x", start.x + _popup_side * 10.0, 0.7)
 	tw.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(0.4)

@@ -1404,6 +1404,7 @@ func _gear_selftest() -> void:
 	await _wait(0.2)
 	await _advance_selftest()
 	await _stat_pet_selftest()
+	await _vfx_proc_selftest()
 	print("TEST geartest done")
 	get_tree().quit()
 
@@ -1524,6 +1525,120 @@ func _stat_pet_selftest() -> void:
 	var ps := Game.to_save()
 	Game.from_save(ps)
 	_check("pet_save_roundtrip", Game.pet == "calf" and Game.pet_level("dog") == 5 and Game.pets_owned.has("drake_red"), str(Game.pets_owned))
+
+
+## 이펙트·역경직·타격 시 발동 마법·스킬 처치 연쇄 폭발·전직 수치·+5 강화 보스 밸런스 자가 검사
+func _vfx_proc_selftest() -> void:
+	var cfg: Dictionary = Game.combat
+	# ① 전직 각성기·패시브 수치가 설계표와 같은가(비대칭: 기사 넓게, 호크아이 한 줄 가장 세게, 아크메이지 운석+번개)
+	var ac: Dictionary = cfg["player_progression"]["advancement"]["classes"]
+	var k1: Dictionary = ac["greatsword"]["skill"]
+	var k2: Dictionary = ac["bow"]["skill"]
+	var k3: Dictionary = ac["staff"]["skill"]
+	_check("advance_spec_values", int(k1["radius"]) == 180 and is_equal_approx(float(k1["damage"]), 1.85) and is_equal_approx(float(k1["stagger"]), 0.35)
+		and int(k2["width"]) == 36 and int(k2["range"]) == 520 and is_equal_approx(float(k2["damage"]), 3.1)
+		and int(k3["radius"]) == 105 and is_equal_approx(float(k3["damage"]), 2.6) and int(k3["chain_range"]) == 135 and int(k3["chain_bounces"]) == 4 and is_equal_approx(float(k3["chain_falloff"]), 0.85)
+		and is_equal_approx(float(ac["greatsword"]["passive"]["max_hp_pct"]), 0.12) and is_equal_approx(float(ac["greatsword"]["passive"]["damage_reduction"]), 0.1)
+		and is_equal_approx(float(ac["bow"]["passive"]["crit_mult"]), 0.3) and is_equal_approx(float(ac["bow"]["passive"]["pierce_damage"]), 0.15)
+		and is_equal_approx(float(ac["staff"]["passive"]["area"]), 0.15) and is_equal_approx(float(ac["staff"]["passive"]["mana_regen"]), 0.2)
+		and float(k2["damage"]) > float(k3["damage"]) and float(k3["damage"]) > float(k1["damage"]) and float(k1["radius"]) > float(k3["radius"]))
+	# ② 2D 글로우: HDR 1.05·세기 0.25, 게임 화면(층 0)만 번진다
+	var env: Environment = Game.world_env.environment if Game.world_env != null else null
+	_check("glow_env", env != null and env.glow_enabled and is_equal_approx(env.glow_hdr_threshold, 1.05) and is_equal_approx(env.glow_intensity, 0.25)
+		and env.background_canvas_max_layer == 0 and hud.layer >= 1 and bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d", false)))
+	# ③ 역경직: 기본 1·2타 0, 막타·치명타·기술은 0.035초
+	var hs: Dictionary = cfg["player_base"]["camera"]["hitstop"]
+	var d := _test_dummy(player.global_position + Vector2(36, 0))
+	await _wait(0.1)
+	player._impact_stop = 0.0
+	player._deal(d, 1.0, "basic", {"finisher": true})
+	var fin_stop: float = player._impact_stop
+	_check("hitstop_big_only", is_zero_approx(float(hs["basic"])) and is_equal_approx(float(hs["finisher"]), 0.035) and is_equal_approx(float(hs["crit"]), 0.035)
+		and is_equal_approx(float(hs["skill"]), 0.035) and is_equal_approx(float(hs["awakened"]), 0.035) and fin_stop >= 0.034, "막타 역경직 %.3f" % fin_stop)
+	# ④ 다층 가산 이펙트·콜아웃이 오류 없이 만들어지고, 가산 혼합이다
+	var before: int = player.fx_root().get_child_count()
+	CombatFx.impact(player.fx_root(), d.center(), Color(1, 0.5, 0.2), 14.0, 3, 8, 60.0)
+	CombatFx.crescents(player.fx_root(), d.center(), 0.0, Color(0.6, 0.9, 1.0), true)
+	var co := CombatFx.callout(player.fx_root(), d.center(), "연쇄 폭발!", Game.GOLD)
+	var made: int = player.fx_root().get_child_count() - before
+	var add_ok := true
+	for n in player.fx_root().get_children().slice(before):
+		if n is CombatFx and not (n.material is CanvasItemMaterial and n.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD):
+			add_ok = false
+	_check("vfx_layers_additive", made >= 12 and add_ok and co.get_theme_constant("outline_size") == 6, "노드 %d개" % made)
+	# ⑤ 타격 시 발동 마법: 전설·고유·+7 이상에서만, 반경 75px 0.85배, 내부 쿨타임
+	var pc: Dictionary = cfg["gear"]["on_hit_proc"]
+	var keep := [Game.weapon_grade, Game.weapon_enhance, int(Game.equipped["weapon"])]
+	Game.equipped["weapon"] = -1
+	Game.weapon_grade = "rare"
+	Game.weapon_enhance = 6
+	var no1: bool = player.proc_ready()
+	Game.weapon_enhance = 7
+	var yes1: bool = player.proc_ready()
+	Game.weapon_enhance = 0
+	Game.weapon_grade = "legendary"
+	var yes2: bool = player.proc_ready()
+	player._proc_cd = 0.0
+	var n0: int = player.procs
+	var kind: String = player.try_proc(d, "bolt")
+	var again: String = player.try_proc(d)      # 쿨타임 0.45초 안에는 다시 안 터진다
+	var dealt: float = player.proc_blast(d.center(), Color.WHITE, "벼락")
+	var expect := Game.attack() * float(pc["damage"])
+	_check("on_hit_proc", not no1 and yes1 and yes2 and kind == "bolt" and again == "" and player.procs == n0 + 1
+		and absf(dealt / expect - 1.0) < 0.06 and is_equal_approx(float(pc["chance"]), 0.18) and int(pc["radius"]) == 75,
+		"피해 %.0f / 기대 %.0f" % [dealt, expect])
+	Game.weapon_grade = keep[0]
+	Game.weapon_enhance = keep[1]
+	Game.equipped["weapon"] = keep[2]
+	Game.apply_equipped()
+	# ⑥ 우클릭 기술로 처치하면 95px 연쇄 충격파, 충격파로 쓰러진 적도 다시 터진다
+	d.queue_free()
+	var weak: Array = []
+	for i in 3:
+		var w := _test_dummy(player.global_position + Vector2(60 + i * 70, 0))      # 70px 간격으로 한 줄(도미노)
+		w.is_dummy = false
+		w.max_hp = 1.0
+		w.hp = 1.0
+		weak.append(w)
+	await _wait(0.05)
+	var c0: int = player.chains
+	player._deal(weak[0], 3.0, "skill", {})
+	await _wait(0.5)
+	_check("skill_kill_chain", player.chains - c0 >= 3 and weak.all(func(w) -> bool: return not is_instance_valid(w) or w.hp <= 0.0)
+		and int(cfg["player_base"]["skill_kill_chain"]["radius"]) == 95, "폭발 %d번" % (player.chains - c0))
+	# ⑦ +5 안전 강화 기준 막 보스 처치 시간(고르게 찍은 스탯·벼락 기대치 포함, 세 무기 평균 DPS)이 목표의 ±40% 안
+	var rows: Array = []
+	var ok := true
+	for sid in ["a1_s20", "a2_s20", "a3_s20"]:
+		var stg: Dictionary = Game.stages["stages"].filter(func(x) -> bool: return x["id"] == sid)[0]
+		var g := int(stg["order"])
+		var grade: String = "common"
+		for pair in cfg["player_progression"]["expected_build"]["grade_by_order"]:
+			if g <= int(pair[0]):
+				grade = pair[1]
+				break
+		Game.level = g
+		Game.stats = {"str": 0, "agi": 0, "vit": 0, "wis": 0}
+		Game.stat_points = (g - 1) * 3
+		for id in Game.stats:
+			Game.stat_add(id, Game.stat_points / 4 if id != "wis" else Game.stat_points)
+		Game.weapon_grade = grade
+		Game.weapon_enhance = mini(5, (g - 1) / 4)
+		Game.equipped["weapon"] = -1
+		var dps := 0.0
+		for wc in Game.WEAPON_KEYS:
+			Game.weapon_class = wc
+			dps += Game.effective_dps() / 3.0
+		var crit_adj: float = (1.0 + (0.05 + Game.stat("crit_chance")) * 0.5) / 1.05
+		dps *= (1.0 + Game.stat("attack_speed")) * crit_adj * (1.0 + (float(pc["expected_dps_bonus"]) if pc["grades"].has(grade) else 0.0))
+		var secs := float(stg["boss"]["hp"]) / dps
+		var target := float(cfg["player_progression"]["boss_targets"]["seconds_to_kill"].get(String(stg["boss"]["kind"]), 36))
+		ok = ok and absf(secs / target - 1.0) < 0.4
+		rows.append("%s %.0f초/목표 %.0f" % [sid, secs, target])
+	_check("balance_plus5_boss_time", ok, ", ".join(rows))
+	Game.weapon_class = "greatsword"
+	Game.equipped["weapon"] = keep[2]
+	Game.apply_equipped()
 
 
 func _ui_key(code: Key) -> void:

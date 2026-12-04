@@ -86,6 +86,7 @@ func _ready() -> void:
 	stages = _load_json("res://data/stages_master.json")
 	_setup_input()
 	new_game()
+	_setup_glow()
 	# 물리 틱을 화면 주사율에 맞춘다(아래 _sync_tick_rate). 창을 다른 모니터로 옮겨도 따라가게 1초마다 다시 본다
 	var tick_timer := Timer.new()
 	tick_timer.wait_time = 1.0
@@ -112,6 +113,23 @@ func _load_json(path: String) -> Dictionary:
 		return {}
 	var parsed = JSON.parse_string(f.get_as_text())
 	return parsed if parsed is Dictionary else {}
+
+
+## 2D 글로우: HDR 1.05 이상으로 그린 것(이펙트의 순백 코어 등)만 은은하게 번진다. HUD·창(캔버스 층 1 이상)은 번지지 않는다
+var world_env: WorldEnvironment
+func _setup_glow() -> void:
+	var gcfg: Dictionary = combat["player_base"]["glow"]
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.background_canvas_max_layer = int(gcfg["canvas_max_layer"])
+	env.glow_enabled = true
+	env.glow_hdr_threshold = float(gcfg["hdr_threshold"])
+	env.glow_intensity = float(gcfg["intensity"])
+	env.glow_bloom = float(gcfg["bloom"])
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	world_env = WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
 
 
 func _setup_input() -> void:

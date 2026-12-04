@@ -283,13 +283,13 @@
         "grade": "legendary",
         "enhance": 5
       },
-      "combat_power": 22285,
-      "player_dps": 8027,
+      "combat_power": 23489,
+      "player_dps": 8509,
       "player_max_hp": 4900,
-      "mob_hp": 2766,
+      "mob_hp": 2932,
       "seconds_to_kill_mob": 0.34,
       "mob_hits_to_die": 15.2,
-      "boss_hp": 288983,
+      "boss_hp": 306322,
       "seconds_to_kill_boss": 36,
       "boss_hits_to_die": 13.0
     },
@@ -300,10 +300,10 @@
         "grade": "legendary",
         "enhance": 5
       },
-      "combat_power": 24221,
-      "player_dps": 8755,
+      "combat_power": 25535,
+      "player_dps": 9280,
       "player_max_hp": 5184,
-      "mob_hp": 2904,
+      "mob_hp": 3078,
       "seconds_to_kill_mob": 0.33,
       "mob_hits_to_die": 11.3
     },
@@ -314,13 +314,13 @@
         "grade": "legendary",
         "enhance": 5
       },
-      "combat_power": 33795,
-      "player_dps": 12368,
+      "combat_power": 35651,
+      "player_dps": 13111,
       "player_max_hp": 6502,
-      "mob_hp": 3521,
+      "mob_hp": 3732,
       "seconds_to_kill_mob": 0.28,
       "mob_hits_to_die": 10.4,
-      "boss_hp": 321579,
+      "boss_hp": 340873,
       "seconds_to_kill_boss": 26,
       "boss_hits_to_die": 9.0
     },
@@ -331,13 +331,13 @@
         "grade": "legendary",
         "enhance": 5
       },
-      "combat_power": 51212,
-      "player_dps": 18986,
+      "combat_power": 54060,
+      "player_dps": 20125,
       "player_max_hp": 8642,
-      "mob_hp": 5145,
+      "mob_hp": 5453,
       "seconds_to_kill_mob": 0.27,
       "mob_hits_to_die": 10.1,
-      "boss_hp": 493629,
+      "boss_hp": 523247,
       "seconds_to_kill_boss": 26,
       "boss_hits_to_die": 9.0
     },
@@ -348,13 +348,13 @@
         "grade": "mythic",
         "enhance": 5
       },
-      "combat_power": 113080,
-      "player_dps": 42448,
+      "combat_power": 119447,
+      "player_dps": 44995,
       "player_max_hp": 16486,
-      "mob_hp": 7492,
+      "mob_hp": 7941,
       "seconds_to_kill_mob": 0.18,
       "mob_hits_to_die": 14.3,
-      "boss_hp": 1103653,
+      "boss_hp": 1169872,
       "seconds_to_kill_boss": 26,
       "boss_hits_to_die": 27.0
     },
@@ -365,13 +365,13 @@
         "grade": "mythic",
         "enhance": 5
       },
-      "combat_power": 171041,
-      "player_dps": 64730,
+      "combat_power": 180751,
+      "player_dps": 68614,
       "player_max_hp": 22082,
-      "mob_hp": 10874,
+      "mob_hp": 11527,
       "seconds_to_kill_mob": 0.17,
       "mob_hits_to_die": 13.9,
-      "boss_hp": 2718679,
+      "boss_hp": 2881800,
       "seconds_to_kill_boss": 42,
       "boss_hits_to_die": 13.0
     }
@@ -2641,9 +2641,9 @@
       "name": "중앙 승강기",
       "type": "normal",
       "requires": "a2_s15",
-      "recommended_power": 15970,
+      "recommended_power": 16820,
       "enemy_scale": {
-        "hp": 28.191,
+        "hp": 29.883,
         "damage": 17.891
       },
       "rooms": 7,
@@ -2679,7 +2679,7 @@
         "per_kill": 125
       },
       "floor3_boss": {
-        "hp": 181236,
+        "hp": 192110,
         "damage": 350.5
       }
     },
@@ -2691,9 +2691,9 @@
       "name": "주조 대공방",
       "type": "normal",
       "requires": "a2_s16",
-      "recommended_power": 17360,
+      "recommended_power": 18280,
       "enemy_scale": {
-        "hp": 30.466,
+        "hp": 32.294,
         "damage": 19.022
       },
       "rooms": 7,
@@ -2729,7 +2729,7 @@
         "per_kill": 130
       },
       "floor3_boss": {
-        "hp": 197800,
+        "hp": 209668,
         "damage": 369.6
       }
     },
@@ -2741,9 +2741,9 @@
       "name": "냉각 실패 구역",
       "type": "normal",
       "requires": "a2_s17",
-      "recommended_power": 18860,
+      "recommended_power": 19880,
       "enemy_scale": {
-        "hp": 32.918,
+        "hp": 34.893,
         "damage": 20.226
       },
       "rooms": 7,
@@ -2779,7 +2779,7 @@
         "per_kill": 136
       },
       "floor3_boss": {
-        "hp": 215839,
+        "hp": 228790,
         "damage": 389.8
       }
     },
@@ -2791,9 +2791,9 @@
       "name": "감시자의 대문",
       "type": "elite",
       "requires": "a2_s18",
-      "recommended_power": 20500,
+      "recommended_power": 21610,
       "enemy_scale": {
-        "hp": 35.562,
+        "hp": 37.695,
         "damage": 21.506
       },
       "rooms": 8,
@@ -2829,7 +2829,7 @@
         "per_kill": 124
       },
       "floor3_boss": {
-        "hp": 235484,
+        "hp": 249613,
         "damage": 411.2
       }
     },
@@ -2841,9 +2841,9 @@
       "name": "대용광로",
       "type": "act_boss",
       "requires": "a2_s19",
-      "recommended_power": 22280,
+      "recommended_power": 23490,
       "enemy_scale": {
-        "hp": 38.411,
+        "hp": 40.716,
         "damage": 22.867
       },
       "rooms": 2,
@@ -2900,7 +2900,7 @@
           "res://assets/sprites/bosses/biome_boss_r0_c5.png",
           "res://assets/sprites/bosses/biome_boss_r0_c6.png"
         ],
-        "hp": 288983,
+        "hp": 306322,
         "damage": 400.4
       },
       "milestone": {
@@ -2923,9 +2923,9 @@
       "name": "첨탑 기단",
       "type": "normal",
       "requires": "a2_s20",
-      "recommended_power": 24220,
+      "recommended_power": 25540,
       "enemy_scale": {
-        "hp": 41.482,
+        "hp": 43.971,
         "damage": 24.317
       },
       "rooms": 4,
@@ -2960,7 +2960,7 @@
         "per_kill": 183
       },
       "floor3_boss": {
-        "hp": 280160,
+        "hp": 296970,
         "damage": 457.7
       }
     },
@@ -2972,9 +2972,9 @@
       "name": "거꾸로 선 계단",
       "type": "normal",
       "requires": "a3_s01",
-      "recommended_power": 26330,
+      "recommended_power": 27760,
       "enemy_scale": {
-        "hp": 44.791,
+        "hp": 47.479,
         "damage": 25.859
       },
       "rooms": 4,
@@ -3009,7 +3009,7 @@
         "per_kill": 190
       },
       "floor3_boss": {
-        "hp": 305508,
+        "hp": 323838,
         "damage": 483.1
       }
     },
@@ -3021,9 +3021,9 @@
       "name": "속삭임의 회랑",
       "type": "normal",
       "requires": "a3_s02",
-      "recommended_power": 28610,
+      "recommended_power": 30170,
       "enemy_scale": {
-        "hp": 48.357,
+        "hp": 51.258,
         "damage": 27.501
       },
       "rooms": 4,
@@ -3058,7 +3058,7 @@
         "per_kill": 197
       },
       "floor3_boss": {
-        "hp": 333097,
+        "hp": 353082,
         "damage": 509.9
       }
     },
@@ -3070,9 +3070,9 @@
       "name": "수정 정원",
       "type": "normal",
       "requires": "a3_s03",
-      "recommended_power": 31100,
+      "recommended_power": 32800,
       "enemy_scale": {
-        "hp": 52.198,
+        "hp": 55.33,
         "damage": 29.248
       },
       "rooms": 4,
@@ -3108,7 +3108,7 @@
         "per_kill": 205
       },
       "floor3_boss": {
-        "hp": 363120,
+        "hp": 384907,
         "damage": 538.3
       }
     },
@@ -3120,9 +3120,9 @@
       "name": "수도원장의 방",
       "type": "mid_boss",
       "requires": "a3_s04",
-      "recommended_power": 33800,
+      "recommended_power": 35650,
       "enemy_scale": {
-        "hp": 56.336,
+        "hp": 59.716,
         "damage": 31.109
       },
       "rooms": 3,
@@ -3182,7 +3182,7 @@
           "암흑 탄막 나선",
           "추적자 소환"
         ],
-        "hp": 321579,
+        "hp": 340873,
         "damage": 757.8
       },
       "milestone": {
@@ -3203,9 +3203,9 @@
       "name": "룬 벽 미로",
       "type": "normal",
       "requires": "a3_s05",
-      "recommended_power": 36730,
+      "recommended_power": 38750,
       "enemy_scale": {
-        "hp": 60.793,
+        "hp": 64.44,
         "damage": 33.091
       },
       "rooms": 5,
@@ -3241,7 +3241,7 @@
         "per_kill": 176
       },
       "floor3_boss": {
-        "hp": 431333,
+        "hp": 457212,
         "damage": 600.2
       }
     },
@@ -3253,9 +3253,9 @@
       "name": "공허 균열",
       "type": "normal",
       "requires": "a3_s06",
-      "recommended_power": 39910,
+      "recommended_power": 42120,
       "enemy_scale": {
-        "hp": 65.592,
+        "hp": 69.528,
         "damage": 35.201
       },
       "rooms": 5,
@@ -3291,7 +3291,7 @@
         "per_kill": 182
       },
       "floor3_boss": {
-        "hp": 469999,
+        "hp": 498199,
         "damage": 633.9
       }
     },
@@ -3303,9 +3303,9 @@
       "name": "별 없는 관측소",
       "type": "normal",
       "requires": "a3_s07",
-      "recommended_power": 43370,
+      "recommended_power": 45770,
       "enemy_scale": {
-        "hp": 70.761,
+        "hp": 75.006,
         "damage": 37.448
       },
       "rooms": 5,
@@ -3341,7 +3341,7 @@
         "per_kill": 188
       },
       "floor3_boss": {
-        "hp": 512057,
+        "hp": 542781,
         "damage": 669.6
       }
     },
@@ -3353,9 +3353,9 @@
       "name": "추적자의 둥지",
       "type": "elite",
       "requires": "a3_s08",
-      "recommended_power": 47130,
+      "recommended_power": 49740,
       "enemy_scale": {
-        "hp": 76.325,
+        "hp": 80.905,
         "damage": 39.843
       },
       "rooms": 6,
@@ -3391,7 +3391,7 @@
         "per_kill": 162
       },
       "floor3_boss": {
-        "hp": 557800,
+        "hp": 591268,
         "damage": 707.5
       }
     },
@@ -3403,9 +3403,9 @@
       "name": "사냥터",
       "type": "mid_boss",
       "requires": "a3_s09",
-      "recommended_power": 51210,
+      "recommended_power": 54060,
       "enemy_scale": {
-        "hp": 82.316,
+        "hp": 87.255,
         "damage": 42.393
       },
       "rooms": 3,
@@ -3466,7 +3466,7 @@
           "3연속 할퀴기",
           "분신"
         ],
-        "hp": 493629,
+        "hp": 523247,
         "damage": 996.9
       },
       "milestone": {
@@ -3487,9 +3487,9 @@
       "name": "부유하는 서가",
       "type": "normal",
       "requires": "a3_s10",
-      "recommended_power": 81120,
+      "recommended_power": 85660,
       "enemy_scale": {
-        "hp": 88.765,
+        "hp": 94.091,
         "damage": 44.06
       },
       "rooms": 6,
@@ -3525,7 +3525,7 @@
         "per_kill": 173
       },
       "floor3_boss": {
-        "hp": 967002,
+        "hp": 1025022,
         "damage": 1136.9
       }
     },
@@ -3537,9 +3537,9 @@
       "name": "거울의 방",
       "type": "normal",
       "requires": "a3_s11",
-      "recommended_power": 88160,
+      "recommended_power": 93090,
       "enemy_scale": {
-        "hp": 95.706,
+        "hp": 101.449,
         "damage": 46.929
       },
       "rooms": 6,
@@ -3575,7 +3575,7 @@
         "per_kill": 178
       },
       "floor3_boss": {
-        "hp": 1052951,
+        "hp": 1116129,
         "damage": 1202.2
       }
     },
@@ -3587,9 +3587,9 @@
       "name": "기억 보관소",
       "type": "normal",
       "requires": "a3_s12",
-      "recommended_power": 95790,
+      "recommended_power": 101160,
       "enemy_scale": {
-        "hp": 103.177,
+        "hp": 109.367,
         "damage": 49.988
       },
       "rooms": 6,
@@ -3625,7 +3625,7 @@
         "per_kill": 184
       },
       "floor3_boss": {
-        "hp": 1146388,
+        "hp": 1215171,
         "damage": 1271.5
       }
     },
@@ -3637,9 +3637,9 @@
       "name": "침묵의 예배당",
       "type": "elite",
       "requires": "a3_s13",
-      "recommended_power": 104080,
+      "recommended_power": 109930,
       "enemy_scale": {
-        "hp": 111.215,
+        "hp": 117.888,
         "damage": 53.249
       },
       "rooms": 7,
@@ -3675,7 +3675,7 @@
         "per_kill": 162
       },
       "floor3_boss": {
-        "hp": 1247953,
+        "hp": 1322830,
         "damage": 1345.1
       }
     },
@@ -3687,9 +3687,9 @@
       "name": "성가대석",
       "type": "mid_boss",
       "requires": "a3_s14",
-      "recommended_power": 113080,
+      "recommended_power": 119450,
       "enemy_scale": {
-        "hp": 119.865,
+        "hp": 127.057,
         "damage": 56.727
       },
       "rooms": 3,
@@ -3749,7 +3749,7 @@
           "합창 광선(셋을 잇는 삼각형)",
           "한 명씩 부활 — 동시에 처치해야 함"
         ],
-        "hp": 1103653,
+        "hp": 1169872,
         "damage": 632.5,
         "hp_note": "hp는 전체 합계. count마리가 똑같이 나눠 가진다."
       },
@@ -3771,9 +3771,9 @@
       "name": "무너지는 나선",
       "type": "normal",
       "requires": "a3_s15",
-      "recommended_power": 122850,
+      "recommended_power": 129780,
       "enemy_scale": {
-        "hp": 129.171,
+        "hp": 136.922,
         "damage": 60.435
       },
       "rooms": 7,
@@ -3809,7 +3809,7 @@
         "per_kill": 172
       },
       "floor3_boss": {
-        "hp": 1478309,
+        "hp": 1567008,
         "damage": 1505.8
       }
     },
@@ -3821,9 +3821,9 @@
       "name": "시간이 멈춘 층",
       "type": "normal",
       "requires": "a3_s16",
-      "recommended_power": 133460,
+      "recommended_power": 141000,
       "enemy_scale": {
-        "hp": 139.183,
+        "hp": 147.534,
         "damage": 64.389
       },
       "rooms": 7,
@@ -3859,7 +3859,7 @@
         "per_kill": 177
       },
       "floor3_boss": {
-        "hp": 1608672,
+        "hp": 1705192,
         "damage": 1593.6
       }
     },
@@ -3871,9 +3871,9 @@
       "name": "눈꺼풀의 문",
       "type": "normal",
       "requires": "a3_s17",
-      "recommended_power": 144980,
+      "recommended_power": 153180,
       "enemy_scale": {
-        "hp": 149.952,
+        "hp": 158.949,
         "damage": 68.606
       },
       "rooms": 7,
@@ -3909,7 +3909,7 @@
         "per_kill": 182
       },
       "floor3_boss": {
-        "hp": 1750316,
+        "hp": 1855335,
         "damage": 1686.7
       }
     },
@@ -3921,9 +3921,9 @@
       "name": "응시의 복도",
       "type": "elite",
       "requires": "a3_s18",
-      "recommended_power": 157480,
+      "recommended_power": 166400,
       "enemy_scale": {
-        "hp": 161.535,
+        "hp": 171.227,
         "damage": 73.103
       },
       "rooms": 8,
@@ -3959,7 +3959,7 @@
         "per_kill": 164
       },
       "floor3_boss": {
-        "hp": 1904203,
+        "hp": 2018455,
         "damage": 1785.6
       }
     },
@@ -3971,9 +3971,9 @@
       "name": "첨탑의 정점",
       "type": "act_boss",
       "requires": "a3_s19",
-      "recommended_power": 171040,
+      "recommended_power": 180750,
       "enemy_scale": {
-        "hp": 173.992,
+        "hp": 184.431,
         "damage": 77.899
       },
       "rooms": 2,
@@ -4027,7 +4027,7 @@
           "res://assets/sprites/bosses/biome_boss_r0_c8.png",
           "res://assets/sprites/bosses/biome_boss_r0_c9.png"
         ],
-        "hp": 2718679,
+        "hp": 2881800,
         "damage": 1745.0
       },
       "milestone": {
@@ -4401,9 +4401,9 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 17360,
+      "recommended_power": 18280,
       "enemy_scale": {
-        "hp": 30.466,
+        "hp": 32.294,
         "damage": 19.022
       },
       "enemies": [
@@ -4432,9 +4432,9 @@
       "entry_cost": {
         "foundry_key": 1
       },
-      "recommended_power": 24220,
+      "recommended_power": 25540,
       "enemy_scale": {
-        "hp": 41.482,
+        "hp": 43.971,
         "damage": 24.317
       },
       "enemies": [
@@ -4464,9 +4464,9 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 36730,
+      "recommended_power": 38750,
       "enemy_scale": {
-        "hp": 60.793,
+        "hp": 64.44,
         "damage": 33.091
       },
       "enemies": [
@@ -4496,9 +4496,9 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 47130,
+      "recommended_power": 49740,
       "enemy_scale": {
-        "hp": 76.325,
+        "hp": 80.905,
         "damage": 39.843
       },
       "enemies": [
@@ -4527,9 +4527,9 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 95790,
+      "recommended_power": 101160,
       "enemy_scale": {
-        "hp": 103.177,
+        "hp": 109.367,
         "damage": 49.988
       },
       "enemies": [
@@ -4558,9 +4558,9 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 133460,
+      "recommended_power": 141000,
       "enemy_scale": {
-        "hp": 139.183,
+        "hp": 147.534,
         "damage": 64.389
       },
       "enemies": [
@@ -4589,9 +4589,9 @@
       "entry_cost": {
         "spire_key": 1
       },
-      "recommended_power": 171040,
+      "recommended_power": 180750,
       "enemy_scale": {
-        "hp": 184.344,
+        "hp": 195.405,
         "damage": 83.141
       },
       "enemies": [

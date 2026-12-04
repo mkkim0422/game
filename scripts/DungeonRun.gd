@@ -1545,6 +1545,7 @@ func _wake_lair() -> void:
 	Sfx.play("door", 0.6)
 	Game.add_shake(6.0)
 	Game.test("lair_wake", String(_dragon["id"]))
+	warning(String(_dragon["name"]))      # 네임드 비룡 조우
 	Game.snap("lair", 3.0)
 
 
@@ -1716,6 +1717,8 @@ func _wake_boss() -> void:
 	_boss_l.text = _boss["name"]
 	_boss_box.visible = true
 	_say_banner(_boss["name"], Color(1.0, 0.4, 0.3), 2.0)
+	if int(st.get("stage", 0)) == 20 and not st.has("mode"):      # 각 막 최종 보스
+		warning(_boss["name"])
 	Sfx.play("door")
 	Game.test("boss_wake", "")
 	Game.snap("boss", 4.0)
@@ -2178,6 +2181,39 @@ func _build_hud() -> void:
 	_banner.position = Vector2(0, 110)
 	_banner.modulate.a = 0.0
 	hud.add_child(_banner)
+
+
+## 화면 위·아래에 붉은 반투명 WARNING! 띠가 1.6초 동안 흘러가고 경고음이 울린다(막 최종 보스·네임드 비룡)
+func warning(who: String) -> Control:
+	var box := Control.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.modulate.a = 0.0
+	hud.add_child(box)
+	for y in [0.0, 334.0]:
+		var band := ColorRect.new()
+		band.color = Color(0.85, 0.05, 0.05, 0.55)
+		band.position = Vector2(0, y)
+		band.size = Vector2(640, 26)
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		band.clip_contents = true
+		box.add_child(band)
+		var l := Game.label("WARNING!   " .repeat(12), 16, Color(1.0, 0.92, 0.85))
+		l.add_theme_font_override("font", Game.BOLD)
+		l.add_theme_constant_override("outline_size", 4)
+		l.add_theme_color_override("font_outline_color", Color(0.25, 0, 0))
+		l.position = Vector2(-320.0 if y > 0.0 else 0.0, 3)
+		band.add_child(l)
+		var tw := l.create_tween()      # 위 띠는 왼쪽, 아래 띠는 오른쪽으로 흐른다
+		tw.tween_property(l, "position:x", l.position.x + (320.0 if y > 0.0 else -320.0), 1.6)
+	var t := box.create_tween()
+	t.tween_property(box, "modulate:a", 1.0, 0.15)
+	t.tween_interval(1.2)
+	t.tween_property(box, "modulate:a", 0.0, 0.25)
+	t.tween_callback(box.queue_free)
+	Sfx.play("warning", 1.0, 0.5)
+	Game.test("warning", who)
+	return box
 
 
 func _say_banner(text: String, color: Color, hold: float) -> void:

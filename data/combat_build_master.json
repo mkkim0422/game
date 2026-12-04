@@ -70,11 +70,27 @@
       "lunge_lag": 0.65,
       "lunge_catchup": 9.0,
       "hitstop": {
-        "basic": 0.03,
-        "finisher": 0.04,
-        "skill": 0.03,
-        "awakened": 0.035
+        "basic": 0.0,
+        "finisher": 0.035,
+        "crit": 0.035,
+        "skill": 0.035,
+        "awakened": 0.035,
+        "note": "역경직은 흔들림과 같은 순간(콤보 막타·치명타·우클릭 기술 적중)에만 0.035초. 기본 공격 1·2타는 멈추지 않는다"
       }
+    },
+    "skill_kill_chain": {
+      "note": "우클릭 기술로 적을 쓰러뜨리면 그 자리에서 반경 radius px 충격파가 터진다. 충격파로 쓰러진 적도 다시 터진다(max_depth 단계까지, 단계마다 delay초 뒤) — 뭉친 잡몹이 도미노처럼 쓸린다",
+      "radius": 95,
+      "damage": 0.6,
+      "max_depth": 3,
+      "delay": 0.09
+    },
+    "glow": {
+      "note": "2D 글로우(WorldEnvironment). HDR 임계값 1.05 이상만 번지고 세기는 0.25. canvas_max_layer 0: 게임 화면(층 0)만 번지고 HUD·창(층 1 이상)은 번지지 않는다",
+      "hdr_threshold": 1.05,
+      "intensity": 0.25,
+      "bloom": 0.0,
+      "canvas_max_layer": 0
     }
   },
   "player_progression": {
@@ -673,12 +689,12 @@
             "type": "havoc_shock",
             "cooldown": 6.0,
             "damage": 1.85,
-            "radius": 175,
+            "radius": 180,
             "windup": 0.2,
             "stagger": 0.35,
             "knockback": 46,
             "pillars": 7,
-            "note": "대검을 내리찍어 주변 360도 반경 175px을 휩쓴다. 맞은 일반 몬스터는 바깥으로 밀려나며 0.35초 경직",
+            "note": "대검을 내리찍어 주변 360도 반경 180px을 휩쓴다. 맞은 일반 몬스터는 바깥으로 밀려나며 0.35초 경직",
             "brief": "주변 360도 반경 175px 광역 · 피해 1.85배 · 밀쳐내며 경직"
           }
         },
@@ -724,10 +740,10 @@
             "radius": 105,
             "cast_range": 280,
             "delay": 0.45,
-            "chain_range": 130,
+            "chain_range": 135,
             "chain_bounces": 4,
             "chain_falloff": 0.85,
-            "note": "지정한 곳 반경 105px에 운석이 떨어지고, 맞은 적에게서 130px 안의 다른 적으로 번개가 최대 4번 튄다(튈 때마다 0.85배)",
+            "note": "지정한 곳 반경 105px에 운석이 떨어지고, 맞은 적에게서 135px 안의 다른 적으로 번개가 최대 4번 튄다(튈 때마다 0.85배)",
             "brief": "지정 지점 반경 105px 운석 2.6배 + 연쇄 번개 4번"
           }
         }
@@ -2908,6 +2924,20 @@
       "dragon_dye": 0.6,
       "dragon_hat": 0.25,
       "crown_chance": 0.15
+    },
+    "on_hit_proc": {
+      "note": "전설·신화·고유 무기를 들었거나 무기 강화 +7 이상이면, 적중할 때 chance 확률(내부 쿨타임 icd초)로 하늘에서 천둥 벼락 또는 소형 화염 유성이 떨어져 반경 radius px 적에게 무기 공격력 × damage 광역 피해. tools/build_stages.py는 전설 이상을 기대하는 순번부터 expected_dps_bonus만큼 적 체력을 올려 둔다 (보스만 따로 잰 실측: 벼락·유성으로 처치 시간 평균 6% 단축)",
+      "chance": 0.18,
+      "icd": 0.45,
+      "radius": 75,
+      "damage": 0.85,
+      "min_enhance": 7,
+      "grades": [
+        "legendary",
+        "mythic"
+      ],
+      "meteor_delay": 0.25,
+      "expected_dps_bonus": 0.06
     }
   },
   "pets": {
