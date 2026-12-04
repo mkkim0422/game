@@ -47,6 +47,8 @@ var _lo_lines: Array = []
 var _lo_desc: Label
 var _map: Node = null         # 열려 있는 월드맵 UI
 var _ui: Node = null          # 열려 있는 시설 화면(연금 제단·가방·대장간·용광로)
+var pet: Pet                  # 데리고 다니는 수호 펫(없으면 숨는다)
+var phud: PlayerHud           # 경험치 바·골드·획득 로그
 const UI_SCENES := {"alchemy": "res://scenes/AlchemyUI.tscn", "inventory": "res://scenes/InventoryUI.tscn",
 	"forge": "res://scenes/ForgeUI.tscn", "furnace": "res://scenes/FurnaceUI.tscn", "board": "res://scenes/BoardUI.tscn",
 	"wardrobe": "res://scenes/WardrobeUI.tscn"}
@@ -67,7 +69,10 @@ func _ready() -> void:
 	_build_npcs()
 	_build_hud()
 	player.position = w(cfg["spawn"])
+	pet = Pet.make(player)
+	add_child(pet)
 	_apply_dev_args()
+	pet.snap()
 
 
 func w(a: Array) -> Vector2:
@@ -445,10 +450,17 @@ func _build_hud() -> void:
 	hud.add_child(_power_l)
 	_refresh_power()
 
-	var hint := Game.label("WASD 이동  Shift 질주  좌클릭 공격  우클릭 스킬  Space 대시  E 상호작용  I 가방", 12, Color(1, 1, 1, 0.55))
+	var hint := Game.label("WASD 이동 · Shift 질주 · Space 대시 · E 상호작용 · I 가방 · C 캐릭터 · O 옷장", 12, Color(1, 1, 1, 0.55))
 	hint.position = Vector2(8, 343)
 	hud.add_child(hint)
 	_build_combat_hud()
+	phud = PlayerHud.new()
+	phud.gold_pos = Vector2(560, 22)
+	phud.log_bottom = 286.0
+	hud.add_child(phud)
+	phud.open_character.connect(func() -> void:
+		if _ui == null and _map == null:
+			_open_ui("character"))
 	_adv_l = Game.label("★ 전직할 수 있습니다 — 광장 마법진 오른쪽 「전직의 제단」에서 E", 12, Color(1.0, 0.88, 0.45))
 	_adv_l.position = Vector2(0, 40)
 	_adv_l.size = Vector2(640, 16)
@@ -667,7 +679,7 @@ func _close() -> void:
 func _open_ui(kind: String) -> Node:
 	if _ui != null:
 		return _ui
-	_ui = load(UI_SCENES[kind]).instantiate()
+	_ui = load(UI_SCENES[kind]).instantiate() if UI_SCENES.has(kind) else CharacterUI.new()
 	player.can_move = false
 	_prompt.visible = false
 	add_child(_ui)
@@ -945,6 +957,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("inventory"):
 		Sfx.play("ui")
 		_open_ui("inventory")
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_C:      # 캐릭터(스탯·펫)
+		Sfx.play("ui")
+		_open_ui("character")
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_O:      # 옷장
 		Sfx.play("ui")
 		_open_ui("wardrobe")
@@ -976,7 +991,7 @@ func _build_return_portal() -> void:
 	move_child(portal, $Map.get_index() + 1)
 	cfg["spots"].append({"id": "return_portal", "kind": "portal", "name": "귀환 포탈", "role": "아까 그 던전으로 돌아간다",
 		"pos": [at.x / k, at.y / k], "radius": 34.0 / k})
-	if Game.dev.has("portaltest") and not Game.dev.has("portalstay"):
+	if (Game.dev.has("portaltest") or Game.dev.has("portalfight")) and not Game.dev.has("portalstay"):
 		get_tree().create_timer(2.0).timeout.connect(Game.portal_return)
 
 
@@ -1388,8 +1403,135 @@ func _gear_selftest() -> void:
 	fu.close()
 	await _wait(0.2)
 	await _advance_selftest()
+	await _stat_pet_selftest()
 	print("TEST geartest done")
 	get_tree().quit()
+
+
+## 레벨업 스탯·수호 펫·공용 HUD·단축키 자가 검사(--geartest의 마지막)
+func _stat_pet_selftest() -> void:
+	var per := int(Game.stat_cfg()["points_per_level"])
+	# ① 예전 저장(스탯·펫 없음) → 레벨에 맞는 포인트 소급 + 레벨 조건 펫(강아지 Lv.5, 요정 Lv.12) 자동 해금
+	Game.level = 14
+	var old := Game.to_save()
+	for key in ["stats", "stat_points", "pets_owned", "pet"]:
+		old.erase(key)
+	Game.from_save(old)
+	_check("old_save_stat_points", Game.stat_points == 13 * per and Game.stat_spent() == 0, "Lv.14 → %d점" % Game.stat_points)
+	_check("old_save_pets_unlocked", Game.pets_owned.has("dog") and Game.pets_owned.has("fairy") and not Game.pets_owned.has("calf") and Game.pet == "dog", str(Game.pets_owned))
+	var lv4 := Game.to_save()
+	lv4.erase("stats")
+	lv4.erase("pets_owned")
+	lv4.erase("pet")
+	lv4["level"] = 4
+	Game.from_save(lv4)
+	_check("old_save_low_level", Game.stat_points == 3 * per and Game.pets_owned.is_empty() and Game.pet == "", "Lv.4 → %d점, 펫 %d" % [Game.stat_points, Game.pets_owned.size()])
+	# ② 레벨업마다 3점, Lv.5에서 강아지
+	Game.xp = 0
+	Game.add_xp(Game.xp_to_next())
+	_check("levelup_points_and_dog", Game.level == 5 and Game.stat_points == 4 * per and Game.pets_owned.has("dog"), "Lv.%d 포인트 %d" % [Game.level, Game.stat_points])
+	# ③ 스탯 분배: 힘 +2.5% 공격, 민첩 치명 +0.5%, 체력 HP +18·방어 +1.5, 지혜 마나 +12·스킬 +2.5%
+	Game.level = 20
+	Game.stats = {"str": 0, "agi": 0, "vit": 0, "wis": 0}
+	Game.stat_points = 19 * per
+	var atk0 := Game.attack()
+	var crit0 := Game.crit_chance()
+	var hp0 := Game.max_hp()
+	var arm0 := Game.armor_value()
+	Game.stat_add("str", 4)
+	Game.stat_add("agi", 2)
+	Game.stat_add("vit", 3)
+	Game.stat_add("wis", 5)
+	var over := Game.stat_add("str", 999)
+	_check("stat_allocate", is_equal_approx(Game.attack() / atk0, 1.1) and is_equal_approx(Game.crit_chance() - crit0, 0.01)
+		and is_equal_approx(Game.max_hp() - hp0, 54.0) and is_equal_approx(Game.armor_value() - arm0, 4.5)
+		and is_equal_approx(Game.stat("max_mana"), 60.0) and is_equal_approx(Game.stat("skill_damage"), 0.125)
+		and Game.stat_points == 19 * per - 14 and not over,
+		"공격 ×%.3f 치명 +%.3f HP +%.0f 방어 +%.1f 마나 +%.0f" % [Game.attack() / atk0, Game.crit_chance() - crit0, Game.max_hp() - hp0, Game.armor_value() - arm0, Game.stat("max_mana")])
+	for i in 60:      # 지팡이가 없으면 하나 만든다
+		if Game.switch_class("staff"):
+			break
+		var it := Game.make_drop_item("common", 1)
+		if it["slot"] == "weapon" and it["cls"] == "staff":
+			Game.take_item(it)
+	player.refresh_loadout()
+	_check("wis_mana_max", is_equal_approx(player._res_max(), float(player._resource()["max"]) + 60.0), "마나 최대 %.0f" % player._res_max())
+	Game.switch_class("greatsword")
+	player.refresh_loadout()
+	var saved := Game.to_save()
+	Game.from_save(saved)
+	_check("stat_save_roundtrip", int(Game.stats["str"]) == 4 and int(Game.stats["wis"]) == 5 and Game.stat_points == 19 * per - 14, str(Game.stats))
+	var atk_mid := Game.attack()      # 무기를 바꿔 들었을 수 있으니 초기화 직전 값과 비교한다(힘 4 = ×1.1)
+	var back := Game.stat_reset()
+	_check("stat_reset", back == 14 and Game.stat_spent() == 0 and Game.stat_points == 19 * per and is_equal_approx(Game.attack() * 1.1, atk_mid) and Game.stat("max_hp") == 0.0, "반환 %d" % back)
+	# ④ 캐릭터 창(C): 열리고, 1 키로 힘 +1, Esc로 닫힌다. 가방이 열려 있으면 C가 캐릭터 창을 열지 않는다(가방 안의 C는 가방 몫)
+	_ui_key(KEY_C)
+	await _wait(0.1)
+	var cui := _ui as CharacterUI
+	_check("character_ui_opens_with_c", cui != null)
+	if cui != null:
+		_ui_key(KEY_1)
+		_ui_key(KEY_Q)
+		await _wait(0.05)
+		_check("character_ui_keys", int(Game.stats["str"]) == 1 and cui.tab == 1, "힘 %d 탭 %d" % [int(Game.stats["str"]), cui.tab])
+		cui.close()
+		await _wait(0.1)
+	_open_ui("inventory")
+	await _wait(0.1)
+	_ui_key(KEY_C)
+	await _wait(0.1)
+	_check("hotkey_c_blocked_in_bag", _ui != null and not (_ui is CharacterUI))
+	_ui.close()
+	await _wait(0.1)
+	var used: Dictionary = {}
+	for code in [KEY_TAB, KEY_T, KEY_E, KEY_1, KEY_R, KEY_O, KEY_I, KEY_SHIFT, KEY_C, KEY_SPACE]:
+		used[code] = true
+	_check("hotkey_table_unique", used.size() == 10 and InputMap.action_get_events("sprint").any(func(ev) -> bool: return ev is InputEventKey and ev.physical_keycode == KEY_SHIFT)
+		and InputMap.action_get_events("interact").any(func(ev) -> bool: return ev is InputEventKey and ev.physical_keycode == KEY_E))
+	# ⑤ 공용 HUD: 경험치 바·골드(쉼표)·스탯 버튼·로그 4줄
+	Game.gold = 1234567
+	await _wait(0.8)
+	_check("hud_gold_commas", phud._gold_l.text == "1,234,567" and Game.commas(1000) == "1,000" and Game.commas(999) == "999", phud._gold_l.text)
+	_check("hud_exp_label", phud._xp_l.text.begins_with("Lv.%d  EXP " % Game.level) and phud._stat_b.visible == (Game.stat_points > 0), phud._xp_l.text)
+	for i in 6:
+		Game.feed.emit("검사 %d" % i, Color.WHITE)
+	_check("hud_log_max4", phud.lines() == ["검사 2", "검사 3", "검사 4", "검사 5"], str(phud.lines()))
+	# ⑥ 펫: 충돌 없음, 순간 따라오기, 먹이로 레벨업(크기·효율), 알 부화, 송아지 보너스
+	Game.set_pet("dog")
+	await _wait(0.1)
+	_check("pet_no_collision", pet.visible and not ((pet as Object) is CollisionObject2D) and pet.find_children("*", "CollisionObject2D", true, false).is_empty())
+	var from := player.global_position
+	player.global_position = from + Vector2(600, 0)
+	await _wait(0.05)
+	var snapped := pet.global_position.distance_to(player.global_position) < 40.0
+	player.global_position = from
+	await _wait(0.05)
+	_check("pet_follow_snap", snapped and pet.global_position.distance_to(player.global_position) < 40.0, "거리 %.0f" % pet.global_position.distance_to(player.global_position))
+	var s1: float = pet._sprite.scale.x
+	Game.gold = 100000
+	Game.materials["broken_crystal"] = 100
+	var fed := Game.feed_pet("dog", "gold") and Game.feed_pet("dog", "crystal")
+	await _wait(0.05)
+	_check("pet_level_growth", fed and Game.pet_level("dog") == 3 and is_equal_approx(Game.pet_mult("dog"), 1.3) and pet._sprite.scale.x > s1 * 1.1, "Lv.%d 배율 %.2f 크기 %.2f→%.2f" % [Game.pet_level("dog"), Game.pet_mult("dog"), s1, pet._sprite.scale.x])
+	Game.feed_pet("dog", "gold")
+	Game.feed_pet("dog", "gold")
+	_check("pet_level_cap", Game.pet_level("dog") == 5 and Game.pet_feed_cost("dog", "gold") == -1 and not Game.feed_pet("dog", "gold"))
+	Game.materials["egg_red"] = 1
+	_check("pet_egg_hatch", Game.hatch_egg("egg_red") and Game.pets_owned.has("drake_red") and not Game.materials.has("egg_red") and not Game.hatch_egg("egg_red"))
+	Game.unlock_pet("calf")
+	Game.set_pet("calf")
+	_check("pet_calf_bonus", is_equal_approx(Game.pet_bonus("magnet"), 0.7) and is_equal_approx(Game.pet_bonus("drop_rate"), 0.15) and not Game.set_pet("drake_blue"))
+	var ps := Game.to_save()
+	Game.from_save(ps)
+	_check("pet_save_roundtrip", Game.pet == "calf" and Game.pet_level("dog") == 5 and Game.pets_owned.has("drake_red"), str(Game.pets_owned))
+
+
+func _ui_key(code: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = true
+	Input.parse_input_event(ev)
 
 
 ## 전직·각성기·화면 흔들림·물량 자가 검사(--geartest의 뒷부분)

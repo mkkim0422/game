@@ -103,6 +103,10 @@ func is_disabled() -> bool:
 # ---------------------------------------------------------------- 피해
 ## info: crit(bool), color(Color), text(String, 숫자 앞에 붙는 말), quiet(bool, 도트 피해처럼 흔들림 없이)
 func take_hit(amount: float, info: Dictionary = {}) -> float:
+	# 멈춰 둔 던전(귀환 포탈로 마을에 가 있는 동안) 안의 적은 맞지 않는다. 휘두르기·스킬은 '몇 초 뒤 판정' 타이머로 맞히는데
+	# 이 타이머는 던전을 멈춰도 돌아가서, 포탈을 타기 직전에 휘두른 공격이 멈춘 뒤에 적을 쓰러뜨려 한 마리가 사라진 것처럼 보였다
+	if not can_process():
+		return 0.0
 	if statuses.has("shock"):
 		amount *= 1.0 + float(_status["shock"]["vulnerability"])
 	if statuses.has("curse") and not info.get("echo", false):

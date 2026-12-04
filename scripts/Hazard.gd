@@ -233,7 +233,7 @@ func _process(delta: float) -> void:
 	var on := _inside(target.global_position)
 	match kind:
 		"poison":
-			if on:
+			if on and float(target.get("poison_guard")) <= 0.0:      # 치유 요정이 독을 풀어 주면 잠깐 무시한다
 				target.hazard_slow = 0.25
 				if _tick <= 0.0:
 					_tick = 0.5

@@ -45,6 +45,11 @@ var _used: Dictionary = {}
 var _chest: Sprite2D
 var _chest_open := false
 var _gold_found := 0          # 주운 동전
+var _gold_burst := 0          # 방금 연달아 주운 골드(0.35초 모아 머리 위에 한 번 띄운다)
+var _gold_burst_t := 0.0
+var pet: Pet
+var phud: PlayerHud
+var _char_ui: CharacterUI
 var _end_lines: Array = []    # 주운 열쇠·룬·장비 상자 — 정산 화면에 적는다
 var _last_kill := Vector2.INF
 var _t := 0.0
@@ -68,6 +73,7 @@ var _near := ""                   # 지금 E로 쓸 수 있는 것: shrine | por
 var _near_shrine: Dictionary = {}
 var parked := false               # 귀환 포탈로 마을에 가 있는 동안 true
 var _parked_layers: Array = []
+var _portal_ids: Dictionary = {}      # 자동 포탈 테스트: 떠날 때 살아 있던 적
 var _auto_portal := false
 var floor_n := 1                  # 지하 1~3층
 var ranch := false                # 비밀 던전(황금 목장)
@@ -189,12 +195,29 @@ func _ready() -> void:
 		add_child(_chest)
 		_solid(_chest, 7.0)
 	_build_hud()
+	pet = Pet.make(player, self)
+	player.get_parent().add_child(pet)
 	_build_map()
 	_build_atmosphere()
 	if Game.dev.has("droptest"):
 		_drop_test.call_deferred()
 	if Game.dev.has("mapopen"):     # --mapopen : Tab 전체 지도를 켠 채로 시작(캡처용)
 		_minimap.overlay = true
+	if Game.dev.has("chartest"):    # --chartest : 던전에서 캐릭터 창(C)을 열면 시간이 멈추고, 닫으면 다시 흐르는지(첫 층에서 한 번)
+		Game.dev.erase("chartest")
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			var ui := open_character()
+			if ui == null:
+				print("TEST check FAIL dungeon_char_pause state %s" % state)
+				return
+			await get_tree().process_frame
+			var t0 := _t
+			await get_tree().create_timer(0.5, true).timeout
+			print("TEST check %s dungeon_char_pause %s" % ["PASS" if ui != null and get_tree().paused and is_equal_approx(_t, t0) else "FAIL", str(ui != null)])
+			ui.close()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			print("TEST check %s dungeon_char_resume" % ["PASS" if not get_tree().paused and _char_ui == null else "FAIL"]))
 	if Game.dev.has("portal"):      # --portal : 시작하자마자 귀환 포탈을 연다(캡처용)
 		_open_portal.call_deferred()
 	if Game.dev.has("portalgo"):    # --portalgo : 포탈을 열고 바로 마을로(캡처용)
@@ -1092,6 +1115,8 @@ func _on_kill(m: Monster) -> void:
 		if _ranch_left == 0:
 			_say_banner("황금 목장 정복!", Game.GOLD, 2.4)
 			Game.test("ranch_clear", "처치 %d" % int(Game.run["kills"]))
+			if Game.unlock_pet("calf"):      # 비밀 황금 목장을 처음 정복하면 황금 송아지가 따라온다
+				_say_banner("황금 송아지가 따라오기 시작했다! (C 캐릭터 → 펫)", Game.GOLD, 2.4)
 			_open_exit(rooms[0]["rect"].get_center())
 		return
 	# 그 방에 원래 있던 몬스터를 다 잡았으면 방을 비운 것으로 친다(어디로 끌고 가서 잡았든 상관없다)
@@ -1105,7 +1130,7 @@ func _on_kill(m: Monster) -> void:
 
 # ---------------------------------------------------------------- 필드 드랍
 func _drop_rate() -> float:
-	return 1.0 + Game.storm_bonus(int(act["index"])) + Game.gear("drop_rate")
+	return 1.0 + Game.storm_bonus(int(act["index"])) + Game.gear("drop_rate") + Game.pet_bonus("drop_rate")
 
 
 ## 장비 한 점을 바닥에 떨어뜨린다. 전설 이상(고유 포함)은 빛기둥이 높게 서고 묵직한 종소리가 난다
@@ -1302,7 +1327,10 @@ func _collect(d: FieldDrop) -> void:
 			Sfx.play("bless", 2.0)
 			Game.test("orb_shield", "보호막 %.0f" % player.shield)
 		"gold":
-			_gold_found += d.amount
+			var g := int(round(d.amount * (1.0 + Game.pet_bonus("drop_rate"))))      # 황금 송아지: 골드 +15%
+			_gold_found += g
+			_gold_burst += g
+			_gold_burst_t = 0.35
 			Sfx.play("coin", 1.2 + randf() * 0.4)
 			Game.test("pickup_gold")
 		"potion":
@@ -1313,8 +1341,21 @@ func _collect(d: FieldDrop) -> void:
 			Game.test("potion_drink", "%s %d초" % [d.id, int(pd["time"])])
 		"material":
 			loot[d.id] = int(loot.get(d.id, 0)) + d.amount
+			Game.feed.emit("%s +%d" % [Game.material_name(d.id), d.amount], Color(0.75, 0.9, 1.0))
 			Sfx.play("coin", 0.9)
 			Game.test("pickup_material", d.id)
+		"key" when d.id.begins_with("egg_"):      # 비룡의 알: 바로 부화한다. 이미 그 펫이 있으면 부서진 결정 5개로
+			Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + 1
+			var pid := String(Game.combat["pets"]["eggs"][d.id]["pet"])
+			if Game.hatch_egg(d.id):
+				_end_lines.append(["수호 펫   %s 부화!" % Game.pet_def(pid)["name"], Color(1.0, 0.85, 0.45)])
+				_say_pick("%s 부화! (C 캐릭터 → 펫)" % Game.pet_def(pid)["name"], Color(1.0, 0.85, 0.45))
+			else:
+				Game.materials.erase(d.id)
+				Game.materials["broken_crystal"] = int(Game.materials.get("broken_crystal", 0)) + 5
+				_say_pick("%s — 부서진 에테르 결정 +5" % Game.material_name(d.id), Color(0.8, 0.9, 1.0))
+			Sfx.play("bell", 1.3)
+			Game.test("pickup_egg", d.id)
 		"key":
 			Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + 1
 			if d.id == "hidden_key":
@@ -1333,6 +1374,8 @@ func _collect(d: FieldDrop) -> void:
 			Game.take_item(d.item)
 			_end_lines.append(["장비   %s" % Game.item_name(d.item), Game.item_color(d.item)])
 			_say_pick(Game.item_name(d.item), Game.item_color(d.item))
+			if Game.GRADES.find(d.item["grade"]) >= Game.GRADES.find("rare") or String(d.item.get("unique", "")) != "":
+				Game.feed.emit("★ %s" % Game.item_name(d.item), Game.item_color(d.item))
 			Sfx.play("bless", 1.1)
 			Game.test("pickup_gear", Game.item_name(d.item))
 		"scroll":
@@ -1598,7 +1641,7 @@ func _use_spot(s: DungeonSpot) -> void:
 		"fountain":
 			s.used = true
 			player.heal(Game.max_hp())
-			player.res = float(player._resource().get("max", 0.0))
+			player.res = player._res_max()
 			_say_banner("정화의 샘 — 체력과 화살·마나 회복", Color(0.5, 0.85, 1.0), 1.6)
 			Sfx.play("bless", 1.5)
 			Game.test("fountain", "체력 %.0f" % player.hp)
@@ -1717,6 +1760,10 @@ func _clear(room: Dictionary) -> void:
 			_drop_cosmetic(at, _pick_new(_dye_ids(true)), true)
 		if randf() < float(gd2["dragon_hat"]) or Game.dev.has("keydrop"):
 			_drop_cosmetic(at, "hat_dragon", true)
+		for egg in Game.combat["pets"]["eggs"]:      # 붉은·푸른 비룡은 가끔 알을 남긴다(수호 펫 아기 비룡)
+			var eg: Dictionary = Game.combat["pets"]["eggs"][egg]
+			if String(eg["dragon"]) == String(_dragon["id"]) and (randf() < float(eg["chance"]) or Game.dev.has("keydrop")):
+				_drop(at, {"kind": "key", "id": egg, "grade": "legendary", "label": String(eg["name"]), "burst": 1.3})
 		Game.test("lair_clear", String(_dragon["id"]))
 		Game.snap("lairdrop", 1.2)
 	if room["kind"] == "boss":
@@ -1769,7 +1816,7 @@ func _open_portal() -> void:
 	add_child(_portal)
 	Sfx.play("skill")
 	_say_banner("귀환 포탈", Color(0.5, 0.8, 1.0), 1.0)
-	Game.test("portal_open", "(%.0f, %.0f)" % [_portal.position.x, _portal.position.y])
+	Game.test("portal_open", "(%.0f, %.0f) 살아 있는 적 %d" % [_portal.position.x, _portal.position.y, _alive().size()])
 
 
 func portal_pos() -> Vector2:
@@ -1804,6 +1851,13 @@ func set_parked(on: bool) -> void:
 		_portal = null
 		_say_banner("던전으로 복귀", Color(0.5, 0.8, 1.0), 1.2)
 		Game.test("portal_return", "살아 있는 적 %d · 쓴 제단 %d" % [_alive().size(), _shrines.filter(func(s) -> bool: return s["used"]).size()])
+		for id in _portal_ids:      # 다녀오는 사이 사라진 적이 있으면 무엇인지 찍는다(자동 테스트용)
+			var gone = _portal_ids[id]
+			if not is_instance_valid(gone):
+				Game.test("portal_lost", "노드가 지워짐")
+			elif gone.hp <= 0.0:
+				Game.test("portal_lost", "%s 체력 %.0f 상태 %s" % [gone.display_name, gone.hp, gone.get("_state")])
+		_portal_ids.clear()
 
 
 # ---------------------------------------------------------------- 축복 3지선다
@@ -2061,7 +2115,7 @@ func _build_hud() -> void:
 	hud.add_child(_hp_l)
 
 	_bless_l = Game.label("", 12, Color(0.6, 0.95, 1.0))
-	_bless_l.position = Vector2(440, 116)
+	_bless_l.position = Vector2(440, 132)
 	_bless_l.size = Vector2(192, 0)
 	_bless_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(_bless_l)
@@ -2107,9 +2161,15 @@ func _build_hud() -> void:
 	_prompt_l.position = Vector2(0, 262)
 	_prompt_l.visible = false
 	hud.add_child(_prompt_l)
-	var keys := Game.label("T 귀환 포탈 · Tab 지도", 12, Color(1, 1, 1, 0.55))
-	keys.position = Vector2(500, 340)
+	var keys := Game.label("T 귀환 포탈 · Tab 지도 · C 캐릭터", 12, Color(1, 1, 1, 0.55))
+	keys.position = Vector2(8, 320)
 	hud.add_child(keys)
+	phud = PlayerHud.new()
+	phud.gold_pos = Vector2(560, 114)
+	phud.log_bottom = 318.0
+	phud.extra_gold = func() -> int: return _gold_found
+	hud.add_child(phud)
+	phud.open_character.connect(open_character)
 
 	_banner = Game.label("", 16, Color.WHITE)
 	_banner.add_theme_font_override("font", Game.BOLD)
@@ -2194,6 +2254,12 @@ func _update_hud() -> void:
 # ---------------------------------------------------------------- 매 프레임
 func _process(delta: float) -> void:
 	_t += delta
+	if _gold_burst > 0:
+		_gold_burst_t -= delta
+		if _gold_burst_t <= 0.0:
+			player._say("+%s G" % PlayerHud.commas(_gold_burst), Game.GOLD)
+			Game.feed.emit("골드 +%s" % PlayerHud.commas(_gold_burst), Game.GOLD)
+			_gold_burst = 0
 	_update_hud()
 	_update_lights(delta)
 	_near = ""
@@ -2341,6 +2407,24 @@ func _open_chest() -> void:
 	_finish()
 
 
+## 캐릭터 창(C). 던전에서는 여는 동안 시간이 멈춘다(창만 움직인다)
+func open_character() -> CharacterUI:
+	if _char_ui != null or state != "play" or parked:
+		return _char_ui
+	Sfx.play("ui")
+	_char_ui = CharacterUI.new()
+	_char_ui.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().paused = true
+	add_child(_char_ui)
+	_char_ui.closed.connect(func() -> void:
+		_char_ui.queue_free()
+		_char_ui = null
+		get_tree().paused = false
+		player.hp = minf(player.hp, Game.max_hp())
+		player.res = minf(player.res, player._res_max()))
+	return _char_ui
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if parked:
 		return
@@ -2370,6 +2454,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					Sfx.play("deny")
 			elif e.physical_keycode == KEY_T:
 				_open_portal()
+			elif e.physical_keycode == KEY_C:
+				open_character()
 			elif e.physical_keycode == KEY_TAB:
 				_minimap.overlay = not _minimap.overlay
 				Sfx.play("ui")
@@ -2465,9 +2551,14 @@ func _auto(delta: float) -> void:
 			best = dm
 			target = m
 	# --portaltest : 한 번, 주변이 조용할 때 포탈을 열어 마을에 다녀온다
-	if Game.dev.has("portaltest") and not _auto_portal and awake_n == 0 and _t > 5.0 and int(Game.run["kills"]) >= 3:
+	# --portalfight : 깨어난 적 2마리 이상과 싸우는 도중에 다녀온다(사람이 실제로 하는 경우)
+	var portal_now := awake_n == 0 if not Game.dev.has("portalfight") else awake_n >= 2
+	if (Game.dev.has("portaltest") or Game.dev.has("portalfight")) and not _auto_portal and portal_now and _t > 5.0 and int(Game.run["kills"]) >= 3:
 		_auto_portal = true
 		_open_portal()
+		_portal_ids.clear()
+		for m in _alive():
+			_portal_ids[m.get_instance_id()] = m
 		Game.test("portal_before", "살아 있는 적 %d · 쓴 제단 %d · 지도 %.3f" % [_alive().size(), _shrines.filter(func(s) -> bool: return s["used"]).size(), seen_ratio()])
 		Game.portal_to_town(self)
 		return

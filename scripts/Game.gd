@@ -1,4 +1,7 @@
 extends Node
+
+signal feed(text: String, color: Color)      # 화면 왼쪽 아래 획득 로그 한 줄(HUD가 받는다)
+signal leveled(new_level: int)
 ## 전역 상태(자동 로드). 선택한 주인공, 마스터 데이터, 씬 전환, 개발용 캡처를 담당한다.
 
 const TITLE := "res://scenes/Title.tscn"
@@ -43,6 +46,10 @@ var hats_owned: Dictionary = {}
 var dyes_owned: Dictionary = {}
 var hat := ""                   # 쓴 모자 id
 var advanced := false           # 1차 전직을 마쳤는가(세 무기 계열이 한꺼번에 전직한다)
+var stats: Dictionary = {"str": 0, "agi": 0, "vit": 0, "wis": 0}   # 찍은 스탯 포인트
+var stat_points := 0            # 아직 안 찍은 포인트
+var pets_owned: Dictionary = {}  # 펫 id -> 펫 레벨(1~5)
+var pet := ""                   # 데리고 다니는 펫 id ("" = 없음)
 var hat_show := true            # false면 모자를 벗어 머리카락이 보인다
 var hair_dye := ""              # 머리 염색 id ("" = 원래 색)
 var cloth_dye := ""             # 의상·망토 염색 id
@@ -158,13 +165,14 @@ func attack() -> float:
 	var p: Dictionary = combat["player_progression"]
 	var w: Dictionary = combat["weapon_classes"][weapon_class]
 	return float(w["base_attack"]) * pow(float(p["aether_level"]["attack_growth_per_level"]), level - 1) \
-		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct"))
+		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct")) \
+		* (1.0 + stat("attack_pct"))
 
 
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) + bless("max_hp"))
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) + bless("max_hp") + stat("max_hp"))
 
 
 # ---------------------------------------------------------------- 전직(승급)
@@ -216,7 +224,7 @@ func skill_awakened() -> bool:
 
 func armor_value() -> float:
 	var p: Dictionary = combat["player_progression"]
-	return float(p["armor"]["base_armor_value"]) * grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("armor_pct"))
+	return float(p["armor"]["base_armor_value"]) * grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("armor_pct")) + stat("armor")
 
 
 ## 받는 피해 감소율: min(0.6, 방어도 / (방어도 + 60 × 스테이지 적 피해 배율))
@@ -336,7 +344,7 @@ func skill_max_charges() -> int:
 
 
 func crit_chance() -> float:
-	return float(combat["player_progression"]["crit"]["base_chance"]) + bless("crit_chance") + trinket_crit()
+	return float(combat["player_progression"]["crit"]["base_chance"]) + bless("crit_chance") + trinket_crit() + stat("crit_chance")
 
 
 func crit_mult() -> float:
@@ -375,6 +383,10 @@ func new_game() -> void:
 	dyes_owned = {}
 	hat = ""
 	advanced = false
+	stats = {"str": 0, "agi": 0, "vit": 0, "wis": 0}
+	stat_points = 0
+	pets_owned = {}
+	pet = ""
 	hat_show = true
 	hair_dye = ""
 	cloth_dye = ""
@@ -882,6 +894,7 @@ func rune_choices(slot: String) -> Array:
 func to_save() -> Dictionary:
 	return {"version": 2, "hats_owned": hats_owned, "dyes_owned": dyes_owned, "hat": hat, "hat_show": hat_show, "hair_dye": hair_dye, "cloth_dye": cloth_dye,
 		"gender": gender, "armor_look": armor_look, "level": level, "xp": xp, "gold": gold, "advanced": advanced,
+		"stats": stats, "stat_points": stat_points, "pets_owned": pets_owned, "pet": pet,
 		"materials": materials, "runes_owned": runes_owned, "cleared": cleared, "rescued": rescued, "unlocked": unlocked,
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
 		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
@@ -999,6 +1012,152 @@ func from_save(d: Dictionary) -> void:
 	rune_catalyst = String(r.get("catalyst", ""))
 	if form_rune().is_empty():
 		rune_form = ""
+	# 스탯: 스탯이 없던 예전 저장은 (레벨-1)×3점을 소급해 준다. 있으면 그대로(모르는 키·음수는 버린다)
+	if d.get("stats") is Dictionary:
+		for k5 in stats:
+			stats[k5] = maxi(0, int(d["stats"].get(k5, 0)))
+		stat_points = maxi(0, int(d.get("stat_points", 0)))
+	else:
+		stat_points = (level - 1) * int(stat_cfg()["points_per_level"])
+		if level > 1:
+			test("stats_migrated", "Lv.%d → 포인트 %d" % [level, stat_points])
+	# 펫: 알 수 없는 펫은 버리고 레벨은 1~5로. 레벨 조건 펫은 지금 레벨로 바로 연다(예전 저장 포함)
+	if d.get("pets_owned") is Dictionary:
+		for k6 in d["pets_owned"]:
+			if combat["pets"]["defs"].has(k6):
+				pets_owned[k6] = clampi(int(d["pets_owned"][k6]), 1, int(combat["pets"]["max_level"]))
+	pet = String(d.get("pet", ""))
+	if not pets_owned.has(pet):
+		pet = ""
+	check_pet_unlocks()
+
+
+# ---------------------------------------------------------------- 레벨업 스탯
+func stat_cfg() -> Dictionary:
+	return combat["player_progression"]["stats"]
+
+
+## 스탯 효과 하나의 합(예: "attack_pct", "max_hp"). 네 스탯의 포인트 × 포인트당 수치
+func stat(key: String) -> float:
+	var total := 0.0
+	var defs: Dictionary = stat_cfg()["defs"]
+	for id in stats:
+		total += float(defs[id]["per_point"].get(key, 0.0)) * int(stats[id])
+	return total
+
+
+func stat_spent() -> int:
+	var n := 0
+	for id in stats:
+		n += int(stats[id])
+	return n
+
+
+## 포인트 1점을 찍는다. 남은 포인트가 없으면 false
+func stat_add(id: String, n := 1) -> bool:
+	if not stats.has(id) or stat_points < n or n <= 0:
+		return false
+	stats[id] = int(stats[id]) + n
+	stat_points -= n
+	test("stat_add", "%s +%d (남은 %d)" % [id, n, stat_points])
+	return true
+
+
+## 찍은 포인트를 모두 돌려받는다
+func stat_reset() -> int:
+	var back := stat_spent()
+	stat_points += back
+	for id in stats:
+		stats[id] = 0
+	test("stat_reset", "%d점 반환" % back)
+	return back
+
+
+# ---------------------------------------------------------------- 수호 펫
+func pet_def(id := "") -> Dictionary:
+	return combat["pets"]["defs"].get(id if id != "" else pet, {})
+
+
+func pet_level(id := "") -> int:
+	return int(pets_owned.get(id if id != "" else pet, 0))
+
+
+## 펫 고유 능력 효율 배율: 1 + 0.15 × (레벨 - 1)
+func pet_mult(id := "") -> float:
+	return 1.0 + float(combat["pets"]["per_level"]) * maxi(0, pet_level(id) - 1)
+
+
+## 데리고 다니는 펫의 상시 보너스(황금 송아지의 magnet·drop_rate). 레벨 효율이 곱해진다
+func pet_bonus(key: String) -> float:
+	if pet == "" or not pets_owned.has(pet):
+		return 0.0
+	return float(pet_def().get("bonus", {}).get(key, 0.0)) * pet_mult()
+
+
+func unlock_pet(id: String) -> bool:
+	if not combat["pets"]["defs"].has(id) or pets_owned.has(id):
+		return false
+	pets_owned[id] = 1
+	if pet == "":
+		pet = id      # 처음 얻은 펫은 바로 데리고 다닌다
+	test("pet_unlock", id)
+	feed.emit("새 수호 펫: %s" % pet_def(id)["name"], Color(1.0, 0.85, 0.45))
+	return true
+
+
+## 레벨 조건 펫(강아지 Lv.5, 요정 Lv.12)을 지금 레벨로 연다. 새로 연 펫 목록
+func check_pet_unlocks() -> Array:
+	var got: Array = []
+	for id in combat["pets"]["order"]:
+		var u: Dictionary = combat["pets"]["defs"][id]["unlock"]
+		if u.has("level") and level >= int(u["level"]) and unlock_pet(id):
+			got.append(id)
+	return got
+
+
+func set_pet(id: String) -> bool:
+	if id != "" and not pets_owned.has(id):
+		return false
+	pet = id
+	test("pet_set", id)
+	return true
+
+
+## 먹이 비용(Lv.N → N+1). kind: gold | crystal. 최대 레벨이면 -1
+func pet_feed_cost(id: String, kind: String) -> int:
+	var lv := pet_level(id)
+	if lv <= 0 or lv >= int(combat["pets"]["max_level"]):
+		return -1
+	return int(combat["pets"]["feed"][kind][lv - 1])
+
+
+## 먹이를 주어 레벨을 1 올린다(골드 또는 부서진 에테르 결정)
+func feed_pet(id: String, kind: String) -> bool:
+	var cost := pet_feed_cost(id, kind)
+	if cost < 0:
+		return false
+	if kind == "gold":
+		if gold < cost:
+			return false
+		gold -= cost
+	else:
+		if int(materials.get("broken_crystal", 0)) < cost:
+			return false
+		materials["broken_crystal"] = int(materials["broken_crystal"]) - cost
+	pets_owned[id] = pet_level(id) + 1
+	test("pet_level", "%s Lv.%d" % [id, pet_level(id)])
+	return true
+
+
+## 비룡의 알을 부화시켜 아기 비룡을 연다
+func hatch_egg(egg: String) -> bool:
+	var e: Dictionary = combat["pets"]["eggs"].get(egg, {})
+	if e.is_empty() or int(materials.get(egg, 0)) <= 0 or pets_owned.has(String(e["pet"])):
+		return false
+	materials[egg] = int(materials[egg]) - 1
+	if int(materials[egg]) <= 0:
+		materials.erase(egg)
+	return unlock_pet(String(e["pet"]))
 
 
 ## 자동 검증용: 저장 전후를 비교할 한 줄 요약
@@ -1060,6 +1219,9 @@ func portal_to_town(dungeon: Node) -> void:
 	if _busy or parked != null:
 		return
 	_busy = true
+	# 화면이 어두워지는 0.3초 동안에도 던전이 돌아가면, 날아가던 공격에 적이 쓰러지다 만 채로 멈춰
+	# 돌아왔을 때 한 마리가 사라진 것처럼 보였다(29 → 28). 포탈을 타는 순간 던전 전체를 멈춘다(화면은 그대로 보인다)
+	dungeon.process_mode = Node.PROCESS_MODE_DISABLED
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 1.0, 0.3)
 	await t.finished
@@ -1237,14 +1399,35 @@ func xp_to_next(lv: int = level) -> int:
 
 
 ## 경험치를 더하고 오른 레벨 수를 돌려준다
+## 1234567 → "1,234,567"
+func commas(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
+func level_cap() -> int:
+	return int(combat["player_progression"]["aether_level"]["max"])
+
+
 func add_xp(amount: int) -> int:
 	var ups := 0
-	var top := int(combat["player_progression"]["aether_level"]["max"])
+	var top := level_cap()
 	xp += amount
+	if amount > 0:
+		feed.emit("경험치 +%s" % commas(amount), Color(0.6, 0.9, 1.0))
 	while level < top and xp >= xp_to_next():
 		xp -= xp_to_next()
 		level += 1
 		ups += 1
+		stat_points += int(stat_cfg()["points_per_level"])
+		leveled.emit(level)
+		feed.emit("레벨 업! Lv.%d  (스탯 +%d)" % [level, int(stat_cfg()["points_per_level"])], Color(1.0, 0.9, 0.4))
+	if ups > 0:
+		check_pet_unlocks()
 	return ups
 
 
@@ -1340,6 +1523,23 @@ func _read_dev_args() -> void:
 	sync_equipped_from_vars()
 	if dev.has("adv"):        # --adv : 전직을 마친 상태로 시작(밸런스 테스트용)
 		advanced = true
+	if dev.has("level") or dev.has("stats"):
+		# --level=N 이면 그 레벨의 포인트를 준다. --stats=even(기본) 이면 네 스탯에 고르게, --stats=none 이면 안 찍는다(밸런스 테스트는 기대치대로 고르게)
+		stats = {"str": 0, "agi": 0, "vit": 0, "wis": 0}
+		stat_points = (level - 1) * int(stat_cfg()["points_per_level"])
+		if String(dev.get("stats", "even")) == "even":
+			var each := stat_points / 4
+			for id in stats:
+				stat_add(id, each)
+	if dev.has("pets"):       # --pets=all 또는 --pets=dog,fairy : 펫을 열고 첫 번째를 데리고 다닌다. --pet=fairy 로 고른다
+		var want: Array = combat["pets"]["order"] if dev["pets"] == "all" else String(dev["pets"]).split(",")
+		for id in want:
+			unlock_pet(String(id))
+	if dev.has("pet"):
+		set_pet(String(dev["pet"]) if dev["pet"] != "none" else "")
+	if dev.has("petlv"):
+		for id in pets_owned:
+			pets_owned[id] = clampi(int(dev["petlv"]), 1, int(combat["pets"]["max_level"]))
 	if dev.has("wear"):       # --wear=hat_crown --hairdye=dye_cobalt --clothdye=dye_blood : 외형을 전부 해금하고 입는다(캡처용)
 		for id in combat["gear"]["hats"]:
 			hats_owned[id] = true

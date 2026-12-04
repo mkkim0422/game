@@ -84,6 +84,12 @@ func landed() -> bool:
 	return _landed >= 0.0 and not _pull and not _done
 
 
+## 펫이 물어다 준다: 장비도 주인에게 날아온다
+func pet_pull() -> void:
+	if landed():
+		_pull = true
+
+
 func pull_all() -> void:
 	if not heavy():
 		_all = true
@@ -118,7 +124,7 @@ func _process(delta: float) -> void:
 	if target == null or not is_instance_valid(target) or target.get("dead") == true:
 		return
 	var to := target.global_position - global_position
-	if _landed >= MAGNET_DELAY and (_all or to.length() <= (22.0 if heavy() else MAGNET_RANGE)):
+	if _landed >= MAGNET_DELAY and (_all or to.length() <= (22.0 if heavy() else MAGNET_RANGE * (1.0 + Game.pet_bonus("magnet")))):
 		_pull = true
 	if _pull:
 		_speed = minf(_speed + 1100.0 * delta, 640.0)

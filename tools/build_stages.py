@@ -167,12 +167,37 @@ def expected_build(g):
     return {"level": g, "grade": grade, "enhance": min(ENH_CAP, (g - 1) // 4)}
 
 
-def player_stats(level, grade, enhance):
+STATS = PROG["stats"]
+
+
+def stat_points(level):
+    """그 레벨에서 기대하는 스탯 분배: 받은 포인트((레벨-1)×3)를 expected_split대로 나눈 것."""
+    total = (level - 1) * STATS["points_per_level"]
+    return {k: total * v for k, v in STATS["expected_split"].items()}
+
+
+def stat_sum(level, key):
+    pts = stat_points(level)
+    return sum(STATS["defs"][k]["per_point"].get(key, 0.0) * pts[k] for k in pts)
+
+
+def stat_dps_mult(level):
+    """스탯이 기본 공격 DPS에 곱하는 배율(힘의 공격력, 민첩의 공격 속도·치명타 확률)."""
+    c0, m = PROG["crit"]["base_chance"], PROG["crit"]["base_mult"]
+    crit = (1 + (c0 + stat_sum(level, "crit_chance")) * (m - 1)) / (1 + c0 * (m - 1))
+    return (1 + stat_sum(level, "attack_pct")) * (1 + stat_sum(level, "attack_speed")) * crit
+
+
+def player_stats(level, grade, enhance, with_stats=True):
     lv = PROG["aether_level"]
     step = PROG["enhancement"]["mult_per_step"] ** enhance
     dps = REF_DPS * lv["attack_growth_per_level"] ** (level - 1) * GRADE[grade] * step * CRIT
     max_hp = lv["base_max_hp"] * lv["max_hp_growth_per_level"] ** (level - 1) * GRADE[grade] * step
     armor = PROG["armor"]["base_armor_value"] * GRADE[grade] * step
+    if with_stats:
+        dps *= stat_dps_mult(level)
+        max_hp += stat_sum(level, "max_hp")
+        armor += stat_sum(level, "armor")
     return {"effective_dps": dps, "max_hp": max_hp, "armor_value": armor,
             "combat_power": int(dps * 2.5 + max_hp * 0.4 + armor * 3.0)}
 
@@ -181,10 +206,21 @@ def boss_seconds(kind, sid):
     return TARGET["seconds_to_kill"]["overrides"].get(sid, TARGET["seconds_to_kill"][kind])
 
 
+def enemy_hp_scale(g, n):
+    """적 체력 배율. 성장률 × 기대 스탯(고르게 찍었을 때)의 DPS 배율 — 스탯을 찍어도 처치 시간이 예전과 같게."""
+    return hp_scale(n) * stat_dps_mult(g)
+
+
+def enemy_dmg_scale(g, n):
+    """적 피해 배율. 성장률 × 기대 스탯의 최대 체력 배율 — 체력 스탯을 찍어도 몇 대 맞으면 쓰러지는지가 예전과 같게."""
+    b = expected_build(g)
+    return dmg_scale(n) * player_stats(**b)["max_hp"] / player_stats(**b, with_stats=False)["max_hp"]
+
+
 def boss_numbers(g, seconds, hits):
     """기대 장비로 seconds초 만에 잡히고 hits대 맞으면 쓰러지는 보스의 (체력, 한 방 피해)."""
     p = player_stats(**expected_build(g))
-    red = min(0.6, p["armor_value"] / (p["armor_value"] + 60 * dmg_scale(g - 1)))
+    red = min(0.6, p["armor_value"] / (p["armor_value"] + 60 * enemy_dmg_scale(g, g - 1)))
     return int(round(seconds * p["effective_dps"])), round(p["max_hp"] / hits / (1 - red), 1)
 
 
@@ -231,7 +267,7 @@ def build():
                 "id": sid, "act": a, "stage": s, "order": g, "name": act["names"][s - 1], "type": kind,
                 "requires": None if g == 1 else (f"a{a}_s{s - 1:02d}" if s > 1 else f"a{a - 1}_s20"),
                 "recommended_power": int(round(player_stats(**expected_build(g))["combat_power"], -1)),
-                "enemy_scale": {"hp": round(hp_scale(g - 1), 3), "damage": round(dmg_scale(g - 1), 3)},
+                "enemy_scale": {"hp": round(enemy_hp_scale(g, g - 1), 3), "damage": round(enemy_dmg_scale(g, g - 1), 3)},
                 "rooms": {"normal": 4 + (s - 1) // 5, "act_boss": 2, "mid_boss": 3, "elite": 5 + (s - 1) // 5}[kind],
                 "blessing_picks": {"normal": 2, "elite": 3, "mid_boss": 2, "act_boss": 1}[kind],
                 "enemy_pool": pool,
@@ -283,7 +319,7 @@ def build():
                 "id": hid, "act": a, "index": i, "name": name, "type": "key_dungeon", "mode": mode, "rule": rule,
                 "requires_stage": f"a{a}_s{req:02d}", "entry_cost": {act["key"]: 1},
                 "recommended_power": int(round(player_stats(**expected_build(min(60, g + 3)))["combat_power"], -1)),
-                "enemy_scale": None if treasure else {"hp": round(hp_scale(g + 2), 3), "damage": round(dmg_scale(g + 2), 3)},
+                "enemy_scale": None if treasure else {"hp": round(enemy_hp_scale(min(g + 3, 60), g + 2), 3), "damage": round(enemy_dmg_scale(min(g + 3, 60), g + 2), 3)},
                 "enemies": [] if treasure else act["pool"], "rooms": 3, "blessing_picks": 0 if treasure else 1,
                 **({"objects": TREASURE_OBJECTS[a]} if treasure else {}),
                 "reward": reward,

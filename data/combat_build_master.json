@@ -732,6 +732,63 @@
           }
         }
       }
+    },
+    "stats": {
+      "note": "레벨업 스탯. 레벨이 오를 때마다 points_per_level점. 예전 저장(스탯 없음)은 (레벨-1)×3점을 소급해 준다. 세 무기 공통. 밸런스(tools/build_stages.py)는 네 스탯에 고르게 나눠 찍었다고 보고(expected_split) 적의 체력·피해를 그만큼 올려 둔다",
+      "points_per_level": 3,
+      "expected_split": {
+        "str": 0.25,
+        "agi": 0.25,
+        "vit": 0.25,
+        "wis": 0.25
+      },
+      "order": [
+        "str",
+        "agi",
+        "vit",
+        "wis"
+      ],
+      "defs": {
+        "str": {
+          "name": "힘",
+          "sub": "위력",
+          "per_point": {
+            "attack_pct": 0.025
+          },
+          "desc": "모든 무기 기본 공격력 +2.5%"
+        },
+        "agi": {
+          "name": "민첩",
+          "sub": "기민",
+          "per_point": {
+            "attack_speed": 0.012,
+            "crit_chance": 0.005,
+            "move_speed": 0.005
+          },
+          "desc": "공격 속도 +1.2% · 치명타 확률 +0.5% · 이동 속도 +0.5%"
+        },
+        "vit": {
+          "name": "체력",
+          "sub": "활력",
+          "per_point": {
+            "max_hp": 18,
+            "armor": 1.5,
+            "heal_eff": 0.01
+          },
+          "desc": "최대 HP +18 · 방어력 +1.5 · 흡혈·회복 효율 +1%"
+        },
+        "wis": {
+          "name": "지혜",
+          "sub": "마력",
+          "per_point": {
+            "skill_damage": 0.025,
+            "max_mana": 12,
+            "regen": 0.015
+          },
+          "desc": "우클릭 스킬 피해 +2.5% · 최대 마나 +12 · 마나·화살 재생 +1.5%"
+        }
+      },
+      "reset_cost_gold": 0
     }
   },
   "weapon_classes": {
@@ -2082,30 +2139,35 @@
     "dismantle": {
       "common": {
         "scrap": 3,
-        "pity": 1
+        "pity": 1,
+        "broken_crystal": 1
       },
       "uncommon": {
         "scrap": 6,
         "mana": 1,
-        "pity": 2
+        "pity": 2,
+        "broken_crystal": 1
       },
       "rare": {
         "scrap": 12,
         "mana": 3,
-        "pity": 5
+        "pity": 5,
+        "broken_crystal": 2
       },
       "legendary": {
         "scrap": 25,
         "mana": 6,
         "ember": 2,
-        "pity": 12
+        "pity": 12,
+        "broken_crystal": 4
       },
       "mythic": {
         "scrap": 60,
         "mana": 15,
         "ember": 5,
         "heart": 1,
-        "pity": 30
+        "pity": 30,
+        "broken_crystal": 8
       }
     },
     "enhance_cost": {
@@ -2421,6 +2483,12 @@
       },
       "hidden_key": {
         "name": "히든 던전 열쇠"
+      },
+      "egg_red": {
+        "name": "붉은 비룡의 알"
+      },
+      "egg_blue": {
+        "name": "푸른 비룡의 알"
       }
     },
     "option_names": {
@@ -2840,6 +2908,131 @@
       "dragon_dye": 0.6,
       "dragon_hat": 0.25,
       "crown_chance": 0.15
+    }
+  },
+  "pets": {
+    "note": "수호 펫. 한 마리만 데리고 다닌다(캐릭터 창 C의 펫 탭). 충돌이 없고(Node2D), 주인과 멀어지면(포탈·층 이동) 곧바로 옆에 나타난다. 모든 펫은 주인 근처의 골드·재료를 끌어당겨 준다. 레벨 1~5, 레벨마다 고유 능력 효율 +15%, 크기 +8%, Lv.2부터 발광 오라",
+    "max_level": 5,
+    "per_level": 0.15,
+    "scale_per_level": 0.08,
+    "feed": {
+      "gold": [
+        150,
+        400,
+        900,
+        1800
+      ],
+      "crystal": [
+        2,
+        4,
+        7,
+        12
+      ],
+      "note": "Lv.N → N+1에 드는 값(골드 또는 부서진 에테르 결정 중 하나)"
+    },
+    "loot_radius": 150,
+    "follow_dist": 28,
+    "snap_dist": 260,
+    "order": [
+      "dog",
+      "calf",
+      "fairy",
+      "drake_red",
+      "drake_blue"
+    ],
+    "defs": {
+      "dog": {
+        "name": "시골 강아지",
+        "type": "ground",
+        "type_name": "지상 동물형",
+        "unlock": {
+          "level": 5
+        },
+        "unlock_text": "에테르 레벨 5 달성",
+        "skill": {
+          "interval": 5.0,
+          "range": 70,
+          "stun": 0.4,
+          "damage": 0.3
+        },
+        "desc": "5초마다 가까운 적에게 짖어 0.4초 경직 + 약한 피해. 떨어진 것을 물어 온다"
+      },
+      "calf": {
+        "name": "황금 송아지",
+        "type": "ground",
+        "type_name": "지상 동물형",
+        "unlock": {
+          "ranch": true
+        },
+        "unlock_text": "비밀 황금 목장 정복",
+        "bonus": {
+          "magnet": 0.7,
+          "drop_rate": 0.15
+        },
+        "desc": "자석 범위 +70% · 골드·아이템 드랍률 +15%"
+      },
+      "fairy": {
+        "name": "치유 요정 루미나",
+        "type": "air",
+        "type_name": "공중 부유형",
+        "unlock": {
+          "level": 12
+        },
+        "unlock_text": "에테르 레벨 12 달성",
+        "skill": {
+          "interval": 6.0,
+          "hp_below": 0.8,
+          "heal": 0.06,
+          "cleanse_time": 2.0
+        },
+        "desc": "체력 80% 이하일 때 6초마다 치유 빛줄기: 최대 체력 6% 회복 + 독 해제(2초간 독 무시)"
+      },
+      "drake_red": {
+        "name": "아기 붉은 비룡",
+        "type": "mini_boss",
+        "type_name": "보스 미니미형",
+        "unlock": {
+          "egg": "egg_red"
+        },
+        "unlock_text": "붉은 비룡의 알 부화",
+        "skill": {
+          "interval": 2.8,
+          "range": 220,
+          "damage": 0.55,
+          "splash": 34
+        },
+        "desc": "2.8초마다 화염탄(공격력 0.55배 + 작은 폭발)"
+      },
+      "drake_blue": {
+        "name": "아기 푸른 비룡",
+        "type": "mini_boss",
+        "type_name": "보스 미니미형",
+        "unlock": {
+          "egg": "egg_blue"
+        },
+        "unlock_text": "푸른 비룡의 알 부화",
+        "skill": {
+          "interval": 2.8,
+          "range": 200,
+          "damage": 0.5,
+          "slow_time": 2.0
+        },
+        "desc": "2.8초마다 서리 브레스(공격력 0.5배 + 이동 둔화)"
+      }
+    },
+    "eggs": {
+      "egg_red": {
+        "name": "붉은 비룡의 알",
+        "dragon": "red",
+        "chance": 0.35,
+        "pet": "drake_red"
+      },
+      "egg_blue": {
+        "name": "푸른 비룡의 알",
+        "dragon": "blue",
+        "chance": 0.35,
+        "pet": "drake_blue"
+      }
     }
   }
 }

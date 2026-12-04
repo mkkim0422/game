@@ -79,6 +79,7 @@ var _impact := 0.0            # 이번 프레임에 낼 화면 흔들림 세기(
 var _impact_crit := false
 var _impact_hit := false      # 이번 프레임에 뭔가 맞혔는가(타격음)
 var _impact_stop := 0.0       # 이번 프레임에 걸 역경직(초)
+var poison_guard := 0.0      # 치유 요정이 독을 풀어 준 뒤 독 웅덩이를 무시하는 남은 시간
 var cam_lag := Vector2.ZERO   # 공격 전진 스텝으로 순간 이동한 만큼 카메라를 뒤에 남겨 둔 거리. ShakeCamera가 offset에 더한다
 
 var _dash_t := 0.0
@@ -184,7 +185,7 @@ func refresh_loadout() -> void:
 	_engaged = false
 	_blend = 0.0
 	_weapon_grow = 1.0
-	res = float(_resource().get("max", 0.0))
+	res = _res_max()
 	_res_t = 0.0
 	_swing = _rest()
 	skill_charges = Game.skill_max_charges()
@@ -230,7 +231,7 @@ func _physics_process(delta: float) -> void:
 			_dash_end()
 	else:
 		sprinting = _wants_sprint(input)
-		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed") + Game.potion("move_speed")) * (1.0 - hazard_slow) \
+		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed") + Game.potion("move_speed") + Game.stat("move_speed")) * (1.0 - hazard_slow) \
 			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0)) * _sprint_mult()
 		if _push_t > 0.0:
 			_push_t -= delta
@@ -297,9 +298,9 @@ func _tick(delta: float) -> void:
 	_fire_t = maxf(0.0, _fire_t - delta)
 	_deny_t = maxf(0.0, _deny_t - delta)
 	var rs := _resource()
-	if not rs.is_empty() and res < float(rs["max"]):
+	if not rs.is_empty() and res < _res_max():
 		if rs.has("regen_per_sec"):
-			res = minf(float(rs["max"]), res + float(rs["regen_per_sec"]) * _regen_mult() * delta)
+			res = minf(_res_max(), res + float(rs["regen_per_sec"]) * _regen_mult() * delta)
 		else:
 			_res_t += delta * _regen_mult()
 			if _res_t >= float(rs["regen_interval"]):
@@ -311,6 +312,7 @@ func _tick(delta: float) -> void:
 	_since_attack += delta
 	_calm_t += delta
 	_fin_heal_cd = maxf(0.0, _fin_heal_cd - delta)
+	poison_guard = maxf(0.0, poison_guard - delta)
 	_combo_reset -= delta
 	if _combo_reset <= 0.0:
 		_combo = 0
@@ -353,7 +355,7 @@ func _biome_id() -> int:
 
 
 func _attack_speed() -> float:
-	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed") + Game.potion("attack_speed")
+	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed") + Game.potion("attack_speed") + Game.stat("attack_speed")
 	if Game.buff("frenzy"):
 		s += float(Game.combat["gear"]["shrines"]["frenzy"]["attack_speed"])
 	if hp <= Game.max_hp() * 0.3:
@@ -673,7 +675,7 @@ func _deal(e: EnemyBase, mult: float, kind: String, opts: Dictionary = {}) -> vo
 	if crit:
 		dmg *= Game.crit_mult() + _pas("crit_mult")
 	if kind == "skill":
-		dmg *= (1.0 + Game.cat("skill_damage")) * _skill_mult
+		dmg *= (1.0 + Game.cat("skill_damage")) * _skill_mult * (1.0 + Game.stat("skill_damage"))
 	# 이번 판의 축복
 	var bonus := 1.0 + Game.bless("damage_mult")
 	if not e.is_dummy and e.hp_ratio() >= 0.999:
@@ -952,7 +954,15 @@ func _pas(key: String, default := 0.0) -> float:
 
 ## 화살·마나 회복 속도 배율: 무기 강화 +1마다 6%, 장비 옵션(회복 속도)만큼 더 빨라진다
 func _regen_mult() -> float:
-	return 1.0 + float(_resource().get("regen_per_enhance", 0.0)) * Game.weapon_enhance + Game.gear("regen") + Game.adv("mana_regen")
+	return 1.0 + float(_resource().get("regen_per_enhance", 0.0)) * Game.weapon_enhance + Game.gear("regen") + Game.adv("mana_regen") + Game.stat("regen")
+
+
+## 자원 최대치. 마나는 지혜 스탯만큼 늘어난다(화살통 칸 수는 그대로)
+func _res_max() -> float:
+	var rs := _resource()
+	if rs.is_empty():
+		return 0.0
+	return float(rs["max"]) + (Game.stat("max_mana") if rs.get("kind", "") == "mana" else 0.0)
 
 
 ## 무기 자원 정의(활: 화살통, 지팡이: 마나). 없으면 빈 Dictionary
@@ -998,7 +1008,7 @@ class ResourceHud extends Node2D:
 				draw_rect(Rect2(x + 2, 4, 1, 6), c)                                                              # 화살대
 				draw_rect(Rect2(x + 0.5, 9, 4, 2), Color(0.55, 0.75, 0.5) if on else c)                           # 깃
 		else:
-			var k := clampf(player.res / float(rs["max"]), 0.0, 1.0)
+			var k := clampf(player.res / player._res_max(), 0.0, 1.0)
 			draw_rect(Rect2(-1, 2, 66, 8), line)
 			draw_rect(Rect2(0, 3, 64, 6), Color(0.14, 0.16, 0.26))
 			draw_rect(Rect2(0, 3, 64.0 * k, 6), Color(0.35, 0.65, 1.0))
@@ -1777,6 +1787,7 @@ func heal(amount: float, show := true) -> void:
 	if dead:
 		return
 	amount *= maxf(0.0, 1.0 + Game.contract("healing"))     # 위험도 계약 '말라붙은 샘'
+	amount *= 1.0 + Game.stat("heal_eff")                     # 체력 스탯: 흡혈·회복 효율
 	var before := hp
 	hp = minf(Game.max_hp(), hp + amount)
 	if show and hp - before >= 0.5:
@@ -1786,7 +1797,7 @@ func heal(amount: float, show := true) -> void:
 ## 적·함정이 부른다. 실제로 맞았으면 true (무적 중이면 false)
 ## info: from(공격한 적), true_damage(방어력 무시), iframe(맞은 뒤 무적 시간, 기본 0.5초), text, color, quiet
 func take_damage(amount: float, info: Dictionary = {}) -> bool:
-	if dead or not is_inside_tree():
+	if dead or not is_inside_tree() or not can_process():      # 멈춰 둔 던전 안에서는 보스의 예약 공격에 맞지 않는다
 		return false
 	if _invuln > 0.0:
 		Game.test("blocked_by_hit_iframe" if _hurt_inv > 0.0 else "blocked_by_dash_iframe", "피해 %.1f 무시" % amount)
