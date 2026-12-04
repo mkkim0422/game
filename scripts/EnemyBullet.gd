@@ -41,7 +41,7 @@ func _physics_process(delta: float) -> void:
 		CombatFx.spawn(get_parent(), "burst", {"pos": global_position, "radius": 8.0, "count": 4, "color": color, "dur": 0.12})
 		queue_free()
 		return
-	if target != null and is_instance_valid(target) and target.center().distance_to(global_position) <= radius + 7.0:
+	if target != null and is_instance_valid(target) and target.center().distance_to(global_position) <= radius + (target.hurt_radius() if target.has_method("hurt_radius") else 7.0):
 		if target.take_damage(damage, {"from": source if is_instance_valid(source) else null}):
 			CombatFx.spawn(get_parent(), "burst", {"pos": global_position, "radius": 10.0, "count": 5, "color": color, "dur": 0.15})
 			queue_free()

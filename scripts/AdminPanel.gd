@@ -1,0 +1,380 @@
+class_name AdminPanel
+extends UiPanel
+## 관리자(테스트) 패널. 마을·던전 어디서든 F1 또는 ` 키로 열고 닫는다(Game._input). 열려 있는 동안 입력은 뒤로 새지 않는다(UiPanel).
+## 치트 토글·배율은 Game.cheat(런타임 전용, 저장 안 함)에만 쓴다 → 끄면 원래 능력치로 돌아오고 세이브는 오염되지 않는다.
+## 레벨·골드·아이템 지급, 강제 강화, 전직, 펫 해금은 실제로 바뀌는 '지급'이다(테스트용).
+##   탭 1 캐릭터 & 치트 · 탭 2 아이템 & 강화 · 탭 3 펫 & 던전 워프
+
+const TABS := ["캐릭터 & 치트", "아이템 & 강화", "펫 & 워프"]
+const GRADE_IDS := ["common", "uncommon", "rare", "legendary", "unique", "mythic"]
+const GRADE_NAMES := ["일반", "고급", "희귀", "전설", "고유", "신화"]
+const MULTS := [1.0, 2.0, 5.0]
+const WARPS := [["floor1", "1층 끝 방"], ["floor2", "2층 끝 방"], ["boss", "3층 최종 보스"], ["lair_red", "둥지: 빨용"], ["lair_blue", "둥지: 파용"], ["ranch", "황금 목장"]]
+
+var tab := 0
+var gen_i := 0          # 생성기에서 고른 항목
+var gen_grade := 3
+var gen_enh := 0
+var gen_qty := 1
+var warp_act := 1
+var last := ""          # 마지막으로 한 일(화면 아래 한 줄)
+var _body: Control
+var _tab_b: Array = []
+var _player_lock := false
+
+
+func build() -> void:
+	layer = 30
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	box(Rect2(14, 10, 612, 340), Color(1.0, 0.45, 0.35))
+	text(root, "관리자 패널 (테스트용) — F1 / ` 닫기", Vector2(26, 16), Color(1.0, 0.6, 0.5))
+	for i in TABS.size():
+		_tab_b.append(button(root, TABS[i], Rect2(300 + i * 108, 14, 104, 18), set_tab.bind(i)))
+	_body = Control.new()
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_body)
+	var p := _player()
+	if p != null and p.get("can_move") == true:
+		p.can_move = false
+		_player_lock = true
+	closed.connect(func() -> void:
+		var q := _player()
+		if _player_lock and q != null:
+			q.can_move = true)
+
+
+func set_tab(i: int) -> void:
+	tab = i
+	refresh()
+
+
+func _scene() -> Node:
+	return get_tree().current_scene
+
+
+func _player() -> Node:
+	var s := _scene()
+	return s.get("player") if s != null else null
+
+
+func _dungeon() -> Node:
+	var s := _scene()
+	return s if s != null and s.has_method("spawn_swarm") else null
+
+
+func refresh() -> void:
+	for i in _tab_b.size():
+		paint(_tab_b[i], false, i == tab)
+	clear(_body)
+	match tab:
+		0:
+			_page_char()
+		1:
+			_page_items()
+		2:
+			_page_pets()
+	text(_body, last, Vector2(26, 330), Color(0.7, 1.0, 0.7), 590)
+
+
+func _done(msg: String) -> void:
+	last = msg
+	Game.test("admin", msg)
+	Sfx.play("ui", 1.3)
+	refresh()
+
+
+func _btn(label: String, x: float, y: float, w: float, f: Callable, on := false) -> Button:
+	var b := button(_body, label, Rect2(x, y, w, 18), f)
+	paint(b, false, on)
+	return b
+
+
+# ---------------------------------------------------------------- 탭 1 캐릭터 & 치트
+func _page_char() -> void:
+	text(_body, "Lv.%d  포인트 %d  골드 %s  결정 %d  %s" % [Game.level, Game.stat_points, Game.commas(Game.gold), int(Game.materials.get("broken_crystal", 0)), "전직함" if Game.advanced else "전직 전"],
+		Vector2(26, 40), Game.GOLD, 590)
+	var row := [["레벨 +1", func() -> void: level_up(1)], ["레벨 +5", func() -> void: level_up(5)], ["Lv.15 달성", func() -> void: level_up(15 - Game.level)],
+		["스탯 포인트 +10", func() -> void: give("points", 10)], ["골드 +100,000 G", func() -> void: give("gold", 100000)], ["에테르 결정 +100", func() -> void: give("crystal", 100)]]
+	for i in row.size():
+		_btn(row[i][0], 26 + (i % 3) * 196, 60 + (i / 3) * 22, 190, row[i][1])
+	_btn("3직업 즉시 전직(기사·호크아이·아크메이지)", 26, 112, 290, force_advance.bind(true))
+	_btn("전직 초기화", 322, 112, 120, force_advance.bind(false))
+	text(_body, "실시간 치트 — 저장되지 않음, 끄면 원래대로", Vector2(26, 140), Color(1.0, 0.7, 0.6))
+	var toggles := [["god", "무적(HP 고정)"], ["inf_res", "무한 마나/화살"], ["no_cd", "스킬 쿨타임 0"], ["drop100", "드랍률 100%(아이템·알)"]]
+	for i in toggles.size():
+		var id: String = toggles[i][0]
+		_btn("%s  %s" % ["ON " if Game.cheat[id] else "OFF", toggles[i][1]], 26 + (i % 2) * 296, 160 + (i / 2) * 22, 290, toggle.bind(id), Game.cheat[id])
+	for j in 2:
+		var key: String = ["move", "atk"][j]
+		text(_body, ["이동속도 배율", "공격력 배율"][j], Vector2(26, 212 + j * 22), Color.WHITE)
+		for m in MULTS:
+			_btn("%dx" % int(m), 140 + MULTS.find(m) * 50, 210 + j * 22, 46, set_mult.bind(key, m), is_equal_approx(float(Game.cheat[key]), m))
+
+
+func level_up(n: int) -> void:
+	for i in maxi(0, n):
+		if Game.level >= Game.level_cap():
+			break
+		Game.add_xp(maxi(1, Game.xp_to_next() - Game.xp))
+	var p := _player()
+	if p != null:
+		p.hp = Game.max_hp()
+	_done("레벨 → Lv.%d (포인트 %d)" % [Game.level, Game.stat_points])
+
+
+func give(what: String, n: int) -> void:
+	match what:
+		"points":
+			Game.stat_points += n
+		"gold":
+			Game.gold += n
+		"crystal":
+			Game.materials["broken_crystal"] = int(Game.materials.get("broken_crystal", 0)) + n
+	_done("%s +%s" % [{"points": "스탯 포인트", "gold": "골드", "crystal": "부서진 에테르 결정"}[what], Game.commas(n)])
+
+
+func force_advance(on: bool) -> void:
+	Game.advanced = on
+	if on:
+		for cls in Game.advancement()["classes"]:
+			Game.hats_owned[String(Game.advancement()["classes"][cls]["hat"])] = true
+	var p := _player()
+	if p != null and p.has_method("refresh_loadout"):
+		p.refresh_loadout()
+	_done("전직 %s" % ("해금: 기사·호크아이·아크메이지" if on else "초기화"))
+
+
+func toggle(id: String) -> void:
+	Game.cheat[id] = not Game.cheat[id]
+	_done("%s %s" % [id, "ON" if Game.cheat[id] else "OFF"])
+
+
+func set_mult(key: String, m: float) -> void:
+	Game.cheat[key] = m
+	_done("%s 배율 %dx" % ["이동속도" if key == "move" else "공격력", int(m)])
+
+
+# ---------------------------------------------------------------- 탭 2 아이템 & 강화
+## 생성기 항목: [id, 이름]. id: w_대검 같은 무기, armor/ring/earring, u_ 고유, dye:, egg_, potion:, scroll_
+func entries() -> Array:
+	var out: Array = []
+	for cls in Game.combat["weapon_classes"]:
+		out.append(["w_" + cls, "무기: " + String(Game.combat["weapon_classes"][cls]["name"])])
+	out.append(["armor", "갑옷"])
+	out.append(["ring", "반지"])
+	out.append(["earring", "귀걸이"])
+	for u in Game.combat["gear"]["uniques"]:
+		out.append([u, "고유: " + String(Game.combat["gear"]["uniques"][u].get("name", u))])
+	for e in Game.combat["pets"]["eggs"]:
+		out.append([e, "펫 알: " + Game.material_name(e)])
+	for s in Game.combat["gear"]["scrolls"]:
+		out.append([s, "주문서: " + Game.material_name(s)])
+	for pid in Game.combat["gear"]["potions"]:
+		out.append(["potion:" + pid, "물약: " + String(Game.combat["gear"]["potions"][pid]["name"]) + " (던전에서 발밑에)"])
+	for d in Game.combat["gear"]["dyes"]:
+		out.append(["dye:" + d, "염색약: " + Game.material_name(d)])
+	return out
+
+
+func _page_items() -> void:
+	var list := entries()
+	gen_i = posmod(gen_i, list.size())
+	text(_body, "전체 아이템 생성기", Vector2(26, 40), Game.GOLD)
+	var rows := [["항목", list[gen_i][1], func(s: int) -> void: gen_i += s],
+		["등급", GRADE_NAMES[gen_grade], func(s: int) -> void: gen_grade = clampi(gen_grade + s, 0, GRADE_IDS.size() - 1)],
+		["강화", "+%d" % gen_enh, func(s: int) -> void: gen_enh = clampi(gen_enh + s, 0, 15)],
+		["수량", "%d" % gen_qty, func(s: int) -> void: gen_qty = clampi(gen_qty + (s * (5 if gen_qty >= 5 else 1)), 1, 50)]]
+	for i in rows.size():
+		var y := 60 + i * 22
+		text(_body, rows[i][0], Vector2(26, y + 1), Color.WHITE)
+		_btn("◀", 70, y, 26, func() -> void:
+			rows[i][2].call(-1)
+			refresh())
+		text(_body, rows[i][1], Vector2(100, y + 1), Color(0.85, 0.95, 1.0), 300)
+		_btn("▶", 404, y, 26, func() -> void:
+			rows[i][2].call(1)
+			refresh())
+	var b := button(_body, "[가방에 생성]", Rect2(440, 104, 160, 22), func() -> void:
+		var n := generate(String(entries()[gen_i][0]), GRADE_IDS[gen_grade], gen_enh, gen_qty)
+		_done("%s × %d 생성" % [entries()[gen_i][1], n]), true)
+	b.size = Vector2(160, 22)
+	text(_body, "원클릭 지급", Vector2(26, 156), Game.GOLD)
+	var quick := [["일반 주문서 +10", func() -> void: _done("일반 주문서 %d" % generate("scroll_normal", "", 0, 10))],
+		["축복받은 주문서 +10", func() -> void: _done("축복 주문서 %d" % generate("scroll_blessed", "", 0, 10))],
+		["신속의 물약 +5", func() -> void: _done("신속의 물약 %d (던전에서만)" % generate("potion:swift", "", 0, 5))],
+		["모든 염색약 1개씩", func() -> void: _done("염색약 %d종" % give_all_dyes())],
+		["전설 무기 3종(+7)", func() -> void: _done("전설 무기 %d점" % legendary_set())]]
+	for i in quick.size():
+		_btn(quick[i][0], 26 + (i % 3) * 196, 176 + (i / 3) * 22, 190, quick[i][1])
+	text(_body, "착용 장비 강제 강화(무기·갑옷·장신구 전부)", Vector2(26, 228), Game.GOLD)
+	for i in 4:
+		var lv: int = [5, 7, 10, 15][i]
+		_btn("+%d" % lv, 26 + i * 70, 248, 64, func() -> void: _done("착용 장비 %d점 → +%d" % [force_enhance(lv), lv]))
+	text(_body, "지금 무기 %s +%d" % [GRADE_NAMES[maxi(0, GRADE_IDS.find(Game.weapon_grade))], Game.weapon_enhance], Vector2(320, 250), Color(0.8, 0.9, 1.0), 290)
+
+
+## 가방에 넣는다. 만든 개수
+func generate(id: String, grade: String, enh: int, qty: int) -> int:
+	var n := 0
+	for i in maxi(1, qty):
+		if id.begins_with("w_") or id == "armor" or id == "ring" or id == "earring":
+			var slot := "weapon" if id.begins_with("w_") else id
+			var cls := id.substr(2) if id.begins_with("w_") else ""
+			var it: Dictionary = {}
+			if grade == "unique":
+				for u in Game.combat["gear"]["uniques"]:
+					var ud: Dictionary = Game.combat["gear"]["uniques"][u]
+					if String(ud["slot"]) == slot and String(ud.get("cls", "")) == cls:
+						it = Game.make_unique(u)
+						Game.take_item(it)
+						break
+				if it.is_empty():
+					it = Game.add_item(slot, "legendary", cls, _element_for("legendary") if slot == "weapon" else "")
+					it["unique"] = ""
+			else:
+				it = Game.add_item(slot, grade, cls, _element_for(grade) if slot == "weapon" else "")
+			it["enhance"] = clampi(enh, 0, Game.enhance_max())
+		elif Game.combat["gear"]["uniques"].has(id):
+			var u2 := Game.make_unique(id)
+			u2["enhance"] = clampi(enh, 0, Game.enhance_max())
+			Game.take_item(u2)
+		elif id.begins_with("dye:"):
+			var d := id.substr(4)
+			Game.materials[d] = int(Game.materials.get(d, 0)) + 1
+		elif id.begins_with("potion:"):
+			var dg := _dungeon()
+			if dg == null:
+				return 0      # 물약은 마시는 것: 던전에서만 발밑에 떨어뜨린다
+			var pl := _player()
+			dg._drop_potion(pl.global_position + Vector2(randf_range(-20, 20), randf_range(-12, 12)), id.substr(7))
+		else:      # 알·주문서 등 쌓이는 것
+			Game.materials[id] = int(Game.materials.get(id, 0)) + 1
+		n += 1
+	return n
+
+
+func _element_for(grade: String) -> String:
+	if not Game.combat["grades"][grade]["element"]:
+		return ""
+	var keys: Array = Game.combat["elements"].keys()
+	return keys[randi() % keys.size()]
+
+
+func give_all_dyes() -> int:
+	for d in Game.combat["gear"]["dyes"]:
+		Game.materials[d] = int(Game.materials.get(d, 0)) + 1
+	return Game.combat["gear"]["dyes"].size()
+
+
+func legendary_set() -> int:
+	for cls in Game.combat["weapon_classes"]:
+		var it := Game.add_item("weapon", "legendary", cls, _element_for("legendary"))
+		it["enhance"] = 7
+	return Game.combat["weapon_classes"].size()
+
+
+## 지금 장착한 무기·갑옷·장신구를 모두 +lv로. 바뀐 개수
+func force_enhance(lv: int) -> int:
+	var n := 0
+	for slot in Game.EQUIP_SLOTS:
+		var it := Game.item(int(Game.equipped[slot]))
+		if not it.is_empty():
+			it["enhance"] = clampi(lv, 0, Game.enhance_max())
+			n += 1
+	Game.apply_equipped()
+	var p := _player()
+	if p != null and p.has_method("refresh_loadout"):
+		p.refresh_loadout()
+	return n
+
+
+# ---------------------------------------------------------------- 탭 3 펫 & 워프
+func _page_pets() -> void:
+	text(_body, "펫: %s Lv.%d · 보유 %d종" % [Game.pet_def()["name"] if Game.pet != "" else "없음", Game.pet_level(), Game.pets_owned.size()], Vector2(26, 40), Game.GOLD, 590)
+	_btn("5종 펫 전체 해금", 26, 60, 170, func() -> void: _done("펫 %d종 해금" % unlock_all_pets()))
+	for i in 3:
+		var lv: int = [1, 3, 5][i]
+		_btn("동행 펫 Lv.%d" % lv, 204 + i * 104, 60, 100, func() -> void: _done("동행 펫 레벨 → %d" % set_pet_level(lv)))
+	text(_body, "스테이지 즉시 이동", Vector2(26, 92), Game.GOLD)
+	for a in 3:
+		_btn("%d막" % (a + 1), 160 + a * 54, 90, 50, func() -> void:
+			warp_act = a + 1
+			refresh(), warp_act == a + 1)
+	for i in WARPS.size():
+		_btn(WARPS[i][1], 26 + (i % 3) * 196, 114 + (i / 3) * 22, 190, func() -> void: warp(warp_act, WARPS[i][0]))
+	text(_body, "전투 · 연출 테스트 (던전에서)", Vector2(26, 170), Game.GOLD)
+	_btn("현재 방 몬스터 일괄 처치", 26, 190, 190, func() -> void: _done("처치 %d" % kill_all()))
+	_btn("경량 잡몹 10마리 소환", 222, 190, 190, func() -> void: _done("소환 %d" % summon_swarm(10)))
+	_btn("WARNING! 미리보기", 418, 190, 190, func() -> void:
+		preview_warning()
+		_done("WARNING 미리보기"))
+
+
+func unlock_all_pets() -> int:
+	for id in Game.combat["pets"]["order"]:
+		Game.unlock_pet(String(id))
+	return Game.pets_owned.size()
+
+
+func set_pet_level(lv: int) -> int:
+	if Game.pet == "":
+		return 0
+	Game.pets_owned[Game.pet] = clampi(lv, 1, int(Game.combat["pets"]["max_level"]))
+	return Game.pet_level()
+
+
+func warp(act_n: int, target: String) -> void:
+	last = "워프 %d막 %s" % [act_n, target]
+	close()
+	Game.warp(act_n, target)
+
+
+func kill_all() -> int:
+	var dg := _dungeon()
+	var pl := _player()
+	if dg == null or pl == null:
+		return 0
+	var room: Dictionary = dg._room_at(pl.global_position)
+	var n := 0
+	for m in get_tree().get_nodes_in_group("enemies"):
+		if m is Monster and m.hp > 0.0 and (room.is_empty() or room["rect"].has_point(m.global_position)):
+			m.take_hit(m.max_hp * 10.0, {"quiet": true})
+			n += 1
+	return n
+
+
+func summon_swarm(count: int) -> int:
+	var dg := _dungeon()
+	var pl := _player()
+	if dg == null or pl == null:
+		return 0
+	var room: Dictionary = dg._room_at(pl.global_position)
+	if room.is_empty():
+		room = dg.rooms[0]
+	var pool: Array = dg.st.get("enemy_pool", [])
+	if pool.is_empty():
+		return 0
+	for i in count:
+		var at: Vector2 = pl.global_position + Vector2.from_angle(TAU * i / count) * 80.0
+		var m: Monster = dg.spawn_swarm(String(pool[i % pool.size()]), at, room)
+		m.awake = true
+	return count
+
+
+func preview_warning() -> void:
+	var dg := _dungeon()
+	if dg != null:
+		dg.warning("미리보기")
+	else:
+		WarningBand.make(self)
+		Sfx.play("warning", 1.0, 0.5)
+
+
+func on_key(e: InputEvent) -> bool:
+	if key(e, [KEY_F1, KEY_QUOTELEFT]):
+		close()
+		return true
+	if key(e, [KEY_Q]):
+		set_tab((tab + 1) % TABS.size())
+		return true
+	return false

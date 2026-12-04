@@ -7,6 +7,11 @@ extends Camera2D
 var _kick := Vector2.ZERO
 
 
+func _ready() -> void:
+	# 시야 확장: 줌 0.82(더 넓게 본다). 마을 캡처용 --zoom 은 TownPlaza가 나중에 덮어쓴다
+	zoom = Vector2.ONE * float(Game.combat["player_base"]["camera"].get("zoom", 1.0))
+
+
 func _process(delta: float) -> void:
 	# 히트스톱 중에도 줄어들도록 실제 시간 기준으로 감쇠
 	var rt := delta / maxf(Engine.time_scale, 0.05)

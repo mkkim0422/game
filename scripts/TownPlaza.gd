@@ -455,7 +455,7 @@ func _build_hud() -> void:
 	hud.add_child(hint)
 	_build_combat_hud()
 	phud = PlayerHud.new()
-	phud.gold_pos = Vector2(560, 22)
+	phud.gold_pos = Vector2(8, 52)      # 마을: 왼쪽 위 체력 바 아래
 	phud.log_bottom = 286.0
 	hud.add_child(phud)
 	phud.open_character.connect(func() -> void:
@@ -1405,6 +1405,7 @@ func _gear_selftest() -> void:
 	await _advance_selftest()
 	await _stat_pet_selftest()
 	await _vfx_proc_selftest()
+	await _rescale_admin_selftest()
 	print("TEST geartest done")
 	get_tree().quit()
 
@@ -1639,6 +1640,121 @@ func _vfx_proc_selftest() -> void:
 	Game.weapon_class = "greatsword"
 	Game.equipped["weapon"] = keep[2]
 	Game.apply_equipped()
+
+
+## 캐릭터 축소·카메라 줌·보스 확대·Mobile 렌더러 · 알 가방 사용 · 관리자 패널 자가 검사
+func _rescale_admin_selftest() -> void:
+	var vs: float = player.visual_scale()
+	# ① 몸 스케일은 1, 그림·모자·무기만 0.78, 피격 판정도 0.78배. 카메라 줌 0.82
+	var cam: Camera2D = player.get_node("Camera")
+	_check("hero_visual_scale", player.scale == Vector2.ONE and is_equal_approx(vs, 0.78) and is_equal_approx(player.look.scale.x, 0.78)
+		and player.spr.get_parent() == player.look and player.pivot.get_parent() == player.look and (player._hat == null or player._hat.get_parent() == player.look)
+		and is_equal_approx(player.hurt_radius(), 7.0 * 0.78) and is_equal_approx(player.center().y - player.global_position.y, -13.0 * 0.78),
+		"몸 %s 그림 %.2f 피격 %.2fpx" % [str(player.scale), player.look.scale.x, player.hurt_radius()])
+	var gh_before: int = player.fx_root().get_child_count()
+	player._ghost()
+	var gh: Node = player.fx_root().get_child(gh_before)
+	_check("afterimage_scaled", gh is CombatFx and is_equal_approx(float(gh.p.get("scale", 1.0)), 0.78))
+	_check("camera_zoom", is_equal_approx(cam.zoom.x, 0.82) and is_equal_approx(cam.zoom.y, 0.82) and cam.limit_right - cam.limit_left >= int(640.0 / 0.82)
+		and cam.limit_bottom - cam.limit_top >= int(360.0 / 0.82), "줌 %.2f 경계 %d×%d" % [cam.zoom.x, cam.limit_right - cam.limit_left, cam.limit_bottom - cam.limit_top])
+	_check("renderer_mobile", String(ProjectSettings.get_setting("rendering/renderer/rendering_method")) == "mobile" and bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d")))
+	# 스킬 반경은 줄지 않는다: 하보크 쇼크가 175px 떨어진 적까지 맞힌다(판정 180px)
+	Game.level = maxi(Game.level, 15)
+	Game.advanced = true
+	Game.switch_class("greatsword")
+	player.refresh_loadout()
+	player.can_move = false
+	var far := _test_dummy(player.global_position + Vector2(175, 0))
+	await _wait(0.1)
+	var hits0: int = far._log.size()
+	player._skill_lock = 0.0
+	player._cast(Game.skill_def())
+	await _wait(0.6)
+	_check("skill_radius_kept", far._log.size() > hits0 and int(Game.combat["player_progression"]["advancement"]["classes"]["bow"]["skill"]["range"]) == 520
+		and int(Game.combat["player_progression"]["advancement"]["classes"]["staff"]["skill"]["radius"]) == 105, "175px 적중 %d회" % (far._log.size() - hits0))
+	far.queue_free()
+	player.can_move = true
+	# 보스 1.3배: 같은 보스를 1배·1.3배로 만들어 판정 반경을 비교
+	var bdef: Dictionary = Game.stage("a1_s20")["boss"].duplicate(true)
+	var radii: Array = []
+	for mult in [1.0, 1.3]:
+		bdef["size_mult"] = mult
+		var b := Boss.new()
+		b.configure_boss(bdef, 100.0, 1.0, {"id": "", "name": bdef["name"], "ai": "melee_chase", "speed": 60, "hp": 1, "damage": 1})
+		b.position = player.global_position + Vector2(0, -400)
+		$Enemies.add_child(b)
+		b.process_mode = Node.PROCESS_MODE_DISABLED
+		radii.append([b.hit_radius, b.sprite.scale.x])
+		b.queue_free()
+	_check("boss_scale_1_3", is_equal_approx(radii[1][0] / radii[0][0], 1.3) and is_equal_approx(radii[1][1] / radii[0][1], 1.3)
+		and is_equal_approx(float(Game.combat["gear"]["drops"]["boss_size"]["dragon"]), 1.3), "판정 %.0f→%.0f" % [radii[0][0], radii[1][0]])
+	# ② 알은 가방에서 쓴다: 없으면 부화, 있으면 결정 5개
+	Game.pets_owned.erase("drake_blue")
+	Game.materials["egg_blue"] = 2
+	var inv: Node = _open_ui("inventory")
+	await _wait(0.1)
+	var r1: String = inv.use_egg("egg_blue")
+	var cr := int(Game.materials.get("broken_crystal", 0))
+	var r2: String = inv.use_egg("egg_blue")
+	inv.close()
+	await _wait(0.1)
+	_check("egg_use_from_bag", r1 == "hatched" and Game.pets_owned.has("drake_blue") and r2 == "crystal" and int(Game.materials.get("broken_crystal", 0)) == cr + 5
+		and not Game.materials.has("egg_blue"), "%s, %s" % [r1, r2])
+	# ③ 관리자 패널: F1로 열림, 입력 차단, 생성·강화·치트·워프 준비, F1로 닫힘
+	_ui_key(KEY_F1)
+	await _wait(0.1)
+	var ad: AdminPanel = Game.admin
+	_check("admin_opens_f1", ad != null and is_instance_valid(ad) and ad.layer >= 30)
+	if ad == null:
+		return
+	var cls_before := Game.weapon_class
+	_ui_key(KEY_2)
+	await _wait(0.05)
+	_check("admin_blocks_input", Game.weapon_class == cls_before and not player.can_move, Game.weapon_class)
+	var n_inv := Game.inventory.size()
+	var made := ad.generate("w_bow", "legendary", 9, 2)
+	var last_bow: Dictionary = Game.inventory[-1]
+	var u := ad.generate("w_greatsword", "unique", 12, 1)
+	var uniq: Dictionary = Game.inventory[-1]
+	var eg := int(Game.materials.get("egg_red", 0))
+	ad.generate("egg_red", "", 0, 3)
+	var dyes := ad.give_all_dyes()
+	var pots := ad.generate("potion:swift", "", 0, 5)      # 마을에서는 0(마시는 것이라 던전에서만)
+	var leg := ad.legendary_set()
+	_check("admin_generate", made == 2 and last_bow["cls"] == "bow" and last_bow["grade"] == "legendary" and int(last_bow["enhance"]) == 9
+		and u == 1 and String(uniq["unique"]) != "" and int(uniq["enhance"]) == 12 and int(Game.materials["egg_red"]) == eg + 3
+		and dyes == Game.combat["gear"]["dyes"].size() and pots == 0 and leg == 3 and Game.inventory.size() == n_inv + 3 + 3,
+		"가방 %d → %d" % [n_inv, Game.inventory.size()])
+	var fe := ad.force_enhance(15)
+	_check("admin_force_enhance", fe >= 2 and Game.weapon_enhance == 15 and Game.armor_enhance == 15, "%d점 +%d/+%d" % [fe, Game.weapon_enhance, Game.armor_enhance])
+	var atk0 := Game.attack()
+	ad.set_mult("atk", 5.0)
+	var atk5 := Game.attack()
+	ad.toggle("god")
+	var hp0: float = player.hp
+	var hurt: bool = player.take_damage(99999.0, {"true_damage": true})
+	ad.set_mult("atk", 1.0)
+	ad.toggle("god")
+	var sv := Game.to_save()
+	_check("admin_cheats_runtime", is_equal_approx(atk5, atk0 * 5.0) and is_equal_approx(Game.attack(), atk0) and not hurt and is_equal_approx(player.hp, hp0)
+		and not Game.cheat["god"] and not sv.has("cheat") and not JSON.stringify(sv).contains("drop100"), "공격 %.0f → %.0f → %.0f" % [atk0, atk5, Game.attack()])
+	Game.level = 20      # 앞 검사가 최대 레벨(60)로 올려 둘 수 있다
+	Game.xp = 0
+	var lv0 := Game.level
+	ad.level_up(1)
+	ad.unlock_all_pets()
+	ad.set_pet_level(5)
+	_check("admin_level_pets", Game.level == lv0 + 1 and Game.pets_owned.size() == 5 and Game.pet_level() == 5)
+	Game.warp(3, "lair_blue", false)
+	var wr: Dictionary = Game.run.duplicate()
+	Game.warp(2, "boss", false)
+	var wb: Dictionary = Game.run.duplicate()
+	Game.run = {}
+	_check("admin_warp_setup", int(wr["floor"]) == 2 and String(wr["warp_dragon"]) == "blue" and String(wr["stage"]["id"]).begins_with("a3")
+		and int(wb["floor"]) == 3 and String(wb["stage"]["id"]) == "a2_s20")
+	_ui_key(KEY_F1)
+	await _wait(0.1)
+	_check("admin_closes_f1", Game.admin == null and player.can_move)
 
 
 func _ui_key(code: Key) -> void:

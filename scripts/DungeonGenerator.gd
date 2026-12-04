@@ -83,7 +83,7 @@ static func generate(st: Dictionary, seed_value: int) -> Dictionary:
 	if plain:
 		var main_n := rooms.size()
 		var want: Array = []
-		if floor_n >= 2 or Game.dev.has("lair"):
+		if floor_n >= 2 or Game.dev.has("lair") or String(Game.run.get("warp", "")).begins_with("lair_"):
 			want.append("lair")
 		want.append_array(["statue", "treasure", "shrine", "shrine", "fshrine", "fshrine", "fountain"])
 		var slots: Array = []

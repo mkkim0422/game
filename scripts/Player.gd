@@ -109,7 +109,26 @@ var _atk_id := 0              # 대시 캔슬로 끊긴 공격의 뒤늦은 판�
 var _biome := -1              # 0 마을, 1~3 던전 지역(발밑 입자 색)
 
 
+var look: Node2D             # 몸·무기·모자 그림을 담는 노드. 이것만 visual_scale(0.78)로 줄인다(몸·충돌·공격 범위는 그대로)
+
+
+func visual_scale() -> float:
+	return float(Game.combat["player_base"]["visual_scale"]["scale"])
+
+
+## 적 탄·근접이 나를 맞혔다고 보는 반경(그림과 함께 0.78배)
+func hurt_radius() -> float:
+	return float(Game.combat["player_base"]["visual_scale"]["hurt_radius"]) * visual_scale()
+
+
 func _ready() -> void:
+	look = Node2D.new()
+	look.name = "Look"
+	look.scale = Vector2.ONE * visual_scale()
+	add_child(look)
+	move_child(look, 0)
+	spr.reparent(look, false)
+	pivot.reparent(look, false)
 	refresh_look()
 	refresh_loadout()
 	hp = Game.max_hp()
@@ -126,7 +145,7 @@ func fx_root() -> Node:
 
 
 func center() -> Vector2:
-	return global_position + Vector2(0, -13)
+	return global_position + Vector2(0, float(Game.combat["player_base"]["visual_scale"]["center_y"]) * visual_scale())
 
 
 # ---------------------------------------------------------------- 외형·무기
@@ -205,7 +224,7 @@ func refresh_wardrobe() -> void:
 	if _hat == null:
 		_hat = Sprite2D.new()
 		_hat.z_index = 1
-		add_child(_hat)
+		(look if look != null else self).add_child(_hat)
 	_hat.texture = Wardrobe.hat_texture(Game.hat) if Game.hat_show else null
 	_hat.visible = _hat.texture != null
 	if not _base.is_empty():
@@ -237,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		sprinting = _wants_sprint(input)
 		velocity = input * float(Game.combat["player_base"]["move_speed"]) * _speed_mult * (1.0 + Game.bless("move_speed") + _pas("move_speed") + Game.gear("move_speed") + Game.potion("move_speed") + Game.stat("move_speed")) * (1.0 - hazard_slow) \
-			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0)) * _sprint_mult()
+			* (1.0 - (_pas("fire_slow") if _fire_t > 0.0 else 0.0)) * _sprint_mult() * float(Game.cheat["move"])
 		if _push_t > 0.0:
 			_push_t -= delta
 			velocity += _push
@@ -297,6 +316,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _tick(delta: float) -> void:
+	# 관리자 치트(런타임만): 무적은 체력 고정, 무한 자원, 스킬 쿨타임 0
+	if Game.cheat["god"] and not dead:
+		hp = Game.max_hp()
+	if Game.cheat["inf_res"] and not _resource().is_empty():
+		res = _res_max()
+	if Game.cheat["no_cd"]:
+		skill_charges = Game.skill_max_charges()
+		skill_cd = 0.0
 	_proc_cd = maxf(0.0, _proc_cd - delta)
 	_callout_t = maxf(0.0, _callout_t - delta)
 	_atk_cd = maxf(0.0, _atk_cd - delta)
@@ -493,7 +520,7 @@ func _update_visual(delta: float, input: Vector2) -> void:
 	# 위쪽을 겨누거나 등을 보이고 걸을 때는 무기를 몸 뒤에 그린다
 	var want := 0 if ((k > 0.5 and aim.y < -0.35) or (k <= 0.5 and facing == "up")) else 1
 	if pivot.get_index() != want:
-		move_child(pivot, want)
+		pivot.get_parent().move_child(pivot, want)      # 무기·몸은 Look(0.78배 그림 노드) 안에 있다
 	var reach := 9.0 if Game.weapon_class == "bow" else 5.0
 	weapon_spr.position.x = reach - _kick
 	pivot.visible = _dash_t <= 0.0 and not dead
@@ -625,8 +652,9 @@ func _lunge(dir: Vector2, distance: float, time: float, invuln := 0.0) -> void:
 
 
 func _ghost(color := Color(0.45, 0.85, 1.0), dur := 0.26) -> void:
-	CombatFx.spawn(fx_root(), "ghost", {"pos": global_position + Vector2(0, -19), "texture": spr.texture, "flip": spr.flip_h,
-		"color": color, "dur": dur, "z": 0})
+	var vs := visual_scale()
+	CombatFx.spawn(fx_root(), "ghost", {"pos": global_position + Vector2(0, -19) * vs, "texture": spr.texture, "flip": spr.flip_h,
+		"color": color, "dur": dur, "z": 0, "scale": vs})
 	if Game.bless("dash_flame") > 0.0:
 		_flames.append({"pos": global_position, "t": 2.5, "tick": 0.0})
 		CombatFx.spawn(fx_root(), "zone", {"pos": global_position, "radius": 16.0, "color": Color(1.0, 0.45, 0.15), "dur": 2.5, "z": -1})
@@ -1901,6 +1929,8 @@ func heal(amount: float, show := true) -> void:
 ## info: from(공격한 적), true_damage(방어력 무시), iframe(맞은 뒤 무적 시간, 기본 0.5초), text, color, quiet
 func take_damage(amount: float, info: Dictionary = {}) -> bool:
 	if dead or not is_inside_tree() or not can_process():      # 멈춰 둔 던전 안에서는 보스의 예약 공격에 맞지 않는다
+		return false
+	if Game.cheat["god"]:      # 관리자 무적
 		return false
 	if _invuln > 0.0:
 		Game.test("blocked_by_hit_iframe" if _hurt_inv > 0.0 else "blocked_by_dash_iframe", "피해 %.1f 무시" % amount)

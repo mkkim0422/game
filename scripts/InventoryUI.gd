@@ -137,6 +137,12 @@ func _draw_materials() -> void:
 	if not extra.is_empty():
 		para(_list, " · ".join(extra), Rect2(18, y + 2, 340, 34), Color(0.8, 0.9, 1.0))
 		y += 36.0
+	for egg in Game.combat["pets"]["eggs"]:      # 비룡의 알: 눌러서 부화(이미 그 펫이 있으면 부서진 결정 5개)
+		if int(Game.materials.get(egg, 0)) > 0:
+			var pid := String(Game.combat["pets"]["eggs"][egg]["pet"])
+			var label := "%s 부화" % Game.material_name(egg) if not Game.pets_owned.has(pid) else "%s → 결정 5개" % Game.material_name(egg)
+			button(_list, label, Rect2(18, y, 200, 18), use_egg.bind(egg), true)
+			y += 22.0
 	y += 6.0
 	text(_list, "보유 룬 %d" % Game.runes_owned.size(), Vector2(18, y), Game.GOLD)
 	y += 18.0
@@ -154,6 +160,20 @@ func _draw_materials() -> void:
 	for i in names.size():
 		text(_list, names[i], Vector2(18 + (i % 2) * 176, y + (i / 2) * 17), Color(0.85, 0.6, 1.0), 170)
 	text(_detail, "룬은 서쪽 대장간에서 끼웁니다.", Vector2(0, 0), Color(0.7, 0.7, 0.78))
+
+
+func use_egg(egg: String) -> String:
+	var r := Game.use_egg(egg)
+	if r == "hatched":
+		Sfx.play("bless", 1.2)
+		var pid := String(Game.combat["pets"]["eggs"][egg]["pet"])
+		Game.feed.emit("%s 부화! (C 캐릭터 → 펫)" % Game.pet_def(pid)["name"], Color(1.0, 0.85, 0.45))
+		Save.save()
+	elif r == "crystal":
+		Sfx.play("coin")
+		Save.save()
+	refresh()
+	return r
 
 
 func _dye_total() -> int:

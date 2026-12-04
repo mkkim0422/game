@@ -42,6 +42,8 @@ func configure_boss(boss_def: Dictionary, hp_value: float, damage_value: float, 
 		def["scale"] = boss["visual"]["scale"]
 		def["modulate"] = boss["visual"]["modulate"]
 		def["aura"] = boss["visual"]["aura"]["color"]
+	# 막 최종 보스·네임드 비룡은 그림과 피격 판정을 1.3배(Monster._ready가 scale로 hit_radius도 키운다)
+	def["scale"] = float(def.get("scale", 1.0)) * float(boss.get("size_mult", 1.0))
 	ai = "boss"
 	is_dummy = false
 	is_boss = true

@@ -159,7 +159,7 @@ func _draw() -> void:
 				var size := tex.get_size()
 				var off: Vector2 = p.get("tex_offset", Vector2.ZERO)
 				var flip := -1.0 if p.get("flip", false) else 1.0
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2(flip, 1.0))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2(flip, 1.0) * float(p.get("scale", 1.0)))
 				draw_texture(tex, off - size * 0.5, Color(color, 0.55 * fade))
 
 

@@ -46,6 +46,8 @@ var hats_owned: Dictionary = {}
 var dyes_owned: Dictionary = {}
 var hat := ""                   # 쓴 모자 id
 var advanced := false           # 1차 전직을 마쳤는가(세 무기 계열이 한꺼번에 전직한다)
+## 관리자 패널(F1)의 런타임 치트. 저장하지 않는다(to_save에 없음). 끄면 원래 능력치로 바로 돌아온다
+var cheat: Dictionary = {"god": false, "inf_res": false, "no_cd": false, "drop100": false, "move": 1.0, "atk": 1.0}
 var stats: Dictionary = {"str": 0, "agi": 0, "vit": 0, "wis": 0}   # 찍은 스탯 포인트
 var stat_points := 0            # 아직 안 찍은 포인트
 var pets_owned: Dictionary = {}  # 펫 id -> 펫 레벨(1~5)
@@ -132,6 +134,33 @@ func _setup_glow() -> void:
 	add_child(world_env)
 
 
+## 관리자 패널: F1 또는 ` 키로 어디서든 열고 닫는다(제목 화면 제외)
+var admin: AdminPanel
+func _input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F1 or e.physical_keycode == KEY_QUOTELEFT)):
+		return
+	get_viewport().set_input_as_handled()
+	toggle_admin()
+
+
+func toggle_admin() -> AdminPanel:
+	if admin != null and is_instance_valid(admin):
+		admin.close()
+		return null
+	var sc := get_tree().current_scene
+	if sc == null or sc.get("player") == null:
+		return null
+	admin = AdminPanel.new()
+	add_child(admin)
+	var opened := admin
+	admin.closed.connect(func() -> void:
+		opened.queue_free()
+		if admin == opened:
+			admin = null)
+	test("admin_open")
+	return admin
+
+
 func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
@@ -184,7 +213,7 @@ func attack() -> float:
 	var w: Dictionary = combat["weapon_classes"][weapon_class]
 	return float(w["base_attack"]) * pow(float(p["aether_level"]["attack_growth_per_level"]), level - 1) \
 		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct")) \
-		* (1.0 + stat("attack_pct"))
+		* (1.0 + stat("attack_pct")) * float(cheat["atk"])
 
 
 func max_hp() -> float:
@@ -1167,6 +1196,43 @@ func feed_pet(id: String, kind: String) -> bool:
 	return true
 
 
+## 가방에서 알을 쓴다: 그 펫이 없으면 부화, 이미 있으면 부서진 에테르 결정 5개로. 결과 "hatched" | "crystal" | ""
+func use_egg(egg: String) -> String:
+	var e: Dictionary = combat["pets"]["eggs"].get(egg, {})
+	if e.is_empty() or int(materials.get(egg, 0)) <= 0:
+		return ""
+	if hatch_egg(egg):
+		return "hatched"
+	materials[egg] = int(materials[egg]) - 1
+	if int(materials[egg]) <= 0:
+		materials.erase(egg)
+	materials["broken_crystal"] = int(materials.get("broken_crystal", 0)) + 5
+	test("egg_to_crystal", egg)
+	return "crystal"
+
+
+## 관리자 워프: act막의 그 자리로 곧바로 들어간다. target: floor1 | floor2 | boss | lair_red | lair_blue | ranch
+## floor1·floor2는 그 층의 끝 방(계단 방 — 1·2층에는 보스 방이 없다), boss는 3층 최종 보스 방, lair_*는 2층 비룡 둥지
+## go=false면 run만 꾸리고 장면은 바꾸지 않는다(자가 검사용)
+func warp(act_n: int, target: String, go := true) -> bool:
+	var a: Dictionary = stages["acts"][clampi(act_n, 1, 3) - 1]
+	drop_parked()
+	if target == "ranch":
+		run = {"stage": ranch_stage(), "contracts": [], "blessings": {}, "stat": {}, "kills": 0, "picks_left": 0, "revive_used": false, "seed": randi(),
+			"plaza_buff": false, "floor": 1, "buffs": {}, "bonus_kills": 0, "time": 0.0, "warp": "ranch"}
+	else:
+		var floor_i: int = int({"floor1": 1, "floor2": 2, "boss": 3}.get(target, 2))
+		var st: Dictionary = stage(String(a["stages"][-1]))
+		run = {"stage": st, "contracts": [], "blessings": {}, "stat": {}, "kills": 0, "picks_left": int(st.get("blessing_picks", 0)), "revive_used": false,
+			"seed": randi(), "plaza_buff": false, "floor": floor_i, "buffs": {}, "bonus_kills": 0, "time": 0.0, "warp": target}
+		if target.begins_with("lair_"):
+			run["warp_dragon"] = target.substr(5)
+	test("warp", "%d막 %s" % [act_n, target])
+	if go:
+		goto(DUNGEON)
+	return true
+
+
 ## 비룡의 알을 부화시켜 아기 비룡을 연다
 func hatch_egg(egg: String) -> bool:
 	var e: Dictionary = combat["pets"]["eggs"].get(egg, {})
@@ -1549,6 +1615,9 @@ func _read_dev_args() -> void:
 			var each := stat_points / 4
 			for id in stats:
 				stat_add(id, each)
+	if dev.has("warp"):       # --warp=3:boss : 관리자 워프로 바로 들어간다(floor1|floor2|boss|lair_red|lair_blue|ranch)
+		var wp: PackedStringArray = String(dev["warp"]).split(":")
+		warp.call_deferred(int(wp[0]), wp[1] if wp.size() > 1 else "boss")
 	if dev.has("pets"):       # --pets=all 또는 --pets=dog,fairy : 펫을 열고 첫 번째를 데리고 다닌다. --pet=fairy 로 고른다
 		var want: Array = combat["pets"]["order"] if dev["pets"] == "all" else String(dev["pets"]).split(",")
 		for id in want:

@@ -66,7 +66,7 @@ func _ready() -> void:
 	_gold_l = Game.label("", 12, Game.GOLD)
 	_gold_l.position = gold_pos + Vector2(14, -1)
 	_gold_l.size = Vector2(60, 14)
-	_gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gold_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_gold_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_gold_l)
 	Game.feed.connect(add_line)

@@ -203,6 +203,9 @@ func _ready() -> void:
 		_drop_test.call_deferred()
 	if Game.dev.has("mapopen"):     # --mapopen : Tab 전체 지도를 켠 채로 시작(캡처용)
 		_minimap.overlay = true
+	if Game.run.has("warp"):      # 관리자 워프: 목표 방 입구로 바로 옮긴다(펫도 따라온다). 한 번만(다음 층에서는 평소대로)
+		_warp_arrive.call_deferred(String(Game.run["warp"]))
+		Game.run.erase("warp")
 	if Game.dev.has("chartest"):    # --chartest : 던전에서 캐릭터 창(C)을 열면 시간이 멈추고, 닫으면 다시 흐르는지(첫 층에서 한 번)
 		Game.dev.erase("chartest")
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:
@@ -1130,6 +1133,8 @@ func _on_kill(m: Monster) -> void:
 
 # ---------------------------------------------------------------- 필드 드랍
 func _drop_rate() -> float:
+	if Game.cheat["drop100"]:      # 관리자: 모든 확률 드랍이 100%
+		return 1000.0
 	return 1.0 + Game.storm_bonus(int(act["index"])) + Game.gear("drop_rate") + Game.pet_bonus("drop_rate")
 
 
@@ -1230,6 +1235,8 @@ func _drop_kill(m: Monster) -> void:
 				_drop_cosmetic(pos, "hat_cow" if not Game.hats_owned.has("hat_cow") else _pick_new(["hat_cow", "hat_crown", "hat_feather"]), true)
 			if randf() < float(rd["dye_chance"]):
 				_drop_cosmetic(pos, _pick_new(_dye_ids(true)), true)
+			if not Game.pets_owned.has("calf") and randf() < float(rd.get("calf_chance", 0.0)) and Game.unlock_pet("calf"):      # 황금 송아지: 드물게 따라온다
+				_say_banner("황금 송아지가 따라오기 시작했다! (C 캐릭터 → 펫)", Game.GOLD, 2.4)
 		if randf() < float(d["gear_drop_chance"][kind]) * rate:
 			_drop_item(pos, Game.make_drop_item(Game.roll_chest_grade(), act_i))
 		if randf() < float(d["scroll_chance"][kind]) * rate:
@@ -1344,16 +1351,11 @@ func _collect(d: FieldDrop) -> void:
 			Game.feed.emit("%s +%d" % [Game.material_name(d.id), d.amount], Color(0.75, 0.9, 1.0))
 			Sfx.play("coin", 0.9)
 			Game.test("pickup_material", d.id)
-		"key" when d.id.begins_with("egg_"):      # 비룡의 알: 바로 부화한다. 이미 그 펫이 있으면 부서진 결정 5개로
+		"key" when d.id.begins_with("egg_"):      # 비룡의 알: 가방에 들어간다. 가방(I) → 재료 탭에서 '부화'를 눌러 쓴다
 			Game.materials[d.id] = int(Game.materials.get(d.id, 0)) + 1
-			var pid := String(Game.combat["pets"]["eggs"][d.id]["pet"])
-			if Game.hatch_egg(d.id):
-				_end_lines.append(["수호 펫   %s 부화!" % Game.pet_def(pid)["name"], Color(1.0, 0.85, 0.45)])
-				_say_pick("%s 부화! (C 캐릭터 → 펫)" % Game.pet_def(pid)["name"], Color(1.0, 0.85, 0.45))
-			else:
-				Game.materials.erase(d.id)
-				Game.materials["broken_crystal"] = int(Game.materials.get("broken_crystal", 0)) + 5
-				_say_pick("%s — 부서진 에테르 결정 +5" % Game.material_name(d.id), Color(0.8, 0.9, 1.0))
+			_end_lines.append(["펫 알   %s +1 (가방에서 부화)" % Game.material_name(d.id), Color(1.0, 0.85, 0.45)])
+			_say_pick("가방에 추가: %s" % Game.material_name(d.id), Color(1.0, 0.85, 0.45))
+			Game.feed.emit("★ %s" % Game.material_name(d.id), Color(1.0, 0.85, 0.45))
 			Sfx.play("bell", 1.3)
 			Game.test("pickup_egg", d.id)
 		"key":
@@ -1479,6 +1481,7 @@ func _make_boss(b: Dictionary, room: Dictionary, pos: Vector2, hp_value: float) 
 	var boss := Boss.new()
 	boss.configure_boss(b, hp_value * (1.0 + Game.contract("enemy_hp")), float(b["damage"]) * (1.0 + Game.contract("enemy_damage")), base)
 	_add_monster(boss, pos, room)
+	Game.test("boss_size", "%s ×%.2f 판정 %.0fpx" % [b["name"], float(b.get("size_mult", 1.0)), boss.hit_radius])
 	return boss
 
 
@@ -1497,6 +1500,9 @@ func _populate_boss(room: Dictionary) -> void:
 			_boss["damage"] = float(st["floor3_boss"]["damage"]) * float(gd["floor3_boss_damage"])
 		else:      # 황금 목장처럼 스테이지 표에 없는 곳: 적 배율로 줄인다
 			_boss = _act_boss_scaled(float(gd["floor3_boss_hp"]), float(gd["floor3_boss_damage"]))
+	if ["act_boss", "final_boss"].has(String(_boss.get("kind", ""))):      # 막 최종 보스는 1.3배
+		_boss = _boss.duplicate(true)
+		_boss["size_mult"] = float(Game.combat["gear"]["drops"]["boss_size"]["final"])
 	var count := int(_boss.get("count", 1))
 	for i in count:
 		_bosses.append(_make_boss(_boss, room, rect.get_center() + Vector2((i - (count - 1) * 0.5) * 80.0, -30), float(_boss["hp"]) / count))
@@ -1511,7 +1517,7 @@ func _populate_lair(room: Dictionary) -> void:
 		id = "blue"
 	elif a == 3:
 		id = "storm" if floor_n >= 3 else "blue"
-	id = String(Game.dev.get("dragon", id))
+	id = String(Game.run.get("warp_dragon", Game.dev.get("dragon", id)))
 	_dragon = Game.combat["gear"]["dragons"][id].duplicate(true)
 	_dragon["id"] = id
 	var b := _act_boss_scaled(float(_dragon["hp_mult"]), float(_dragon["damage_mult"]))
@@ -1520,6 +1526,7 @@ func _populate_lair(room: Dictionary) -> void:
 	b["element"] = _dragon["element"]
 	b["phases"] = 2
 	b["visual"] = {"scale": float(b.get("visual", {}).get("scale", 1.0)) * 1.7, "modulate": _dragon["color"], "aura": {"color": _dragon["color"]}}
+	b["size_mult"] = float(Game.combat["gear"]["drops"]["boss_size"]["dragon"])      # 네임드 비룡 1.3배
 	room["state"] = "fight"
 	var boss := _make_boss(b, room, room["rect"].get_center() + Vector2(0, -20), float(b["hp"]))
 	room["dragons"] = [boss]
@@ -1765,7 +1772,7 @@ func _clear(room: Dictionary) -> void:
 			_drop_cosmetic(at, "hat_dragon", true)
 		for egg in Game.combat["pets"]["eggs"]:      # 붉은·푸른 비룡은 가끔 알을 남긴다(수호 펫 아기 비룡)
 			var eg: Dictionary = Game.combat["pets"]["eggs"][egg]
-			if String(eg["dragon"]) == String(_dragon["id"]) and (randf() < float(eg["chance"]) or Game.dev.has("keydrop")):
+			if String(eg["dragon"]) == String(_dragon["id"]) and (randf() < float(eg["chance"]) or Game.dev.has("keydrop") or Game.cheat["drop100"]):
 				_drop(at, {"kind": "key", "id": egg, "grade": "legendary", "label": String(eg["name"]), "burst": 1.3})
 		Game.test("lair_clear", String(_dragon["id"]))
 		Game.snap("lairdrop", 1.2)
@@ -2185,32 +2192,7 @@ func _build_hud() -> void:
 
 ## 화면 위·아래에 붉은 반투명 WARNING! 띠가 1.6초 동안 흘러가고 경고음이 울린다(막 최종 보스·네임드 비룡)
 func warning(who: String) -> Control:
-	var box := Control.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.modulate.a = 0.0
-	hud.add_child(box)
-	for y in [0.0, 334.0]:
-		var band := ColorRect.new()
-		band.color = Color(0.85, 0.05, 0.05, 0.55)
-		band.position = Vector2(0, y)
-		band.size = Vector2(640, 26)
-		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		band.clip_contents = true
-		box.add_child(band)
-		var l := Game.label("WARNING!   " .repeat(12), 16, Color(1.0, 0.92, 0.85))
-		l.add_theme_font_override("font", Game.BOLD)
-		l.add_theme_constant_override("outline_size", 4)
-		l.add_theme_color_override("font_outline_color", Color(0.25, 0, 0))
-		l.position = Vector2(-320.0 if y > 0.0 else 0.0, 3)
-		band.add_child(l)
-		var tw := l.create_tween()      # 위 띠는 왼쪽, 아래 띠는 오른쪽으로 흐른다
-		tw.tween_property(l, "position:x", l.position.x + (320.0 if y > 0.0 else -320.0), 1.6)
-	var t := box.create_tween()
-	t.tween_property(box, "modulate:a", 1.0, 0.15)
-	t.tween_interval(1.2)
-	t.tween_property(box, "modulate:a", 0.0, 0.25)
-	t.tween_callback(box.queue_free)
+	var box := WarningBand.make(hud)
 	Sfx.play("warning", 1.0, 0.5)
 	Game.test("warning", who)
 	return box
@@ -2441,6 +2423,23 @@ func _open_chest() -> void:
 	_drop_final(_chest.position)
 	await get_tree().create_timer(3.0).timeout
 	_finish()
+
+
+func _warp_arrive(target: String) -> void:
+	var dest: Dictionary = {}
+	if target.begins_with("lair_"):
+		dest = _lair
+	elif target != "ranch":
+		for room in rooms:
+			if room["kind"] == "boss" or room["kind"] == "stairs":
+				dest = room
+	if not dest.is_empty():
+		var door := (Vector2(dest["doors"][0]) + Vector2(0.5, 0.5)) * CELL
+		var inside: Vector2 = dest["rect"].get_center()
+		player.global_position = door + (inside - door).normalized() * 30.0
+	if pet != null:
+		pet.snap()
+	Game.test("warp_arrived", "%s 방 %s 펫 거리 %.0f" % [target, String(dest.get("kind", "ranch")), pet.global_position.distance_to(player.global_position) if pet != null else -1.0])
 
 
 ## 캐릭터 창(C). 던전에서는 여는 동안 시간이 멈춘다(창만 움직인다)
