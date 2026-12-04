@@ -19,8 +19,8 @@ def tone(a):
     op = out[..., 3] > 127
     gray = rgb.mean(axis=2, keepdims=True)
     rgb = gray + (rgb - gray) * 1.3
-    rgb = 0.1 + rgb * 0.92                         # 어두운 곳을 들어 올린다
-    rgb = 1.0 - (1.0 - np.clip(rgb, 0, 1)) ** 1.25
+    rgb = np.clip(rgb, 0, 1) ** 0.55               # 감마로 어두운 곳을 크게 들어 올린다(원본 평균 밝기 ~70/255 → ~130)
+    rgb = 0.06 + rgb * 0.94
     out[..., :3] = np.where(op[..., None], np.clip(rgb * 255.0, 0, 242), out[..., :3])
     # 외곽선: 투명한 칸 가운데 불투명 칸과 맞닿은 곳
     p = np.pad(op, 1)

@@ -41,10 +41,7 @@ func _ready() -> void:
 	if kind == "poison":
 		_build_poison()
 	if kind == "void":
-		var s := Sprite2D.new()
-		s.texture = RIFT
-		s.scale = Vector2(1.5, 1.5)
-		add_child(s)
+		pass      # 밝은 테마: 검은 균열 그림 대신 _draw가 바닥에 연보랏빛 마법진을 그린다
 
 
 ## 독액 무늬 8프레임. 노이즈를 4단계 색으로 끊어 픽셀 그림처럼 만들고, 두 표본을 섞어 마지막 프레임이 첫 프레임으로 이어지게 한다
@@ -55,7 +52,7 @@ static func _liquid_frames() -> Array:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	noise.seed = 4107
 	noise.frequency = 1.0
-	var shades := [Color("#061a13"), Color("#0b2e1f"), Color("#12492c"), Color("#1d6e3a"), Color("#46b455")]
+	var shades := [Color("#3f9a4c"), Color("#58b45a"), Color("#74c95f"), Color("#9ade72"), Color("#cdf09c")]      # 밝은 테마: 거품 이는 연두 독액
 	var n := LIQUID_SIZE
 	var span := 2.2      # 한 바퀴 동안 노이즈 공간에서 흘러가는 깊이
 	for f in LIQUID_FRAMES:
@@ -127,20 +124,20 @@ func _build_poison() -> void:
 func _draw_poison() -> void:
 	var n := POISON_SEG
 	# 1) 돌 테두리: 돌 하나씩 밝기가 다른 사다리꼴. 빛이 왼쪽 위에서 오므로 오른쪽 아래 돌은 어둡다
-	draw_colored_polygon(_rim_out, Color(0.05, 0.05, 0.07))
+	draw_colored_polygon(_rim_out, Color(0.36, 0.3, 0.26))
 	for i in n:
 		var j := (i + 1) % n
 		var mid := (_rim[i] + _rim[j]).normalized()
 		var lit := clampf(0.5 - 0.5 * (mid.x * 0.6 + mid.y * 0.8), 0.0, 1.0)      # 왼쪽 위를 보는 면이 밝다
-		var v := 0.13 + 0.1 * lit + 0.05 * _stone[i]
+		var v := 0.6 + 0.22 * lit + 0.08 * _stone[i]      # 아이보리 돌 테두리
 		var gap := 0.06      # 돌 사이 틈
 		var a0 := _rim[i].lerp(_rim[j], gap)
 		var a1 := _rim[i].lerp(_rim[j], 1.0 - gap)
 		var b0 := _rim_out[i].lerp(_rim_out[j], gap)
 		var b1 := _rim_out[i].lerp(_rim_out[j], 1.0 - gap)
-		draw_colored_polygon(PackedVector2Array([a0, a1, b1.lerp(a1, 0.12), b0.lerp(a0, 0.12)]), Color(v, v * 0.98, v * 1.1))
+		draw_colored_polygon(PackedVector2Array([a0, a1, b1.lerp(a1, 0.12), b0.lerp(a0, 0.12)]), Color(minf(v, 0.92), minf(v * 0.96, 0.92), minf(v * 0.84, 0.92)))
 	# 2) 구덩이 안쪽 벽: 위쪽 가장자리 아래로 어두운 벽이 보인다(독액 면이 바닥보다 낮다)
-	draw_colored_polygon(_rim, Color(0.035, 0.05, 0.05))
+	draw_colored_polygon(_rim, Color(0.3, 0.42, 0.26))
 	var surf := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var drift := Vector2(_t * 1.6, _t * 0.9 + _seed)
@@ -163,8 +160,8 @@ func _draw_poison() -> void:
 		var d1 := 5.0 * clampf(-p1.y / radius, 0.0, 1.0)
 		if d0 + d1 < 0.6:
 			continue
-		draw_colored_polygon(PackedVector2Array([p0, p1, p1 + Vector2(0, maxf(d1, 0.3)), p0 + Vector2(0, maxf(d0, 0.3))]), Color(0.0, 0.03, 0.02, 0.5))
-	draw_circle(Vector2(0, POISON_DEPTH * 0.5), radius * 0.45, Color(0.0, 0.05, 0.03, 0.22))
+		draw_colored_polygon(PackedVector2Array([p0, p1, p1 + Vector2(0, maxf(d1, 0.3)), p0 + Vector2(0, maxf(d0, 0.3))]), Color(0.1, 0.25, 0.12, 0.3))
+	draw_circle(Vector2(0, POISON_DEPTH * 0.5), radius * 0.45, Color(0.1, 0.3, 0.12, 0.12))
 	# 5) 가장자리 물띠: 아래쪽(가까운 쪽) 가장자리에 독액이 돌에 닿아 밝게 번들거린다
 	for i in n:
 		var j := (i + 1) % n
@@ -273,7 +270,7 @@ func _draw() -> void:
 		"poison":
 			_draw_poison()
 		"lava":
-			draw_rect(rect.grow(3.0), Color(0.12, 0.05, 0.03))
+			draw_rect(rect.grow(3.0), Color(0.5, 0.3, 0.18))
 			var x := rect.position.x
 			while x < rect.end.x:
 				var y := rect.position.y
@@ -285,19 +282,26 @@ func _draw() -> void:
 				x += 32.0
 			draw_rect(rect, Color(1.0, 0.75, 0.2, 0.12 + 0.1 * sin(_t * 3.0)))
 			draw_rect(rect.grow(1.0), Color(1.0, 0.6, 0.2, 0.9), false, 1.0)
-		"void":
-			draw_arc(Vector2.ZERO, radius, 0, TAU, 40, Color(0.7, 0.4, 1.0, 0.25 + 0.15 * sin(_t * 4.0)), 1.0)
+		"void":      # 연보랏빛 마법진: 옅게 채운 원 + 도는 룬 고리 두 겹 + 가운데 별
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.6))
+			draw_circle(Vector2.ZERO, radius, Color(0.78, 0.6, 0.95, 0.22 + 0.08 * sin(_t * 4.0)))
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, Color(0.62, 0.36, 0.9, 0.85), 2.0)
+			draw_arc(Vector2.ZERO, radius * 0.7, _t, _t + TAU * 0.8, 36, Color(0.86, 0.66, 0.95, 0.8), 1.5)
+			for i in 6:
+				var a := _t * 0.8 + i * TAU / 6.0
+				draw_circle(Vector2.from_angle(a) * radius * 0.85, 2.0, Color(0.95, 0.8, 0.95))
+			draw_set_transform(Vector2.ZERO)
 		"spike":
 			var up := fmod(_t, 1.8) > 1.2
-			draw_rect(rect, Color(0.08, 0.08, 0.1, 0.75))
-			draw_rect(rect, Color(0.6, 0.6, 0.7, 0.8), false, 1.0)
+			draw_rect(rect, Color(0.62, 0.58, 0.52, 0.75))
+			draw_rect(rect, Color(0.42, 0.36, 0.32, 0.9), false, 1.0)
 			var x2 := rect.position.x + 6.0
 			while x2 < rect.end.x - 2.0:
 				var y2 := rect.position.y + 8.0
 				while y2 < rect.end.y:
 					if up:
-						draw_colored_polygon(PackedVector2Array([Vector2(x2 - 3, y2), Vector2(x2, y2 - 9), Vector2(x2 + 3, y2)]), Color(0.9, 0.92, 1.0))
+						draw_colored_polygon(PackedVector2Array([Vector2(x2 - 3, y2), Vector2(x2, y2 - 9), Vector2(x2 + 3, y2)]), Color(0.9, 0.9, 0.92))
 					else:
-						draw_circle(Vector2(x2, y2 - 2), 1.2, Color(0.5, 0.5, 0.6))
+						draw_circle(Vector2(x2, y2 - 2), 1.2, Color(0.36, 0.32, 0.3))
 					y2 += 12.0
 				x2 += 12.0

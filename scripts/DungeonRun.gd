@@ -2179,10 +2179,10 @@ func _leave() -> void:
 # ---------------------------------------------------------------- HUD
 func _build_hud() -> void:
 	var title := Game.label("%s  %s" % [_stage_code(), st["name"]], 12, Game.GOLD)
-	title.position = Vector2(186, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
+	title.position = Vector2(212, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
 	hud.add_child(title)
 	_info_l = Game.label("", 12, Color(0.72, 0.9, 1.0))
-	_info_l.position = Vector2(186, 19)
+	_info_l.position = Vector2(212, 19)
 	hud.add_child(_info_l)
 	var back := ColorRect.new()
 	back.color = Color(0, 0, 0, 0.6)
@@ -2213,7 +2213,7 @@ func _build_hud() -> void:
 	_refresh_bless_list()
 
 	var row := HBoxContainer.new()
-	row.position = Vector2(8, 335)
+	row.position = Vector2(8, 318)
 	row.add_theme_constant_override("separation", 4)
 	hud.add_child(row)
 	for i in 3:
@@ -2253,11 +2253,11 @@ func _build_hud() -> void:
 	_prompt_l.visible = false
 	hud.add_child(_prompt_l)
 	var keys := Game.label("T 귀환 포탈 · Tab 지도 · C 캐릭터", 12, Color(1, 1, 1, 0.55))
-	keys.position = Vector2(8, 320)
+	keys.position = Vector2(8, 302)
 	hud.add_child(keys)
 	phud = PlayerHud.new()
 	phud.player = player      # 프로필 카드(고양이 얼굴·체력·자원·골드)
-	phud.log_bottom = 318.0
+	phud.log_bottom = 300.0
 	phud.extra_gold = func() -> int: return _gold_found
 	hud.add_child(phud)
 	phud.open_character.connect(open_character)

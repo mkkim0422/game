@@ -118,30 +118,26 @@ def act1_floor():
 
 
 def act1_wall(broken=False):
-    rgb = flagstones((206, 196, 168), (150, 140, 116), 21 if not broken else 22, rows=4, jitter=18)
-    n = noise(23, 12)
-    # 위 1/3은 잔디·덤불이 덮는다(담 위의 초원)
-    top = (n * 14 + 26).astype(int)
-    for x in range(S):
-        for y in range(int(top[0, x])):
-            g = 0.85 + 0.25 * n[y % S, x]
-            rgb[y, x] = np.array([96, 168, 70]) * g
-        rgb[int(top[0, x]), x] = (70, 128, 54)
-    # 담쟁이
-    r = np.random.default_rng(24 if not broken else 25)
-    for _ in range(5 if not broken else 9):
-        x, y = int(r.integers(4, S - 4)), int(top[0, 0]) + 2
-        for k in range(int(r.integers(12, 40))):
-            x += int(r.integers(-1, 2))
-            y += 1
-            if 0 <= x < S and y < S:
-                rgb[y, x] = (84, 150, 64)
-                if k % 4 == 0 and x + 1 < S:
-                    rgb[y, x + 1] = (128, 196, 88)
-    if broken:
-        petals = [(240, 120, 150), (242, 236, 236), (242, 196, 80)]
-        for i in range(8):
-            flower(rgb, int(r.integers(3, S - 3)), int(r.integers(4, 30)), petals[i % 3])
+    """초원 담: 위 2/3는 동글동글한 짙은 덤불(바닥 잔디보다 어둡고 푸르게), 아래 1/3은 아이보리 돌 받침"""
+    rgb = np.zeros((S, S, 3)) + (56, 112, 58)
+    r = np.random.default_rng(21 if not broken else 22)
+    m = Image.new("RGB", (S, S), (56, 112, 58))
+    d = ImageDraw.Draw(m)
+    for _ in range(46):          # 덤불 덩어리: 아래쪽 그늘 + 위쪽 밝은 잎
+        cx, cy = int(r.integers(-6, S + 6)), int(r.integers(-6, 66))
+        rr = int(r.integers(9, 16))
+        d.ellipse([cx - rr, cy - rr + 3, cx + rr, cy + rr + 3], fill=(44, 92, 50))
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr - 2], fill=(74, 140, 66))
+        d.ellipse([cx - rr + 4, cy - rr + 2, cx + rr - 6, cy - 2], fill=(104, 170, 80))
+    rgb = np.array(m).astype(np.float64)
+    rgb += (noise(23, 4)[..., None] - 0.5) * 14
+    base = flagstones((188, 176, 146), (128, 118, 96), 24, rows=4, jitter=12)
+    rgb[66:] = base[66:]
+    rgb[66] = (40, 80, 44)
+    rgb[67] = (150, 140, 112)
+    petals = [(240, 120, 150), (242, 236, 236), (242, 196, 80)]
+    for i in range(3 if not broken else 10):
+        flower(rgb, int(r.integers(3, S - 3)), int(r.integers(4, 60)), petals[i % 3])
     return to_img(rgb)
 
 
@@ -186,7 +182,7 @@ def act2_floor():
 def act2_wall(broken=False):
     rgb = np.zeros((S, S, 3))
     n = noise(41, 10)
-    bands = [(232, 172, 110), (214, 146, 92), (226, 162, 104), (196, 124, 80), (220, 154, 98), (204, 136, 86)]
+    bands = [(186, 98, 64), (168, 84, 56), (196, 108, 70), (150, 74, 50), (178, 92, 60), (160, 80, 54)]      # 바닥(테라코타)보다 짙은 붉은 절벽
     y = 0
     i = 0
     while y < S:
@@ -198,7 +194,7 @@ def act2_wall(broken=False):
         i += 1
     rgb += (n[..., None] - 0.5) * 26
     r = np.random.default_rng(42 if not broken else 43)
-    for _ in range(2 if not broken else 4):     # 청록 수정 결정
+    for _ in range(0 if not broken else 2):     # 청록 수정 결정(부서진 벽에만)
         x, y0 = int(r.integers(10, S - 10)), int(r.integers(20, S - 14))
         pts = [(x, y0 - 9), (x + 4, y0), (x, y0 + 6), (x - 4, y0)]
         m = Image.new("L", (S, S), 0)
@@ -296,8 +292,8 @@ def town():
     a = np.array(src).astype(np.float64)
     rgb = a[..., :3] / 255.0
     lum = rgb.mean(axis=2, keepdims=True)
-    lifted = 1.0 - (1.0 - rgb) ** 3.2                      # 어두운 곳을 크게 들어 올린다
-    rgb = rgb * 0.12 + lifted * 0.88
+    lifted = 1.0 - (1.0 - rgb) ** 4.2                      # 어두운 곳을 크게 들어 올린다
+    rgb = rgb * 0.06 + lifted * 0.94 + 0.03
     rgb = rgb * np.array([1.07, 1.04, 0.88]) + np.array([0.03, 0.03, 0.0])   # 햇살(노란빛)
     gray = rgb.mean(axis=2, keepdims=True)
     rgb = gray + (rgb - gray) * 1.55                       # 채도

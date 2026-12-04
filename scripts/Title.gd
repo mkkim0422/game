@@ -138,7 +138,7 @@ func _select(g: String) -> void:
 			box.set_border_width_all(2)
 		for state in ["normal", "hover", "pressed"]:
 			c["card"].add_theme_stylebox_override(state, box)
-		c["spr"].modulate = Color.WHITE if on else Color(0.5, 0.5, 0.6)
+		c["spr"].modulate = Color.WHITE if on else Color(0.8, 0.8, 0.84)
 		c["name"].add_theme_color_override("font_color", Game.GOLD if on else Color(0.6, 0.6, 0.68))
 	# 고른 쪽이 한 번 튀어 오른다
 	var spr: TextureRect = _cards[g]["spr"]

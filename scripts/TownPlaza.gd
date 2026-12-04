@@ -437,10 +437,10 @@ func _npc_spot(p: Vector2) -> Vector2:
 # ---------------------------------------------------------------- HUD
 func _build_hud() -> void:
 	var title := Game.label("에테르 광장", 12, Game.GOLD)
-	title.position = Vector2(186, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
+	title.position = Vector2(212, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
 	hud.add_child(title)
 	_district_l = Game.label("", 12, Color(0.8, 0.9, 1.0))
-	_district_l.position = Vector2(186, 21)
+	_district_l.position = Vector2(212, 21)
 	hud.add_child(_district_l)
 
 	_power_l = Game.label("", 12, Color.WHITE)
@@ -451,12 +451,12 @@ func _build_hud() -> void:
 	_refresh_power()
 
 	var hint := Game.label("WASD 이동 · Shift 질주 · Space 대시 · E 상호작용 · I 가방 · C 캐릭터 · O 옷장", 12, Color(1, 1, 1, 0.55))
-	hint.position = Vector2(8, 343)
+	hint.position = Vector2(8, 335)
 	hud.add_child(hint)
 	_build_combat_hud()
 	phud = PlayerHud.new()
 	phud.player = player      # 프로필 카드(고양이 얼굴·체력·자원·골드)
-	phud.log_bottom = 286.0
+	phud.log_bottom = 278.0
 	hud.add_child(phud)
 	phud.open_character.connect(func() -> void:
 		if _ui == null and _map == null:
@@ -510,13 +510,13 @@ func _build_combat_hud() -> void:
 		old.visible = false
 
 	_loadout_l = Game.label("", 12, Game.GOLD)
-	_loadout_l.position = Vector2(8, 290)
+	_loadout_l.position = Vector2(8, 282)
 	hud.add_child(_loadout_l)
 	_rune_l = Game.label("", 12, Color(0.75, 0.9, 1.0))
-	_rune_l.position = Vector2(8, 304)
+	_rune_l.position = Vector2(8, 296)
 	hud.add_child(_rune_l)
 	var row := HBoxContainer.new()
-	row.position = Vector2(8, 319)
+	row.position = Vector2(8, 311)
 	row.add_theme_constant_override("separation", 4)
 	hud.add_child(row)
 	for i in 3:

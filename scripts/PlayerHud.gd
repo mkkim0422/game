@@ -11,9 +11,9 @@ signal open_character
 
 const BAR_Y := 353.0
 const MAX_LINES := 4
-const PROFILE := Rect2(4, 4, 174, 52)       # 프로필 카드
-const HP_BAR := Rect2(46, 21, 126, 9)
-const MP_BAR := Rect2(46, 33, 126, 6)
+const PROFILE := Rect2(4, 4, 200, 52)       # 프로필 카드
+const HP_BAR := Rect2(46, 21, 152, 9)
+const MP_BAR := Rect2(46, 33, 152, 6)
 const RUBY := Color(0.88, 0.16, 0.3)
 const SAPPHIRE := Color(0.18, 0.42, 0.9)
 
@@ -25,6 +25,7 @@ var mp_k := 1.0
 var _face_key := ""
 var _name_l: Label
 var _hp_num: Label
+var _art: Control                     # 카드 위에 그리는 액자·보석 막대·금화(카드보다 위, 얼굴보다 아래)
 
 var gold_pos := Vector2(560, 112)     # 골드 칸 왼쪽 위
 var log_bottom := 316.0               # 로그 마지막 줄의 아래 끝
@@ -76,7 +77,7 @@ func _ready() -> void:
 	_stat_b = Button.new()
 	_stat_b.focus_mode = Control.FOCUS_NONE
 	_stat_b.add_theme_font_size_override("font_size", 12)
-	_stat_b.position = Vector2(424, 334)
+	_stat_b.position = Vector2(564, 316)      # 오른쪽 아래, 경험치 글자 위(기술 카드와 겹치지 않게)
 	_stat_b.size = Vector2(72, 18)
 	_stat_b.set_meta("ui_keep", true)      # 로열 블루 카드 버튼 위 크림 글씨
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -113,6 +114,11 @@ func _build_profile() -> void:
 	profile_card.size = PROFILE.size
 	profile_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(profile_card)
+	_art = Control.new()
+	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_art.draw.connect(_draw_profile)
+	add_child(_art)
 	face = TextureRect.new()
 	face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -123,13 +129,13 @@ func _build_profile() -> void:
 	add_child(face)
 	_name_l = Game.label("", 12, Game.TEXT_DARK)
 	_name_l.position = Vector2(46, 5)
-	_name_l.size = Vector2(70, 14)
+	_name_l.size = Vector2(88, 14)
 	_name_l.clip_text = true
 	_name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name_l)
 	_hp_num = Game.label("", 12, Color(0.55, 0.08, 0.16))
-	_hp_num.position = Vector2(110, 5)
-	_hp_num.size = Vector2(62, 14)
+	_hp_num.position = Vector2(134, 5)
+	_hp_num.size = Vector2(64, 14)
 	_hp_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hp_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hp_num)
@@ -253,28 +259,38 @@ func _layout() -> void:
 
 
 func _draw() -> void:
-	if profile_card != null:
-		# 금테 둥근 얼굴 액자
-		var fc := Vector2(25, 27)
-		draw_circle(fc, 19.0, Game.GOLD_EDGE_D)
-		draw_circle(fc, 18.0, Game.GOLD_EDGE)
-		draw_circle(fc, 16.0, Color(0.62, 0.8, 0.95))
-		draw_circle(fc + Vector2(0, 6), 12.0, Color(0.7, 0.86, 0.95))
-		_bar(HP_BAR, hp_k, RUBY, Color(0.4, 0.06, 0.12))
-		_bar(MP_BAR, mp_k, SAPPHIRE, Color(0.1, 0.16, 0.36))
-	# 반짝이는 금화 아이콘
-	var c := gold_pos + Vector2(6, 6)
-	draw_circle(c, 5.5, Color(0.55, 0.36, 0.06))
-	draw_circle(c, 4.5, Color(0.95, 0.76, 0.2))
-	draw_circle(c + Vector2(-0.5, -0.5), 3.0, Color(0.95, 0.85, 0.4))
-	draw_rect(Rect2(c + Vector2(-1, -2), Vector2(2, 4)), Color(0.72, 0.5, 0.1))
-	var tw := absf(sin(_blink * 2.2))
-	draw_rect(Rect2(c + Vector2(-3, -4), Vector2(1, 1)), Color(0.95, 0.95, 0.85, tw))
-	draw_rect(Rect2(c + Vector2(2, -6), Vector2(1, 3)), Color(0.95, 0.95, 0.85, tw * 0.8))
-	draw_rect(Rect2(c + Vector2(1, -5), Vector2(3, 1)), Color(0.95, 0.95, 0.85, tw * 0.8))
+	if profile_card == null:
+		_coin(self)
 	# 경험치 막대 윗면 하이라이트
 	if _xp_fill != null and _xp_fill.size.x > 2.0:
 		draw_rect(Rect2(_xp_fill.position, Vector2(_xp_fill.size.x, 1)), Color(0.85, 0.95, 0.55))
+	if _art != null:
+		_art.queue_redraw()
+
+
+## 카드 위 그림(_art 노드에 그린다: 카드 Panel이 자식이라 HUD 자신의 _draw는 카드 밑에 깔린다)
+func _draw_profile() -> void:
+	var fc := Vector2(25, 30)      # 금테 둥근 얼굴 액자
+	_art.draw_circle(fc, 20.0, Game.GOLD_EDGE_D)
+	_art.draw_circle(fc, 19.0, Game.GOLD_EDGE)
+	_art.draw_circle(fc, 17.0, Color(0.62, 0.8, 0.95))
+	_art.draw_circle(fc + Vector2(0, 6), 12.0, Color(0.7, 0.86, 0.95))
+	_bar(HP_BAR, hp_k, RUBY, Color(0.4, 0.06, 0.12))
+	_bar(MP_BAR, mp_k, SAPPHIRE, Color(0.1, 0.16, 0.36))
+	_coin(_art)
+
+
+## 반짝이는 금화 아이콘
+func _coin(on: CanvasItem) -> void:
+	var c := gold_pos + Vector2(6, 6)
+	on.draw_circle(c, 5.5, Color(0.55, 0.36, 0.06))
+	on.draw_circle(c, 4.5, Color(0.95, 0.76, 0.2))
+	on.draw_circle(c + Vector2(-0.5, -0.5), 3.0, Color(0.95, 0.85, 0.4))
+	on.draw_rect(Rect2(c + Vector2(-1, -2), Vector2(2, 4)), Color(0.72, 0.5, 0.1))
+	var tw := absf(sin(_blink * 2.2))
+	on.draw_rect(Rect2(c + Vector2(-3, -4), Vector2(1, 1)), Color(0.95, 0.95, 0.85, tw))
+	on.draw_rect(Rect2(c + Vector2(2, -6), Vector2(1, 3)), Color(0.95, 0.95, 0.85, tw * 0.8))
+	on.draw_rect(Rect2(c + Vector2(1, -5), Vector2(3, 1)), Color(0.95, 0.95, 0.85, tw * 0.8))
 
 
 ## 둥근 홈 + 보석색 막대 + 윗면 하이라이트
@@ -284,10 +300,10 @@ func _bar(r: Rect2, k: float, col: Color, back: Color) -> void:
 	sb.border_color = Game.GOLD_EDGE_D
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(int(r.size.y * 0.5))
-	draw_style_box(sb, r.grow(1.0))
+	_art.draw_style_box(sb, r.grow(1.0))
 	if k > 0.0:
 		var fill := StyleBoxFlat.new()
 		fill.bg_color = col
 		fill.set_corner_radius_all(int(r.size.y * 0.5) - 1)
-		draw_style_box(fill, Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * k), r.size.y)))
-		draw_rect(Rect2(r.position + Vector2(2, 1), Vector2(maxf(0.0, r.size.x * k - 4.0), 1)), Game._cap(col.lightened(0.45)))
+		_art.draw_style_box(fill, Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * k), r.size.y)))
+		_art.draw_rect(Rect2(r.position + Vector2(2, 1), Vector2(maxf(0.0, r.size.x * k - 4.0), 1)), Game._cap(col.lightened(0.45)))
