@@ -34,9 +34,10 @@ _마지막 갱신: 2026-12-04, Mac에서 작업 → 집 Windows PC에서 이어�
 1. `git clone https://github.com/mkkim0422/game.git C:\game` (다른 폴더여도 된다. 이미 받아 둔 PC라면 `git pull`)
 2. Godot 4.7.2 Windows 64비트 표준판(.NET 아님)을 https://godotengine.org/download/archive/ 에서 받아 `C:\tools\godot\`에 압축을 푼다. 약 150MB. `Godot_v4.7.2-stable_win64.exe`와 `..._console.exe` 두 파일이 그 폴더에 있어야 한다.
 3. 저장소 폴더의 `에테르의_광장_실행.bat`을 더블클릭한다. 처음 한 번은 에셋을 불러오느라 수십 초 걸릴 수 있다(화면이 깨지면 `<godot_console> --headless --path C:\game --import`를 한 번 돌린 뒤 다시 실행).
-4. 세이브(`%APPDATA%\Godot\app_userdata\Aether Plaza\savegame.json`)는 저장소에 없다. 새 PC에서는 새 게임으로 시작한다. 옮기려면 이 파일을 같은 위치에 복사한다.
+4. 세이브는 저장소의 `backup/savegame.json`에 사본이 있다(2026-12-03 기준, Lv.4). `restore_save.bat`을 더블클릭하면 `%APPDATA%\Godot\app_userdata\Aether Plaza\savegame.json`으로 복사된다(이미 세이브가 있으면 덮어쓰지 않는다). 예전 형식(버전 1)이지만 게임이 불러올 때 새 형식으로 바꾼다. 사본을 갱신하려면 그 파일을 `backup/`에 다시 복사해 커밋한다.
 5. 에셋을 다시 자를 때만 Python 3 + `pip install pillow numpy`가 필요하다. 게임 실행에는 필요 없다.
 6. 클로드 코드의 기억 파일은 PC마다 따로다. 새 PC의 클로드 코드에는 "docs/HANDOFF.md를 읽고 이어서 하자"로 시작한다.
+7. 이전 작업 PC의 제약(새 PC에서는 다를 수 있으니 확인): scipy는 애플리케이션 제어 정책에 막혀 numpy + Pillow만 썼고, node가 없었고, Godot는 winget 설치라 PATH에 없었다. 헤드리스 검증은 `<godot_console> --headless --path . -- <플래그>`로 돌리고 `grep -ac "SCRIPT ERROR"`로 오류를 센다.
 
 ### Mac에서 이어가기 (2026-12-02 추가)
 1. `git clone https://github.com/mkkim0422/game.git` (이미 받아 뒀다면 `git pull`)
@@ -47,6 +48,8 @@ _마지막 갱신: 2026-12-04, Mac에서 작업 → 집 Windows PC에서 이어�
 6. `.bat` 파일은 Windows 전용이다. Mac에서는 쓰지 않는다.
 
 ## 0-1. 지금 상태와 다음 할 일
+- **가장 최근 상태(2026-12-03, `b5d15ba` 이후)**: 3직업 · 3층 던전 · 비룡 둥지 · 황금 목장 · 5칸 장비 · 러쉬 인챈트 · 옷장까지 들어갔다. 자세한 구조는 이 문서 맨 끝 "통합 개편" 절. 아래 항목들은 그 이전 기록이다.
+- **다음 할 일**: ① 3막 스테이지 수치를 +6 강화 기준으로 다시 잡기(권장 전투력이 예전 +15 강화 전제라 3막 후반이 막힌다. 3막 최종 보스는 대검 봇이 6회 전부 사망) ② 3막 보스별 직업 편차(활·지팡이가 대검 대비 −29%~+53%) ③ 가방에 쌓이는 장비 일괄 분해 ④ 포탈 왕복 때 몬스터 한 마리가 사라지는 버그 ⑤ 기본 외형이 아닌 갑옷에서 염색이 일부만 먹는 문제 ⑥ Tab·T·E·1~3·R·O 실제 키 입력 확인.
 - 마지막 작업: 던전 입체 방 4종(`94ba0e8`) — 계단 단상(dais) · 해자와 다리(moat) · 외곽 회랑(gallery) · 기둥 엄폐 투기장(pillars). 한 판 안에서 섞어 차례로 나오고 평지 방은 12%. 몬스터·자동 주행은 방마다 16px 격자 길찾기(`DungeonRun.route`)를 쓴다. 기둥은 플레이어·적 투사체를 막는다(근접 베기·즉발 효과는 통과). 벽가 소품은 장식만이고 충돌이 없다.
 - 확정된 결정: 보스 방은 평지 유지(보스 돌진이 지형을 무시해 갇힐 수 있음) / 기둥은 투사체만 차단, 시야 차단 없음 / 마을 광장 그림자·소품은 플레이 후 결정 / 무기 전환은 가방에서만(1~5 단축키 없음).
 - 특정 방만 보기: 실행 명령 뒤에 `-- --run=a1_s02 --room=dais|moat|gallery|pillars|flat`. 누수 검사는 `--leaktest`(입체 방마다 "정상/문제" 한 줄).
