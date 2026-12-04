@@ -1,16 +1,17 @@
 class_name UpgradeBar
 extends Control
-## 화면 맨 아래 경험치 바 바로 위의 실시간 골드 성장 카드 5종 + 오른쪽 [x1 / x10 / MAX] 구매 배수.
+## 화면 맨 아래 경험치 바 바로 위의 실시간 골드 성장 카드 8종(기본 스탯 5 + 무한 지속 스킬 3) + 오른쪽 [x1 / x10 / MAX] 구매 배수.
 ## 창을 열지 않고 사냥 중에 바로 눌러 강해진다. 꾹 누르고 있으면 점점 빨라지며 연속으로 산다.
 ##   공격력(피해 지수 상승) · 공격 속도(공격·스킬 회전) · 치명타 확률(100% 넘치면 치명타 피해로) · 치명타 피해 · 체력·재생
 ## 수치와 비용은 data/combat_build_master.json의 idle.upgrades, 계산은 Game.upg_*.
 
 const Y := 305.0
-const CARD := Vector2(104, 45)      # 세 줄: 이름 Lv · 효과 · 비용
-const GAP := 4.0
+const CARD := Vector2(70, 45)      # 세 줄: 이름 · 효과 · Lv와 비용
+const GAP := 3.0
 const HOLD_FIRST := 0.32      # 꾹 누르면 이만큼 뒤부터 연속 구매
 const HOLD_MIN := 0.04
-const ICON_COL := {"atk": Color(0.86, 0.3, 0.22), "aspd": Color(0.95, 0.66, 0.18), "crit": Color(0.62, 0.3, 0.82), "critdmg": Color(0.8, 0.2, 0.45), "hp": Color(0.24, 0.66, 0.36)}
+const ICON_COL := {"atk": Color(0.86, 0.3, 0.22), "aspd": Color(0.95, 0.66, 0.18), "crit": Color(0.62, 0.3, 0.82), "critdmg": Color(0.8, 0.2, 0.45), "hp": Color(0.24, 0.66, 0.36),
+	"blade": Color(0.95, 0.78, 0.25), "field": Color(0.3, 0.6, 0.95), "drone": Color(0.7, 0.4, 0.95)}
 
 var player: Node             # 산 레벨을 머리 위에 잠깐 띄운다
 var cards: Dictionary = {}    # id -> {"btn": Button, "top": Label, "eff": Label, "lv": Label, "cost": Label}
@@ -40,22 +41,23 @@ func _ready() -> void:
 		b.button_down.connect(_down.bind(id))
 		b.button_up.connect(_up)
 		add_child(b)
-		var top := _l(b, Vector2(18, 1), Game.TEXT_DARK, true)
-		var eff := _l(b, Vector2(5, 15), Color(0.2, 0.3, 0.55), false)
-		var lv := _l(b, Vector2(5, 29), Game.TEXT_DARK, false)
-		var cost := _l(b, Vector2(5, 29), Color(0.6, 0.4, 0.05), true)
+		var top := _l(b, Vector2(15, 1), Game.TEXT_DARK, true, 11)
+		var eff := _l(b, Vector2(4, 16), Color(0.2, 0.3, 0.55), false, 10)
+		var lv := _l(b, Vector2(4, 30), Game.TEXT_DARK, false, 10)
+		var cost := _l(b, Vector2(4, 29), Color(0.6, 0.4, 0.05), true, 11)
 		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var dot := ColorRect.new()      # 카드 왼쪽 위 색 보석(종류 구분)
 		dot.color = ICON_COL[id]
-		dot.position = Vector2(6, 4)
-		dot.size = Vector2(8, 8)
+		dot.position = Vector2(5, 5)
+		dot.size = Vector2(7, 7)
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(dot)
 		cards[id] = {"btn": b, "top": top, "eff": eff, "lv": lv, "cost": cost}
 	mode_b = Button.new()
 	mode_b.focus_mode = Control.FOCUS_NONE
-	mode_b.position = Vector2(4 + 5 * (CARD.x + GAP), Y)
-	mode_b.size = Vector2(640 - 4 - (4 + 5 * (CARD.x + GAP)), CARD.y)
+	var n_cards := Game.UPG_IDS.size()
+	mode_b.position = Vector2(4 + n_cards * (CARD.x + GAP), Y)
+	mode_b.size = Vector2(640 - 4 - (4 + n_cards * (CARD.x + GAP)), CARD.y)
 	mode_b.set_meta("ui_keep", true)
 	mode_b.add_theme_font_override("font", Game.BOLD)
 	mode_b.add_theme_font_size_override("font_size", 12)
@@ -70,8 +72,8 @@ func _ready() -> void:
 	refresh()
 
 
-func _l(parent: Control, pos: Vector2, col: Color, bold: bool) -> Label:
-	var l := Game.label("", 12, col)
+func _l(parent: Control, pos: Vector2, col: Color, bold: bool, fs := 12) -> Label:
+	var l := Game.label("", fs, col)
 	l.set_meta("ui_keep", true)
 	if bold:
 		l.add_theme_font_override("font", Game.BOLD)

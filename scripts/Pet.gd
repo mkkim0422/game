@@ -242,10 +242,11 @@ static func make(owner_player: Node2D, dungeon_node: Node = null, kind_id := "")
 	return p
 
 
-## 5종 전원 동시 출격: 보유한 펫을 전부 만들어 parent에 붙인다(순서: 강아지·송아지·요정·붉은 비룡·푸른 비룡). 하나도 없으면 빈 배열
+## 동행 부대(최대 2마리, Game.pet_team_list)를 만들어 parent에 붙인다. 하나도 없으면 빈 배열.
+## 화면이 난잡해지지 않게 2마리로 줄였고, 나머지 펫은 보유 패시브(Game.pet_collection)로만 힘을 보탠다
 static func squad(owner_player: Node2D, parent: Node, dungeon_node: Node = null) -> Array:
 	var out: Array = []
-	for id in Game.combat["pets"]["order"]:
+	for id in Game.pet_team_list():
 		if Game.pets_owned.has(id):
 			var p := make(owner_player, dungeon_node, String(id))
 			parent.add_child(p)

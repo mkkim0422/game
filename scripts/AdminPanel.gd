@@ -458,16 +458,17 @@ func _page_stage() -> void:
 		_btn(Game.arena_code(i), 26 + (i % per) * 58, 80 + a * 22, 54, goto_stage.bind(i), i == Game.arena_stage)
 	text(_body, "보스 · 성장", Vector2(26, 152), Game.GOLD)
 	_btn("스테이지 보스 즉시 소환", 26, 172, 290, func() -> void: _done(summon_stage_boss()))
-	_btn("하단 골드 업그레이드 5종 +100레벨", 322, 172, 290, func() -> void: _done("성장 카드 5종 +100 (합계 +%d레벨)" % upgrade_all(100)))
+	_btn("하단 골드 업그레이드 전종 +100레벨", 322, 172, 290, func() -> void: _done("성장 카드 %d종 +100 (합계 +%d레벨)" % [Game.UPG_IDS.size(), upgrade_all(100)]))
 	_btn("성장 카드 레벨 초기화", 26, 194, 290, func() -> void: _done(reset_upgrades()))
 	_btn("골드 +1.00B", 322, 194, 290, func() -> void:
 		Game.gold += 1000000000
 		_done("골드 +1.00B → %s" % Game.big(Game.gold)))
 	_btn("%s  자동 사냥" % ("ON " if Game.auto_hunt else "OFF"), 26, 216, 290, func() -> void: _toggle_arena("hunt"), Game.auto_hunt)
 	_btn("%s  보스 자동 도전" % ("ON " if Game.auto_boss else "OFF"), 322, 216, 290, func() -> void: _toggle_arena("boss"), Game.auto_boss)
+	_btn("돌발 몹 러시 즉시 발동", 26, 238, 290, func() -> void: _done(trigger_rush()))
 	for i in Game.UPG_IDS.size():
 		var id: String = Game.UPG_IDS[i]
-		text(_body, "%s Lv.%d  %s" % [Game.upg_def(id)["name"], Game.upg_level(id), Game.upg_text(id)], Vector2(26 + (i % 2) * 296, 244 + (i / 2) * 18), Color.WHITE, 290)
+		text(_body, "%s Lv.%d  %s" % [Game.upg_def(id)["name"], Game.upg_level(id), Game.upg_text(id)], Vector2(26 + (i % 3) * 197, 262 + (i / 3) * 16), Color.WHITE, 192)
 
 
 func _arena() -> Node:
@@ -497,7 +498,16 @@ func summon_stage_boss() -> String:
 	return "%s 보스 소환: %s" % [Game.arena_code(), String(ar._boss.get("name", ""))]
 
 
-## 성장 카드 5종에 n레벨씩(골드는 쓰지 않는다). 공격 속도는 상한에서 멈춘다. 늘린 레벨 합
+## 사냥터에서 돌발 몹 러시(25~35마리)를 바로 일으킨다
+func trigger_rush() -> String:
+	var ar := _arena()
+	if ar == null:
+		return "사냥터에서만 사용 가능합니다"
+	var n: int = ar.rush()
+	return "몹 러시 %d마리" % n if n > 0 else "지금은 러시를 부를 수 없다(%s)" % ar.mode
+
+
+## 성장 카드 전종(기본 스탯 5 + 지속 스킬 3)에 n레벨씩(골드는 쓰지 않는다). 공격 속도는 상한에서 멈춘다. 늘린 레벨 합
 func upgrade_all(n: int) -> int:
 	var total := 0
 	for id in Game.UPG_IDS:
@@ -518,7 +528,7 @@ func upgrade_all(n: int) -> int:
 func reset_upgrades() -> String:
 	for id in Game.UPG_IDS:
 		Game.upgrades[id] = 0
-	return "성장 카드 5종 Lv.0"
+	return "성장 카드 %d종 Lv.0" % Game.UPG_IDS.size()
 
 
 func _toggle_arena(which: String) -> void:

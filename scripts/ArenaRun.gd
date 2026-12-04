@@ -35,6 +35,19 @@ var _hunt_b: Button
 var _autoboss_b: Button
 var _side_b: Array = []
 var _pending_next := -1
+var skills: AutoSkills        # 무한 지속 스킬 3종(회전검·번개 역장·정령 드론)
+var alive_cache: Array = []   # 이번 프레임 살아 있는 적(스킬·자동 AI·밀어내기가 같이 쓴다)
+var _buckets: Dictionary = {} # 32px 칸 -> 그 칸의 적(서로 밀어내기용)
+var rushes := 0               # 돌발 러시 횟수(자가 검사용)
+var rush_last := 0
+var recycled := 0             # 멀어져서 다시 화면 밖으로 옮긴 적 수
+var max_seen := 0             # 동시에 살아 있던 적 최대 수
+var swept := 0                # 보스 도전 충격파로 정리한 잡몹 수
+var _rush_t := 0.0
+var rot_visual := 0               # 자동 순환으로 무기를 바꾼 순간 손의 무기 그림도 바뀐 횟수
+var spawn_quads: Dictionary = {}   # 웨이브가 나온 방향(4분면) — 360도 확인용
+var spawn_min := INF               # 가장 가까이 나온 거리
+var _recycle_t := 0.5
 var _save_t := 20.0
 var _xp_bank := 0.0
 var _xp_t := 1.5
@@ -59,6 +72,11 @@ func _ready() -> void:
 		pt.snap()
 	_arena_hud()
 	_wave_t = 0.4
+	_rush_t = float(_ic["rush"]["first_delay"])
+	skills = AutoSkills.new()
+	skills.player = player
+	skills.arena = self
+	player.get_parent().add_child(skills)
 	Game.test("arena_start", "%s %s 게이지 %d 적 체력 ×%.2f 골드 ×%.2f 펫 %d" % [_stage_code(), st["name"], need, float(st["enemy_scale"]["hp"]), _gold_mult, pets.size()])
 	if Game.dev.has("sidetest"):      # --sidetest=ranch|lair : 특수 던전에 들어갔다가 끝내고 사냥터로 돌아오는지(한 번). 장면이 바뀌므로 Game이 지켜본다
 		var which := String(Game.dev["sidetest"])
@@ -217,6 +235,7 @@ func _update_arena_hud() -> void:
 
 # ---------------------------------------------------------------- 매 프레임
 func _process(delta: float) -> void:
+	_cache_alive()
 	super._process(delta)
 	if _buff_l != null:
 		_buff_l.position = Vector2(8, 60)      # 신단·물약 남은 시간: 프로필 카드 바로 밑
@@ -225,6 +244,9 @@ func _process(delta: float) -> void:
 	match mode:
 		"hunt":
 			_waves(delta)
+			_rush_t -= delta
+			if _rush_t <= 0.0:
+				rush()
 			if Game.auto_boss and kills_stage >= need:
 				challenge()
 		"boss":
@@ -267,21 +289,26 @@ func _process(delta: float) -> void:
 	if _save_t <= 0.0:      # 사냥터는 끝이 없어서 20초마다 자동 저장(골드·성장 카드·장비)
 		_save_t = 20.0
 		Save.save()
-	# 도중에 새로 얻은 펫(황금 송아지 등)도 바로 합류
-	if pets.size() < Game.pets_owned.size() and fmod(_t, 1.0) < delta:
+	_recycle_t -= delta
+	if _recycle_t <= 0.0:
+		_recycle_t = 0.5
+		_recycle()
+	# 도중에 새로 얻은 펫(황금 송아지 등)이나 동행을 바꾸면 바로 반영
+	var want: Array = Game.pet_team_list()
+	if fmod(_t, 1.0) < delta and pets.map(func(q) -> String: return q.fixed) != want:
 		for pt in pets:
 			pt.queue_free()
 		pets = Pet.squad(player, player.get_parent(), self)
 		pet = pets[0] if not pets.is_empty() else null
 
 
-## 살아 있는 일반 몬스터가 상한보다 적으면 플레이어 둘레 화면 밖(230~330px)에서 한 무리씩 몰려온다
+## 살아 있는 일반 몬스터가 상한보다 적으면 플레이어 둘레 화면 밖(420~500px, 360도)에서 한 무리씩 몰려온다
 func _waves(delta: float) -> void:
 	_wave_t -= delta
 	if _wave_t > 0.0:
 		return
 	_wave_t = float(_ic["wave_tick"])
-	var cap := int(_ic["alive_cap"][0]) + int(float(_ic["alive_cap"][1]) * arena_n)
+	var cap := mini(int(_ic["max_alive"]), int(_ic["alive_cap"][0]) + int(float(_ic["alive_cap"][1]) * arena_n))
 	var alive := _alive().size()
 	if alive >= cap:
 		return
@@ -298,6 +325,9 @@ func _waves(delta: float) -> void:
 		var id: String = pool[randi() % pool.size()]
 		var m: Monster = spawn_swarm(id, at, rooms[0]) if swarm else spawn(id, at, rooms[0], randf() < float(_ic["elite_chance"]))
 		m.awake = true
+		var off := at - player.global_position
+		spawn_min = minf(spawn_min, off.length())
+		spawn_quads[int(floor((off.angle() + PI) / (PI / 2.0))) % 4] = true
 	Game.test("wave_spawn", "%d마리%s (살아 있는 적 %d/%d)" % [n, " 무리" if swarm else "", alive + n, cap])
 
 
@@ -308,6 +338,80 @@ func _spawn_spot(rect: Rect2, dist: Array) -> Vector2:
 		if rect.grow(-40.0).has_point(q) and not is_blocked(rect, q, 14.0):
 			return q
 	return Vector2(randf_range(rect.position.x + 60, rect.end.x - 60), randf_range(rect.position.y + 60, rect.end.y - 60))
+
+
+## 이번 프레임 살아 있는 적 목록과 32px 칸 묶음(몬스터끼리 밀어내기는 근처 9칸만 본다 → 90마리에서도 가볍다)
+func _cache_alive() -> void:
+	alive_cache = _alive()
+	max_seen = maxi(max_seen, alive_cache.size())
+	_buckets.clear()
+	for m in alive_cache:
+		var k := Vector2i((m.global_position / 32.0).floor())
+		if not _buckets.has(k):
+			_buckets[k] = []
+		_buckets[k].append(m)
+
+
+func near_enemies(p: Vector2) -> Array:
+	var out: Array = []
+	var k := Vector2i((p / 32.0).floor())
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var b = _buckets.get(k + Vector2i(dx, dy))
+			if b != null:
+				out.append_array(b)
+	return out
+
+
+## 사냥터는 장애물 없는 들판이라 길찾기 없이 곧장 쫓는다(90마리 × 길찾기를 아낀다)
+func route(_from: Vector2, to: Vector2, _plain := false) -> Vector2:
+	return to
+
+
+func sees(_a: Vector2, _b: Vector2) -> bool:
+	return true
+
+
+## 돌발 러시: 체력 낮고 빠른 돌진 무리(25~35마리)가 화면 밖 사방에서 동시에 몰려온다. 상한 90을 넘지 않는다
+func rush() -> int:
+	var rc: Dictionary = _ic["rush"]
+	_rush_t = float(rc["interval"])
+	if mode != "hunt":
+		return 0
+	var room: Dictionary = rooms[0]
+	var rect: Rect2 = room["rect"]
+	var n := mini(randi_range(int(rc["count"][0]), int(rc["count"][1])), int(_ic["max_alive"]) - _alive().size())
+	if n <= 0:
+		return 0
+	var pool: Array = st.get("enemy_pool", st.get("enemies", []))
+	var dist: Array = _ic["spawn_dist"]
+	var a0 := randf() * TAU
+	for i in n:
+		var a := a0 + TAU * i / n + randf_range(-0.08, 0.08)
+		var at := player.global_position + Vector2.from_angle(a) * randf_range(float(dist[0]), float(dist[1]))
+		at = at.clamp(rect.position + Vector2(30, 30), rect.end - Vector2(30, 30))
+		var m := spawn_swarm(String(pool[randi() % pool.size()]), at, room)
+		m.max_hp *= float(rc["hp_mult"])
+		m.hp = m.max_hp
+		m.speed *= float(rc["speed_mult"])
+		m.awake = true
+		m.set_meta("rush", true)
+	rushes += 1
+	rush_last = n
+	_say_banner("몹 러시!", Color(1.0, 0.55, 0.3), 1.0)
+	Sfx.play("door", 1.2)
+	Game.test("arena_rush", "%d마리 (살아 있는 적 %d)" % [n, _alive().size()])
+	return n
+
+
+## 주인공과 너무 멀어진 적(보스 제외)은 버리지 않고 화면 밖 가까운 자리로 다시 옮긴다(계속 몰려오게, 수는 그대로)
+func _recycle() -> void:
+	var lim := float(_ic["recycle_dist"])
+	var rect: Rect2 = rooms[0]["rect"]
+	for m in alive_cache:
+		if is_instance_valid(m) and not m.is_boss and m.global_position.distance_to(player.global_position) > lim:
+			m.global_position = _spawn_spot(rect, _ic["spawn_dist"])
+			recycled += 1
 
 
 # ---------------------------------------------------------------- 처치·전리품
@@ -337,7 +441,7 @@ func _on_kill(m: Monster) -> void:
 func _collect(d: FieldDrop) -> void:
 	match d.kind:
 		"gold":
-			var g := int(round(float(d.amount) * float(_ic["gold_per_coin"]) * _gold_mult * (1.0 + Game.pet_bonus("drop_rate")) * (1.0 + Game.gear("gold_gain"))))
+			var g := int(round(float(d.amount) * float(_ic["gold_per_coin"]) * _gold_mult * (1.0 + Game.pet_bonus("drop_rate")) * (1.0 + Game.pet_collection("gold")) * (1.0 + Game.gear("gold_gain"))))
 			g = maxi(1, g)
 			Game.gold += g
 			_gold_burst += g
@@ -373,7 +477,7 @@ func challenge() -> bool:
 		return false
 	mode = "boss"
 	boss_left = float(_ic["boss_time"])
-	_clear_field()
+	_sweep_shockwave()
 	_bosses.clear()
 	_populate_boss(rooms[0])
 	var rect: Rect2 = rooms[0]["rect"]
@@ -473,6 +577,19 @@ func _boss_fail(reason: String) -> void:
 	_say_banner("보스 도전 실패 (%s) — 사냥으로 돌아갑니다" % reason, Color(1.0, 0.6, 0.45), 2.0)
 	_refresh_buttons()
 	Game.test("arena_boss_fail", "%s %s" % [_stage_code(), reason])
+
+
+## [보스 도전] WARNING 충격파: 주인공에게서 화면 끝까지 퍼지는 금빛 고리가 지나가며 잡몹을 펑 하고 정리한다(보상 없음)
+func _sweep_shockwave() -> void:
+	var at := player.global_position
+	CombatFx.spawn($Fx, "ring", {"pos": at, "r0": 10, "r1": 520, "color": Color(1.6, 1.25, 0.5), "dur": 0.45, "width": 10.0})
+	CombatFx.spawn($Fx, "ring", {"pos": at, "r0": 4, "r1": 380, "color": Color(1.4, 0.5, 0.4), "dur": 0.35, "width": 5.0})
+	Game.add_shake(6.0, true)
+	for m in _alive():
+		if not m.is_boss:
+			CombatFx.spawn($Fx, "ring", {"pos": m.center(), "r0": 2, "r1": 16, "color": Color(1.3, 1.1, 0.6), "dur": 0.25, "width": 2.0})
+			swept += 1
+	_clear_field()
 
 
 ## 일반 몬스터·하수인·탄·예고 장판·용암을 보상 없이 걷어낸다
@@ -645,6 +762,8 @@ func _rotate_skills(delta: float, dist: float) -> void:
 		if cls != Game.weapon_class and player.skill_ready(String(cls)) and Game.switch_class(String(cls), false):
 			player.refresh_loadout()
 			rotations += 1
+			if player.weapon_spr.texture == Game.weapon_icon() and player.pivot.visible:
+				rot_visual += 1      # 손에 든 무기 그림도 그 자리에서 바뀌었다
 			_cast_wait = 0.25
 			Game.test("auto_rotate", "%s → %s" % [cls, Game.skill_def()["name"]])
 			return
@@ -665,21 +784,45 @@ func _arena_selftest() -> void:
 	# ⓪ 큰 숫자 표기
 	var fmt := [Game.big(1250), Game.big(12500), Game.big(3450000), Game.big(1.2e9), Game.big(4.5e12)]
 	_check("big_number_format", fmt == ["1,250", "12.5K", "3.45M", "1.20B", "4.50T"], " → ".join(fmt))
-	# ② 5종 펫 전원 출격(모자라면 전부 열고, 사냥 중에 부대에 합류하는지도 본다)
+	# ④ 펫: 5종을 다 가져도 동행은 최대 2마리(지상 1 + 공중 1 자동), 나머지는 보유 패시브로만
 	for id in Game.combat["pets"]["order"]:
 		Game.unlock_pet(String(id))
+	Game.pet_team = []
 	await _wait_s(1.2)
 	var owned := Game.pets_owned.size()
 	var kinds: Array = pets.map(func(q) -> String: return q.kind)
-	_check("pet_squad_all", owned == 5 and pets.size() == 5 and kinds == Game.combat["pets"]["order"] and pets.all(func(q) -> bool: return q.visible and q.dungeon == self),
-		"보유 %d · 출격 %s" % [owned, ",".join(kinds)])
+	var air_n := kinds.filter(func(k) -> bool: return ["fairy", "drake_red", "drake_blue"].has(k)).size()
+	_check("pet_team_two", owned == 5 and pets.size() == 2 and kinds == Game.pet_team_list() and air_n == 1 and pets.all(func(q) -> bool: return q.visible and q.dungeon == self),
+		"보유 %d · 동행 %s" % [owned, ",".join(kinds)])
+	var team0: Array = Game.pet_team_list()
+	var third := "drake_blue" if not team0.has("drake_blue") else "drake_red"
+	Game.toggle_team(third)
+	var team1: Array = Game.pet_team_list()
+	await _wait_s(1.2)
+	_check("pet_team_swap", team1.size() == 2 and team1.has(third) and not team1.has(team0[0]) and pets.map(func(q) -> String: return q.kind) == team1,
+		"%s + %s → %s" % [",".join(team0), third, ",".join(team1)])
+	# 보유 패시브: 쉬고 있는 펫의 레벨을 올려도 공격력·체력·골드가 오른다
+	var resting := ""
+	for id in Game.combat["pets"]["order"]:
+		if not team1.has(id):
+			resting = id
+			break
+	var lv_r := int(Game.pets_owned[resting])
+	Game.pets_owned[resting] = 1
+	var a_c0 := Game.attack()
+	var hp_c0 := Game.max_hp()
+	var col0 := Game.pet_collection("atk")
+	Game.pets_owned[resting] = 5
+	var col1 := Game.pet_collection("atk")
+	_check("pet_collection_passive", col1 > col0 and is_equal_approx(Game.attack() / a_c0, (1.0 + col1) / (1.0 + col0)) and Game.max_hp() > hp_c0 and Game.pet_collection("gold") > 0.0,
+		"쉬는 %s Lv.1→5(원래 %d): 공격 +%d%% → +%d%% · 골드 +%d%%" % [resting, lv_r, int(round(col0 * 100)), int(round(col1 * 100)), int(round(Game.pet_collection("gold") * 100))])
 	var spread := 0.0
 	for q in pets:
 		spread = maxf(spread, q.home().distance_to(player.global_position))
 	var homes: Dictionary = {}
 	for q in pets:
 		homes[str(Vector2i(q.home().round()))] = true
-	_check("pet_formation", homes.size() == 5 and spread < 80.0, "자리 %d곳 · 최대 %.0fpx" % [homes.size(), spread])
+	_check("pet_formation", homes.size() == pets.size() and spread < 80.0, "자리 %d곳 · 최대 %.0fpx" % [homes.size(), spread])
 	# ① 자동 전투: 웨이브가 몰려오고, 손을 대지 않아도 이동·기본 공격으로 처치가 쌓인다
 	var p0 := player.global_position
 	var k0 := int(Game.run["kills"])
@@ -687,6 +830,113 @@ func _arena_selftest() -> void:
 	var moved := player.global_position.distance_to(p0)
 	_check("wave_spawn", Game.test_count.get("wave_spawn", 0) >= 3 and _alive().size() > 0, "웨이브 %d회 · 살아 있는 적 %d" % [int(Game.test_count.get("wave_spawn", 0)), _alive().size()])
 	_check("auto_move_attack", moved > 40.0 and int(Game.run["kills"]) > k0 and player.auto_battle, "이동 %.0fpx · 처치 %d" % [moved, int(Game.run["kills"]) - k0])
+	# ② 화면 밖 360도 스폰: 새로 나온 적은 화면(반경 ~360) 밖에서, 사방에서
+	for i in 12:      # 몇 번 더 불러 방향 표본을 모은다(상한에 막히지 않게 잠깐 비운다)
+		_wave_t = 0.0
+		var keep := _alive()
+		for m in keep:
+			if not m.is_boss:
+				m.queue_free()
+		await get_tree().process_frame
+		_waves(0.0)
+	_check("spawn_offscreen_360", spawn_min >= 330.0 and spawn_quads.size() == 4, "가장 가까운 스폰 %.0fpx(화면 밖) · 방향 %d/4" % [spawn_min, spawn_quads.size()])
+	# ③ 무한 지속 스킬 3종: 회전검이 베고, 역장이 0.25초마다 지지고 느리게 하고, 드론이 쏘아 맞힌다
+	var bh0 := skills.blade_hits
+	var bprobe := spawn(String(st.get("enemy_pool", st.get("enemies", []))[0]), player.global_position, rooms[0], false)
+	bprobe.max_hp = 1.0e9
+	bprobe.hp = bprobe.max_hp
+	var b_end := Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < b_end and skills.blade_hits == bh0:      # 공전하는 검 자리에 세워 두면 베인다
+		if is_instance_valid(bprobe):
+			bprobe.global_position = skills.blade_positions()[0] + Vector2(0, 12)
+		await get_tree().process_frame
+	if is_instance_valid(bprobe):
+		bprobe.queue_free()
+	_check("skill_blades", skills.blade_hits > bh0 and skills.blade_positions().size() == Game.skill_blades() and Game.skill_blades() == 2,
+		"검 %d자루 · 벤 횟수 %d" % [Game.skill_blades(), skills.blade_hits])
+	_check("skill_field", skills.field_ticks >= 20, "6.0초에 %d틱(0.25초마다)" % skills.field_ticks)
+	_check("skill_drone", skills.drone_shots > 5 and skills.drone_hits > 0 and skills.lasers >= 1, "발사 %d · 명중 %d · 레이저 %d" % [skills.drone_shots, skills.drone_hits, skills.lasers])
+	# 역장 안으로 끌어온 적은 0.25초 안에 느려지고 전격을 맞는다
+	var probe := spawn(String(st.get("enemy_pool", st.get("enemies", []))[0]), player.global_position + Vector2(Game.skill_field_radius() * 0.5, 0), rooms[0], false)
+	probe.max_hp = 1.0e9
+	probe.hp = probe.max_hp
+	var ph0 := probe.hp
+	var slowed := false
+	var t_end := Time.get_ticks_msec() + 450
+	while Time.get_ticks_msec() < t_end:      # 0.45초 동안 역장 안에 붙잡아 두고(회전검에 밀려 나가지 않게) 느려지는지
+		await get_tree().process_frame
+		if is_instance_valid(probe):
+			probe.global_position = player.global_position + Vector2(Game.skill_field_radius() * 0.5, 0)
+			slowed = slowed or probe.statuses.has("slow")
+	var zapped: bool = is_instance_valid(probe) and probe.hp < ph0
+	_check("skill_field_slow", slowed and zapped, "역장 안 적: 느려짐 %s · 전격 %s" % [str(slowed), str(zapped)])
+	if is_instance_valid(probe):
+		probe.queue_free()
+	var bl0 := Game.skill_blades()
+	Game.upgrades["blade"] = 24
+	var bl1 := Game.skill_blades()
+	Game.upgrades["blade"] = 200
+	var bl_max := Game.skill_blades()
+	var awake := Game.skill_blade_awake() and is_equal_approx(Game.skill_blade_spin(), float(Game.skill_cfg("blade")["spin"][2]))
+	Game.upgrades["blade"] = 0
+	_check("skill_blade_growth", bl0 == 2 and bl1 == 6 and bl_max == 6 and awake, "%d → %d → 최대 %d자루 · 각성 %s" % [bl0, bl1, bl_max, str(awake)])
+	var sm0 := Game.skill_mult("field")
+	Game.upgrades["field"] = 10
+	_check("skill_upgrade_card", Game.skill_mult("field") > sm0 and upbar.cards.size() == 8 and upbar.cards.has("drone"), "역장 ×%.2f → ×%.2f · 카드 %d장" % [sm0, Game.skill_mult("field"), upbar.cards.size()])
+	Game.upgrades["field"] = 0
+	# ① 무기 파지: 달리는 중에도·대시 중에도 무기를 쥐고 있다
+	var run_frames := 0
+	var run_held := 0
+	for i in 60:
+		await get_tree().process_frame
+		if player._moving:
+			run_frames += 1
+			if player.pivot.visible:
+				run_held += 1
+	var held_run: bool = run_frames > 0 and run_held == run_frames
+	player._dash_t = 0.1
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var held_dash: bool = player.pivot.visible
+	_check("weapon_always_held", held_run and held_dash and player.weapon_spr.texture == Game.weapon_icon(), "달리는 %d프레임 중 %d 쥠 · 대시 %s · %s" % [run_frames, run_held, str(held_dash), Game.weapon_class])
+	# ② 돌발 러시 + 상한 90 + 멀어진 적 재배치
+	var n_rush := rush()
+	await get_tree().process_frame
+	var rushers := _alive().filter(func(m) -> bool: return m.has_meta("rush"))
+	_check("rush_event", n_rush >= 1 and rushes >= 1 and rushers.size() > 0 and rushers.all(func(m) -> bool: return m.speed > 60.0) and _alive().size() <= int(_ic["max_alive"]),
+		"러시 %d마리 · 살아 있는 적 %d" % [n_rush, _alive().size()])
+	for i in 4:
+		rush()
+	for i in 20:
+		_wave_t = 0.0
+		_waves(0.0)
+	await get_tree().process_frame
+	_check("spawn_cap_90", _alive().size() <= int(_ic["max_alive"]) and max_seen <= int(_ic["max_alive"]) and max_seen >= 60,
+		"러시 5번 + 웨이브 20번 → 최대 %d마리 (상한 %d)" % [max_seen, int(_ic["max_alive"])])
+	# 프레임 방어: 90마리가 살아 있는 동안 한 프레임 처리 시간(창 없는 헤드리스라 그림 그리기는 빠진 스크립트·물리 비용)
+	var t_us := Time.get_ticks_usec()
+	var fr := 0
+	var worst := 0.0
+	var last := t_us
+	while fr < 60:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxf(worst, (now - last) / 1000.0)
+		last = now
+		fr += 1
+	var avg_ms := (Time.get_ticks_usec() - t_us) / 1000.0 / fr
+	_check("perf_90_enemies", avg_ms < 16.6, "적 %d마리 · 평균 %.1fms/프레임 · 최악 %.1fms (60FPS = 16.6ms)" % [_alive().size(), avg_ms, worst])
+	var far_m: Monster = null
+	for m in _alive():
+		if not m.is_boss:
+			far_m = m
+			break
+	var rc0 := recycled
+	if far_m != null:
+		far_m.global_position = player.global_position + Vector2(900, 0)
+	await _wait_s(0.6)
+	_check("far_recycle", far_m != null and recycled > rc0 and far_m.global_position.distance_to(player.global_position) < float(_ic["recycle_dist"]),
+		"재배치 %d마리 · 지금 거리 %.0f" % [recycled - rc0, far_m.global_position.distance_to(player.global_position) if far_m != null else -1.0])
 	_check("auto_calm_fx", Game.calm_fx and player.ai_on(), "역경직·흔들림 감쇠 %s" % str(Game.calm_fx))
 	# 각성기 순환: 3직업 전직 상태에서 쿨타임마다 무기를 바꿔 가며 시전
 	Game.cheat["god"] = true
@@ -711,6 +961,30 @@ func _arena_selftest() -> void:
 		names[nm] = true
 	_check("auto_skill_rotation", player.skill_casts - casts0 >= 3 and rotations > rot0 and names.size() >= 3,
 		"시전 %d · 무기 전환 %d · 쓴 각성기 %s" % [player.skill_casts - casts0, rotations - rot0, ",".join(names.keys())])
+	_check("rotate_weapon_visual", rot_visual >= rotations - rot0 and rotations > rot0, "전환 %d번 모두 손의 무기 그림 즉시 교체 (%d)" % [rotations - rot0, rot_visual])
+	# ① 활 장전 프레임: 쏠 때마다 시위가 풀리고(0) 다음 발까지 화살을 걸어 끝까지 당긴다(1). 지팡이는 구슬이 빛난다
+	Game.cheat["no_cd"] = true      # 각성기로 바꾸지 않고 활만 쏘게
+	Game.switch_class("bow", false)
+	player.refresh_loadout()
+	var full0: int = player.bow_full
+	var rel0: int = player.bow_release
+	var dmin := 1.0
+	var dmax := 0.0
+	rush()
+	var bow_end := Time.get_ticks_msec() + 2500
+	while Time.get_ticks_msec() < bow_end:
+		player.res = player._res_max()      # 화살이 떨어져 재장전하느라 못 쏘는 일이 없게
+		await get_tree().process_frame
+		if player._since_attack < 1.0:
+			dmin = minf(dmin, player.bow_draw)
+			dmax = maxf(dmax, player.bow_draw)
+	_check("bow_draw_frames", player._rig.visible and player.bow_full > full0 and player.bow_release > rel0 and dmin < 0.2 and dmax > 0.95,
+		"장전(끝까지 당김) %d번 · 발사(시위 풀림) %d번 · 당김 %.2f~%.2f" % [player.bow_full - full0, player.bow_release - rel0, dmin, dmax])
+	Game.switch_class("staff", false)
+	player.refresh_loadout()
+	await _wait_s(0.5)
+	_check("staff_orb_glow", player._orb.visible and not player._rig.visible and player.staff_glow > 0.25, "구슬 밝기 %.2f" % player.staff_glow)
+	Game.cheat["no_cd"] = false
 	# 수동 입력 우선권: 방향키 → 1.5초 동안 자동이 멈추고, 손을 떼면 돌아온다
 	Input.action_press("move_left")
 	await _wait_s(0.3)
@@ -744,7 +1018,7 @@ func _arena_selftest() -> void:
 	# ③ 골드 업그레이드 x1 / x10 / MAX, 곱연산, 치명타 넘침
 	var save_up: Dictionary = Game.upgrades.duplicate()
 	var save_gold := Game.gold
-	Game.upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}
+	Game.upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0, "blade": 0, "field": 0, "drone": 0}
 	var atk0 := Game.attack()
 	Game.gold = 1000000
 	Game.buy_mode = 1
@@ -802,12 +1076,12 @@ func _arena_selftest() -> void:
 	phud.refresh(true)
 	_check("gold_hud_big", phud._gold_l.text == "4.50T", phud._gold_l.text)
 	var saved := Game.to_save()
-	Game.upgrades = {"atk": 1, "aspd": 1, "crit": 1, "critdmg": 1, "hp": 1}
+	Game.upgrades = {"atk": 1, "aspd": 1, "crit": 1, "critdmg": 1, "hp": 1, "blade": 1, "field": 1, "drone": 1}
 	var stage0 := Game.arena_stage
 	var run0 := Game.run
 	Game.from_save(saved)
 	Game.run = run0
-	_check("arena_save_roundtrip", Game.upgrades == saved["arena"]["upgrades"] and Game.arena_stage == stage0 and Game.gold == big_gold, str(Game.upgrades))
+	_check("arena_save_roundtrip", Game.upgrades == saved["arena"]["upgrades"] and Game.arena_stage == stage0 and Game.gold == big_gold, "%s · 스테이지 %d/%d · 골드 %s/%s" % [str(Game.upgrades), Game.arena_stage, stage0, str(Game.gold), str(big_gold)])
 	Game.upgrades = save_up
 	Game.gold = save_gold
 	Game.weapon_enhance = w0
@@ -817,6 +1091,7 @@ func _arena_selftest() -> void:
 	var started := challenge()
 	await get_tree().process_frame
 	var warn := int(Game.test_count.get("warning", 0)) > 0
+	_check("boss_sweep", swept > 0, "WARNING 충격파로 잡몹 %d마리 정리" % swept)
 	var boss_ok: bool = _bosses.size() == 1 and is_instance_valid(_bosses[0]) and _bosses[0].awake and _alive().all(func(m) -> bool: return m.is_boss or m.is_add)
 	_check("boss_challenge_start", started and mode == "boss" and warn and boss_ok and is_equal_approx(boss_left, float(_ic["boss_time"])) and not challenge(),
 		"%s · 제한 %.0f초 · WARNING %s" % [String(_boss.get("name", "")), boss_left, str(warn)])
@@ -835,7 +1110,8 @@ func _arena_selftest() -> void:
 	var dup := ad.summon_stage_boss()
 	var lv0 := Game.upg_level("hp")
 	var added := ad.upgrade_all(100)
-	_check("admin_upgrade_100", added == 500 and Game.upg_level("hp") == lv0 + 100, "5종 +100 → 체력 Lv.%d" % Game.upg_level("hp"))
+	_check("admin_upgrade_100", added == 100 * Game.UPG_IDS.size() and Game.upg_level("hp") == lv0 + 100 and Game.skill_level("drone") >= 101,
+		"%d종 +100 → 체력 Lv.%d · 드론 Lv.%d" % [Game.UPG_IDS.size(), Game.upg_level("hp"), Game.skill_level("drone")])
 	_check("admin_boss_dup", dup.contains("이미"), dup)
 	ad.close()
 	await get_tree().process_frame

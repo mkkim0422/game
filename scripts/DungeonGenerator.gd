@@ -159,7 +159,7 @@ static func _room_size(kind: String, rng: RandomNumberGenerator) -> Vector2i:
 		"ranch":
 			return Vector2i(16, 11)
 		"arena":
-			return Vector2i(14, 10)
+			return Vector2i(26, 18)      # 화면 밖 360도에서 몰려오도록 넓게
 		"boss":
 			return Vector2i(8, 6)
 		"trap":

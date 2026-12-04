@@ -89,7 +89,9 @@ func reset_stats() -> void:
 func _pets_page() -> void:
 	var order: Array = Game.combat["pets"]["order"]
 	sel = clampi(sel, 0, order.size() - 1)
-	text(_body, "데리고 다니는 펫: %s" % (Game.pet_def()["name"] if Game.pet != "" else "없음"), Vector2(74, 72), Game.GOLD)
+	var team := Game.pet_team_list()
+	text(_body, "동행 %d/%d: %s · 보유 패시브 공격 +%d%% 체력 +%d%% 골드 +%d%%" % [team.size(), Game.pet_team_max(), ", ".join(team.map(func(i) -> String: return String(Game.pet_def(i)["name"]))) if not team.is_empty() else "없음",
+		int(round(Game.pet_collection("atk") * 100.0)), int(round(Game.pet_collection("hp") * 100.0)), int(round(Game.pet_collection("gold") * 100.0))], Vector2(74, 72), Game.GOLD, 300)
 	text(_body, "골드 %s · 부서진 결정 %d" % [PlayerHud.commas(Game.gold), int(Game.materials.get("broken_crystal", 0))], Vector2(300, 72), Color(1, 1, 1, 0.7), 266, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in order.size():
 		var id: String = order[i]
@@ -101,11 +103,11 @@ func _pets_page() -> void:
 		var ic := icon(_body, Pet.texture(id), Vector2(76, y + 4), 28.0)
 		ic.modulate = Color.WHITE if own else Color(0, 0, 0, 0.6)
 		var title := "%s  Lv.%d" % [d["name"], Game.pet_level(id)] if own else "??? — %s" % d["unlock_text"]
-		text(_body, title + ("  [동행 중]" if Game.pet == id else ""), Vector2(110, y + 2), Color.WHITE if own else Color(0.6, 0.6, 0.65))
+		text(_body, title + ("  [동행 중]" if team.has(id) else ""), Vector2(110, y + 2), Color.WHITE if own else Color(0.6, 0.6, 0.65))
 		text(_body, "[%s] %s" % [d["type_name"], d["desc"]], Vector2(110, y + 19), Color(0.75, 0.85, 1.0) if own else Color(0.5, 0.5, 0.55), 280)
 		if own:
-			var go := button(_body, "동행" if Game.pet != id else "쉬게", Rect2(396, y + 9, 40, 20), func() -> void: take_pet(id))
-			paint(go, false, Game.pet == id)
+			var go := button(_body, "동행" if not team.has(id) else "쉬게", Rect2(396, y + 9, 40, 20), func() -> void: take_pet(id))
+			paint(go, false, team.has(id))
 			var cg := Game.pet_feed_cost(id, "gold")
 			var cc := Game.pet_feed_cost(id, "crystal")
 			if cg < 0:
@@ -118,8 +120,9 @@ func _pets_page() -> void:
 	text(_body, "W/S 고르기 · Enter 동행 · G 골드 먹이 · F 결정 먹이 — 레벨마다 능력 +15%, 몸집이 커지고 빛이 난다", Vector2(74, 294), Color(1, 1, 1, 0.55), 500)
 
 
+## 동행 넣기/빼기(최대 2마리 — 꽉 차면 먼저 들어온 쪽이 쉰다)
 func take_pet(id: String) -> void:
-	Game.set_pet("" if Game.pet == id else id)
+	Game.toggle_team(id)
 	Sfx.play("ui")
 	Save.save()
 	refresh()

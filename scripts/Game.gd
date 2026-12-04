@@ -8,7 +8,8 @@ const TITLE := "res://scenes/Title.tscn"
 const TOWN := "res://scenes/TownPlaza.tscn"
 const DUNGEON := "res://scenes/DungeonRun.tscn"
 const ARENA := "res://scenes/ArenaRun.tscn"
-const UPG_IDS := ["atk", "aspd", "crit", "critdmg", "hp"]      # 하단 실시간 골드 성장 카드 5종
+const UPG_IDS := ["atk", "aspd", "crit", "critdmg", "hp", "blade", "field", "drone"]      # 하단 실시간 골드 성장 카드: 기본 스탯 5 + 무한 지속 스킬 3
+const SKILL_IDS := ["blade", "field", "drone"]
 const OPEN_FROM_START := ["a1_s01", "a1_s02", "a1_s03", "a1_s04", "a1_s05"]   # 초기 테스트용 기본 개방
 const GOLD := Color(0.93, 0.76, 0.36)
 const INK := Color(0.06, 0.06, 0.1, 0.93)      # (예전 어두운 창 바탕. panel_style이 밝은 크림으로 바꿔 그린다)
@@ -81,7 +82,8 @@ var loop_phase := 0             # 자동 순환 검증(--loop)이 어디까지 �
 # ---- 방치형 전투 루프(아레나): 스테이지 1-1~3-10 · 자동 사냥 · 하단 실시간 골드 성장
 var arena_stage := 0            # 지금 스테이지(0 = 1-1 … 29 = 3-10)
 var arena_best := 0             # 가장 멀리 간 스테이지
-var upgrades: Dictionary = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}   # 골드 성장 카드 레벨
+var upgrades: Dictionary = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0, "blade": 0, "field": 0, "drone": 0}   # 골드 성장 카드 레벨
+var pet_team: Array = []        # 동행 펫(최대 2마리). 비어 있으면 보유 펫에서 지상 1 + 공중 1을 자동으로 고른다
 var auto_hunt := true           # [자동 사냥 ON/OFF]
 var auto_boss := false          # [보스 자동 도전 ON/OFF]
 var buy_mode := 1               # 구매 배수 1 | 10 | 0(MAX)
@@ -241,13 +243,13 @@ func attack() -> float:
 	var w: Dictionary = combat["weapon_classes"][weapon_class]
 	return float(w["base_attack"]) * pow(float(p["aether_level"]["attack_growth_per_level"]), level - 1) \
 		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct")) \
-		* (1.0 + stat("attack_pct")) * upg_value("atk") * float(cheat["atk"])
+		* (1.0 + stat("attack_pct")) * upg_value("atk") * (1.0 + pet_collection("atk")) * float(cheat["atk"])
 
 
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) * upg_value("hp") + bless("max_hp") + stat("max_hp"))
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) * upg_value("hp") * (1.0 + pet_collection("hp")) + bless("max_hp") + stat("max_hp"))
 
 
 # ---------------------------------------------------------------- 전직(승급)
@@ -490,7 +492,8 @@ func new_game() -> void:
 	bounties = []
 	arena_stage = 0
 	arena_best = 0
-	upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}
+	upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0, "blade": 0, "field": 0, "drone": 0}
+	pet_team = []
 	auto_hunt = true
 	auto_boss = false
 	buy_mode = 1
@@ -993,7 +996,8 @@ func to_save() -> Dictionary:
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
 		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
 		"expedition_day": expedition_day, "supply_claimed": supply_claimed, "bounties": bounties,
-		"arena": {"stage": arena_stage, "best": arena_best, "upgrades": upgrades, "auto_hunt": auto_hunt, "auto_boss": auto_boss, "buy_mode": buy_mode}}
+		"arena": {"stage": arena_stage, "best": arena_best, "upgrades": upgrades.duplicate(), "auto_hunt": auto_hunt, "auto_boss": auto_boss, "buy_mode": buy_mode},
+		"pet_team": pet_team}
 
 
 ## 저장 파일 내용을 적용한다. 없는 항목은 새 게임 기본값을 그대로 둔다(버전이 올라가도 옛 저장이 깨지지 않게)
@@ -1130,11 +1134,19 @@ func from_save(d: Dictionary) -> void:
 		arena_stage = clampi(int(ar.get("stage", 0)), 0, arena_count() - 1)
 		arena_best = clampi(int(ar.get("best", arena_stage)), arena_stage, arena_count() - 1)
 		if ar.get("upgrades") is Dictionary:
-			for k7 in upgrades:
+			upgrades = {}
+			for k7 in UPG_IDS:
 				upgrades[k7] = maxi(0, int(ar["upgrades"].get(k7, 0)))
 		auto_hunt = bool(ar.get("auto_hunt", true))
 		auto_boss = bool(ar.get("auto_boss", false))
 		buy_mode = int(ar.get("buy_mode", 1)) if [0, 1, 10].has(int(ar.get("buy_mode", 1))) else 1
+	pet_team = []
+	if d.get("pet_team") is Array:
+		for id in d["pet_team"]:
+			if pets_owned.has(String(id)) and not pet_team.has(String(id)) and pet_team.size() < pet_team_max():
+				pet_team.append(String(id))
+	elif pet != "":
+		pet_team = [pet]
 
 
 # ---------------------------------------------------------------- 레벨업 스탯
@@ -1193,10 +1205,10 @@ func pet_mult(id := "") -> float:
 
 
 ## 데리고 다니는 펫의 상시 보너스(황금 송아지의 magnet·drop_rate). 레벨 효율이 곱해진다
-## 5종 전원 출격: 보유한 모든 펫의 보너스를 더한다(지금은 황금 송아지만 가진다)
+## 동행 중인 펫(최대 2마리)의 상시 보너스를 더한다(지금은 황금 송아지만 가진다)
 func pet_bonus(key: String) -> float:
 	var total := 0.0
-	for id in pets_owned:
+	for id in pet_team_list():
 		total += float(pet_def(id).get("bonus", {}).get(key, 0.0)) * pet_mult(id)
 	return total
 
@@ -1207,6 +1219,8 @@ func unlock_pet(id: String) -> bool:
 	pets_owned[id] = 1
 	if pet == "":
 		pet = id      # 처음 얻은 펫은 바로 데리고 다닌다
+	if pet_team.size() < pet_team_max() and not pet_team.has(id):
+		pet_team.append(id)
 	test("pet_unlock", id)
 	feed.emit("새 수호 펫: %s" % pet_def(id)["name"], Color(1.0, 0.85, 0.45))
 	return true
@@ -1226,6 +1240,10 @@ func set_pet(id: String) -> bool:
 	if id != "" and not pets_owned.has(id):
 		return false
 	pet = id
+	if id != "" and not pet_team.has(id):      # 대표 펫으로 고르면 동행 맨 앞에(2마리를 넘으면 가장 오래된 쪽이 쉰다)
+		pet_team.push_front(id)
+		while pet_team.size() > pet_team_max():
+			pet_team.pop_back()
 	test("pet_set", id)
 	return true
 
@@ -2436,6 +2454,8 @@ func upg_value(id: String, lv := -1) -> float:
 		return 1.0 if id == "atk" or id == "hp" else 0.0
 	var d := upg_def(id)
 	var l := upg_level(id) if lv < 0 else lv
+	if SKILL_IDS.has(id):      # 무한 지속 스킬: 실제 레벨(처음부터 Lv.1)
+		return float(l + 1)
 	match id:
 		"atk", "hp":
 			return pow(float(d["growth"]), l) * (1.0 + float(d["linear"]) * l)
@@ -2505,8 +2525,106 @@ func upg_text(id: String) -> String:
 		"critdmg":
 			return "배율 ×%s" % big_mult(crit_mult())
 		"hp":
-			return "×%s 재생%.1f%%" % [big_mult(upg_value("hp")), upg_regen() * 100.0]
+			return "×%s+%.1f%%" % [big_mult(upg_value("hp")), upg_regen() * 100.0]
+		"blade":
+			return "%d자루 ×%s" % [skill_blades(), big_mult(skill_mult("blade"))]
+		"field":
+			return "폭%d ×%s" % [int(skill_field_radius()), big_mult(skill_mult("field"))]
+		"drone":
+			return "%.2fs ×%s" % [skill_drone_interval(), big_mult(skill_mult("drone"))]
 	return ""
+
+
+# ---------------------------------------------------------------- 무한 지속 스킬(사냥터)
+func skill_cfg(id: String) -> Dictionary:
+	return idle_cfg()["skills"][id]
+
+
+func skill_level(id: String) -> int:
+	return upg_level(id) + 1
+
+
+## 공격력에 곱하는 한 번 피해 배율
+func skill_mult(id: String) -> float:
+	var c := skill_cfg(id)
+	return float(c["base"]) + float(c["per_level"]) * (skill_level(id) - 1)
+
+
+## 회전검 수: 기본 2자루, count_every 레벨마다 1자루씩, 최대 6자루
+func skill_blades() -> int:
+	var c := skill_cfg("blade")
+	return mini(int(c["count"][1]), int(c["count"][0]) + (skill_level("blade") - 1) / int(c["count_every"]))
+
+
+func skill_blade_awake() -> bool:
+	return skill_level("blade") >= int(skill_cfg("blade")["awaken_level"])
+
+
+## 회전 속도(rad/s): 레벨마다 빨라지고 각성하면 최대
+func skill_blade_spin() -> float:
+	var sp: Array = skill_cfg("blade")["spin"]
+	return float(sp[2]) if skill_blade_awake() else minf(float(sp[2]), float(sp[0]) + float(sp[1]) * (skill_level("blade") - 1))
+
+
+func skill_field_radius() -> float:
+	var r: Array = skill_cfg("field")["radius"]
+	return minf(float(r[2]), float(r[0]) + float(r[1]) * (skill_level("field") - 1))
+
+
+func skill_drone_interval() -> float:
+	var iv: Array = skill_cfg("drone")["interval"]
+	return maxf(float(iv[2]), float(iv[0]) - float(iv[1]) * (skill_level("drone") - 1)) / (1.0 + upg_value("aspd") * 0.5)
+
+
+# ---------------------------------------------------------------- 동행 펫(최대 2) · 보유 패시브
+func pet_team_max() -> int:
+	return int(idle_cfg()["pets"]["team_max"]) if not combat.is_empty() and combat.has("idle") else 2
+
+
+## 지금 동행하는 펫. 정해 둔 것이 없으면 보유 펫에서 지상 1(강아지·송아지) + 공중 1(요정·비룡)
+func pet_team_list() -> Array:
+	var out: Array = pet_team.filter(func(id) -> bool: return pets_owned.has(id))
+	if out.is_empty():
+		var ground := ""
+		var air := ""
+		for id in combat["pets"]["order"]:
+			if not pets_owned.has(id):
+				continue
+			var is_air := ["fairy", "drake_red", "drake_blue"].has(id)
+			if is_air and air == "":
+				air = id
+			elif not is_air and ground == "":
+				ground = id
+		for id in [ground, air]:
+			if id != "":
+				out.append(id)
+	return out.slice(0, pet_team_max())
+
+
+## 동행 넣기/빼기. 넣을 때 자리가 꽉 찼으면 먼저 들어온 쪽이 쉰다. 동행 중이면 true를 돌려준다
+func toggle_team(id: String) -> bool:
+	if not pets_owned.has(id):
+		return false
+	pet_team = pet_team_list()
+	if pet_team.has(id):
+		pet_team.erase(id)
+	else:
+		pet_team.append(id)
+		while pet_team.size() > pet_team_max():
+			pet_team.pop_front()
+	pet = pet_team[0] if not pet_team.is_empty() else ""
+	test("pet_team", ",".join(pet_team))
+	return pet_team.has(id)
+
+
+## 보유 패시브: 가진 모든 펫(동행 여부와 상관없이)의 레벨 합 × 계수. key: atk | hp | gold
+func pet_collection(key: String) -> float:
+	if combat.is_empty() or not combat.has("idle"):
+		return 0.0
+	var lv := 0
+	for id in pets_owned:
+		lv += int(pets_owned[id])
+	return float(idle_cfg()["pets"]["collection"][key]) * lv
 
 
 func big_mult(v: float) -> String:

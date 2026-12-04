@@ -139,6 +139,8 @@ func take_hit(amount: float, info: Dictionary = {}) -> float:
 
 
 func _popup(amount: float, crit: bool, info: Dictionary) -> void:
+	if info.get("nopop", false):      # 번개 역장처럼 초당 수십 번 맞히는 지속 피해는 숫자를 띄우지 않는다(치명타만)
+		return
 	var color: Color = info.get("color", CRIT if crit else POPUP)
 	var text := Game.big(amount)      # 1,250 → 12.5K → 3.45M → 1.20B → 4.50T
 	if crit:

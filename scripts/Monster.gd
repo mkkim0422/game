@@ -117,8 +117,9 @@ func _move(dir: Vector2, delta: float, mult := 1.0) -> bool:
 	_wanted = true
 	var was := global_position
 	var step := dir.normalized() * _speed() * mult * delta
-	# 서로 겹치지 않게 살짝 밀어낸다
-	for other in get_tree().get_nodes_in_group("enemies"):
+	# 서로 겹치지 않게 살짝 밀어낸다(사냥터는 90마리라 근처 칸의 적만 본다)
+	var others: Array = dungeon.near_enemies(global_position) if dungeon != null and dungeon.has_method("near_enemies") else get_tree().get_nodes_in_group("enemies")
+	for other in others:
 		if other != self and other.global_position.distance_to(global_position) < hit_radius + other.hit_radius:
 			step += (global_position - other.global_position).normalized() * 30.0 * delta
 	var next := global_position + step

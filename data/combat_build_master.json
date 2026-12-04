@@ -3137,29 +3137,42 @@
       "boss_damage_mult": 0.9,
       "boss_time": 30.0,
       "kills_to_boss": [30, 2],
-      "alive_cap": [14, 0.4],
-      "batch": 5,
-      "wave_tick": 0.8,
+      "alive_cap": [34, 0.5],
+      "max_alive": 90,
+      "batch": 6,
+      "wave_tick": 0.6,
+      "rush": {"interval": 20.0, "count": [25, 35], "hp_mult": 0.35, "speed_mult": 1.8, "first_delay": 12.0, "note": "돌발 러시: 체력 낮고 빠른 돌진 무리가 화면 밖 사방에서 동시에 몰려온다(상한 90 안에서)"},
+      "recycle_dist": 640,
       "swarm_chance": 0.3,
       "elite_chance": 0.04,
-      "spawn_dist": [230, 330],
+      "spawn_dist": [420, 500],
       "gold_growth": 1.26,
       "gold_per_coin": 4,
       "boss_coins": 14,
       "xp_per_kill_mult": 0.35,
-      "magnet_delay": 0.8,
+      "magnet_delay": 0.6,
       "revive_time": 1.6,
       "victory_time": 2.2,
       "manual_hold": 1.5,
       "skill_priority": ["greatsword", "staff", "bow"],
       "calm_fx": {"hitstop": 0.25, "shake": 0.35, "kick": 0.4, "zoom": 0.3}
     },
+    "skills": {
+      "note": "사냥터의 무한 지속 스킬 3종(AutoSkills.gd). 실제 레벨 = 성장 카드 레벨 + 1 (처음부터 Lv.1로 켜져 있다). 피해는 공격력 × (base + per_level × (Lv-1)), 치명타 적용",
+      "blade": {"name": "수호의 회전검", "base": 0.55, "per_level": 0.09, "count": [2, 6], "count_every": 5, "radius": 46, "spin": [3.4, 0.12, 9.0], "hit_cd": 0.35, "hit_r": 13, "knockback": 70, "awaken_level": 26},
+      "field": {"name": "번개 역장 오라", "base": 0.16, "per_level": 0.035, "radius": [56, 1.6, 104], "tick": 0.25, "slow": 0.45},
+      "drone": {"name": "연사 정령 드론", "base": 0.45, "per_level": 0.07, "interval": [0.55, 0.018, 0.16], "range": 330, "bolt_speed": 360, "laser_every": 2.4, "laser_mult": 2.5, "laser_len": 300}
+    },
+    "pets": {"team_max": 2, "collection": {"atk": 0.02, "hp": 0.02, "gold": 0.03}, "note": "동행은 최대 2마리. 보유한 모든 펫은 레벨마다 공격력·최대 체력·골드 획득이 영구로 붙는다(보유 패시브)"},
     "upgrades": {
       "atk": {"name": "공격력", "base_cost": 20, "cost_growth": 1.075, "growth": 1.035, "linear": 0.1},
       "aspd": {"name": "공격속도", "base_cost": 40, "cost_growth": 1.11, "per_level": 0.02, "cap": 2.0, "skill_share": 0.5},
       "crit": {"name": "치명확률", "base_cost": 50, "cost_growth": 1.1, "per_level": 0.005, "overflow_to_mult": 1.0},
       "critdmg": {"name": "치명피해", "base_cost": 60, "cost_growth": 1.09, "per_level": 0.05},
-      "hp": {"name": "체력재생", "base_cost": 25, "cost_growth": 1.075, "growth": 1.03, "linear": 0.1, "regen_per_level": 0.0008, "regen_cap": 0.05}
+      "hp": {"name": "체력재생", "base_cost": 25, "cost_growth": 1.075, "growth": 1.03, "linear": 0.1, "regen_per_level": 0.0008, "regen_cap": 0.05},
+      "blade": {"name": "회전검", "base_cost": 45, "cost_growth": 1.09},
+      "field": {"name": "번개역장", "base_cost": 45, "cost_growth": 1.09},
+      "drone": {"name": "정령드론", "base_cost": 45, "cost_growth": 1.09}
     }
   },
   "field_rules": {

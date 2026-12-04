@@ -645,7 +645,8 @@ func _update_visual(delta: float, input: Vector2) -> void:
 		pivot.get_parent().move_child(pivot, want)      # 무기·몸은 Look(0.78배 그림 노드) 안에 있다
 	var reach := 9.0 if Game.weapon_class == "bow" else 5.0
 	weapon_spr.position.x = reach - _kick
-	pivot.visible = _dash_t <= 0.0 and not dead
+	pivot.visible = not dead      # 대기·달리기·대시 모든 구간에서 무기를 앞발에 쥔다
+	_weapon_rig(delta)
 	if dead:
 		return
 	if _hurt_t > 0.0:
@@ -654,6 +655,92 @@ func _update_visual(delta: float, input: Vector2) -> void:
 		spr.modulate = Color(1, 1, 1, 0.35 if fmod(_hurt_inv, 0.12) < 0.06 else 0.9)     # 피격 무적: 깜빡임
 	else:
 		spr.modulate = Color(1, 1, 1, 0.75) if _invuln > 0.0 else Color.WHITE
+
+
+## 활 시위·화살, 지팡이 마력 구슬. 무기 피벗(손) 안에 그려서 무기와 한 몸으로 움직인다(지연 보간 없음).
+##   활: 쏜 직후 시위가 튕겨 풀리고(0) 다음 발까지 화살을 걸어 끝까지 당긴다(1). 당길수록 활대가 휘어 몸쪽으로 짧아진다. 쉴 때는 반쯤 당겨 둔다
+##   지팡이: 끝 구슬이 늘 은은하게 빛나고, 다음 발을 모으는 동안 차오르며, 스킬 영창 중에는 크게 빛나며 룬 고리가 돈다
+var bow_draw := 0.0
+var bow_full := 0      # 끝까지 당긴 횟수(자가 검사용)
+var bow_release := 0   # 쏘아 시위가 풀린 횟수
+var staff_glow := 0.0
+var _rig: Node2D
+var _orb: Node2D
+var _rig_t := 0.0
+var _was_full := false
+var _last_since := 99.0
+
+
+func _weapon_rig(delta: float) -> void:
+	_rig_t += delta
+	if _rig == null:
+		_rig = Node2D.new()
+		_rig.draw.connect(_draw_rig)
+		pivot.add_child(_rig)
+		_orb = Node2D.new()
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_orb.material = m
+		_orb.draw.connect(_draw_orb)
+		pivot.add_child(_orb)
+	var cls := Game.weapon_class
+	_rig.visible = cls == "bow"
+	_orb.visible = cls == "staff"
+	var iv := 0.5
+	var b: Dictionary = Game.weapon()["basic_attack"]
+	if b.get("tap", b).has("interval"):
+		iv = maxf(0.05, float(b.get("tap", b)["interval"]) / _attack_speed())
+	var charge := clampf(1.0 - _atk_cd / iv, 0.0, 1.0)
+	var fired := _since_attack < _last_since
+	if cls == "bow":
+		var want := charge if _since_attack < 1.2 else 0.45
+		if _since_attack < _last_since:
+			bow_release += 1       # 방금 쐈다: 시위를 놓았다
+			_was_full = false
+		bow_draw = want
+		if bow_draw >= 0.95 and not _was_full:
+			_was_full = true
+			bow_full += 1
+		var bend := 1.0 - 0.1 * bow_draw      # 당기면 활대가 휘어 짧아진다
+		weapon_spr.scale = Vector2(0.72, 0.72) * _weapon_grow * bend
+		weapon_spr.position.x = 9.0 - _kick + 1.5 * bow_draw
+		_rig.queue_redraw()
+	elif cls == "staff":
+		var casting := _skill_lock > 0.0
+		staff_glow = 1.0 if casting or fired else (0.35 + 0.55 * charge if _since_attack < 1.2 else 0.3 + 0.1 * sin(_rig_t * 3.0))
+		_orb.queue_redraw()
+
+
+	_last_since = _since_attack
+
+
+func _draw_rig() -> void:
+	var bx := weapon_spr.position.x
+	var h := 11.0 * weapon_spr.scale.x / 0.72
+	var back := bx - 3.0
+	var nock := Vector2(back - 1.0 - 9.0 * bow_draw, 0.0)
+	var col := Color(0.95, 0.92, 0.82)
+	_rig.draw_line(Vector2(back, -h), nock, col, 1.0)
+	_rig.draw_line(Vector2(back, h), nock, col, 1.0)
+	if bow_draw > 0.08:      # 걸어 둔 화살: 촉은 활 앞으로, 깃은 시위 쪽
+		var tip := Vector2(bx + 8.0, 0.0)
+		_rig.draw_line(nock, tip, Color(0.55, 0.38, 0.22), 1.5)
+		_rig.draw_colored_polygon(PackedVector2Array([tip + Vector2(3, 0), tip + Vector2(-1, -2), tip + Vector2(-1, 2)]), Color(0.85, 0.88, 0.95))
+		_rig.draw_line(nock + Vector2(1, 0), nock + Vector2(-2, -2), Color(0.95, 0.4, 0.3), 1.0)
+		_rig.draw_line(nock + Vector2(1, 0), nock + Vector2(-2, 2), Color(0.95, 0.4, 0.3), 1.0)
+
+
+func _draw_orb() -> void:
+	var tip := Vector2(weapon_spr.position.x + 24.0 * weapon_spr.scale.x / 0.72, 0.0)
+	var g := staff_glow
+	var c := Game.element_color(Game.weapon_element) if Game.weapon_element != "" else Color(0.55, 0.7, 1.0)
+	_orb.draw_circle(tip, 3.0 + 5.0 * g, Color(c.r, c.g, c.b, 0.18 + 0.25 * g))
+	_orb.draw_circle(tip, 1.8 + 1.4 * g, Color(1.0 + c.r * g, 1.0 + c.g * g, 1.0 + c.b * g, 0.9))
+	if g >= 0.99:      # 영창: 구슬 둘레를 도는 룬 고리
+		for i in 3:
+			var a := _rig_t * 6.0 + TAU * i / 3.0
+			_orb.draw_circle(tip + Vector2(cos(a), sin(a)) * 8.0, 1.3, Color(1.4, 1.3, 1.8))
+		_orb.draw_arc(tip, 8.0, 0.0, TAU, 20, Color(c.r * 1.3, c.g * 1.3, c.b * 1.3, 0.5), 1.0)
 
 
 ## 발밑 먼지 한 줌. 디딘 발 쪽으로 살짝 치우쳐 나온다
