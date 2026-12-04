@@ -1642,21 +1642,21 @@ func _vfx_proc_selftest() -> void:
 	Game.apply_equipped()
 
 
-## 캐릭터 축소·카메라 줌·보스 확대·Mobile 렌더러 · 알 가방 사용 · 관리자 패널 자가 검사
+## 캐릭터 원본 비율·카메라 줌·보스 확대·Mobile 렌더러 · 알 가방 사용 · 관리자 패널 자가 검사
 func _rescale_admin_selftest() -> void:
 	var vs: float = player.visual_scale()
-	# ① 몸 스케일은 1, 그림·모자·무기만 0.78, 피격 판정도 0.78배. 카메라 줌 0.82
+	# ① 플레이어는 원본 비율 1.0(몸·그림·모자·피격 판정 모두). 카메라 기본 줌 0.90, 경계는 0.80~1.00 모두 수용
 	var cam: Camera2D = player.get_node("Camera")
-	_check("hero_visual_scale", player.scale == Vector2.ONE and is_equal_approx(vs, 0.78) and is_equal_approx(player.look.scale.x, 0.78)
-		and player.spr.get_parent() == player.look and player.pivot.get_parent() == player.look and (player._hat == null or player._hat.get_parent() == player.look)
-		and is_equal_approx(player.hurt_radius(), 7.0 * 0.78) and is_equal_approx(player.center().y - player.global_position.y, -13.0 * 0.78),
-		"몸 %s 그림 %.2f 피격 %.2fpx" % [str(player.scale), player.look.scale.x, player.hurt_radius()])
+	_check("hero_scale_original", player.scale == Vector2.ONE and is_equal_approx(vs, 1.0) and is_equal_approx(player.look.scale.x, 1.0)
+		and player.spr.get_parent() == player.look and (player._hat == null or player._hat.get_parent() == player.look)
+		and is_equal_approx(player.hurt_radius(), 7.0) and is_equal_approx(player.center().y - player.global_position.y, -13.0),
+		"몸 %s 그림 %.2f 피격 %.1fpx" % [str(player.scale), player.look.scale.x, player.hurt_radius()])
 	var gh_before: int = player.fx_root().get_child_count()
 	player._ghost()
 	var gh: Node = player.fx_root().get_child(gh_before)
-	_check("afterimage_scaled", gh is CombatFx and is_equal_approx(float(gh.p.get("scale", 1.0)), 0.78))
-	_check("camera_zoom", is_equal_approx(cam.zoom.x, 0.82) and is_equal_approx(cam.zoom.y, 0.82) and cam.limit_right - cam.limit_left >= int(640.0 / 0.82)
-		and cam.limit_bottom - cam.limit_top >= int(360.0 / 0.82), "줌 %.2f 경계 %d×%d" % [cam.zoom.x, cam.limit_right - cam.limit_left, cam.limit_bottom - cam.limit_top])
+	_check("afterimage_scale", gh is CombatFx and is_equal_approx(float(gh.p.get("scale", 1.0)), 1.0))
+	_check("camera_zoom_default", is_equal_approx(cam.zoom.x, 0.9) and is_equal_approx(cam.zoom.y, 0.9) and cam.limit_right - cam.limit_left >= int(640.0 / 0.8)
+		and cam.limit_bottom - cam.limit_top >= int(360.0 / 0.8), "줌 %.2f 경계 %d×%d (0.80이면 %d×%d 필요)" % [cam.zoom.x, cam.limit_right - cam.limit_left, cam.limit_bottom - cam.limit_top, int(640 / 0.8), int(360 / 0.8)])
 	_check("renderer_mobile", String(ProjectSettings.get_setting("rendering/renderer/rendering_method")) == "mobile" and bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d")))
 	# 스킬 반경은 줄지 않는다: 하보크 쇼크가 175px 떨어진 적까지 맞힌다(판정 180px)
 	Game.level = maxi(Game.level, 15)
@@ -1677,7 +1677,7 @@ func _rescale_admin_selftest() -> void:
 	# 보스 1.3배: 같은 보스를 1배·1.3배로 만들어 판정 반경을 비교
 	var bdef: Dictionary = Game.stage("a1_s20")["boss"].duplicate(true)
 	var radii: Array = []
-	for mult in [1.0, 1.3]:
+	for mult in [1.0, 1.25]:
 		bdef["size_mult"] = mult
 		var b := Boss.new()
 		b.configure_boss(bdef, 100.0, 1.0, {"id": "", "name": bdef["name"], "ai": "melee_chase", "speed": 60, "hp": 1, "damage": 1})
@@ -1686,8 +1686,9 @@ func _rescale_admin_selftest() -> void:
 		b.process_mode = Node.PROCESS_MODE_DISABLED
 		radii.append([b.hit_radius, b.sprite.scale.x])
 		b.queue_free()
-	_check("boss_scale_1_3", is_equal_approx(radii[1][0] / radii[0][0], 1.3) and is_equal_approx(radii[1][1] / radii[0][1], 1.3)
-		and is_equal_approx(float(Game.combat["gear"]["drops"]["boss_size"]["dragon"]), 1.3), "판정 %.0f→%.0f" % [radii[0][0], radii[1][0]])
+	_check("boss_scale_1_25", is_equal_approx(radii[1][0] / radii[0][0], 1.25) and is_equal_approx(radii[1][1] / radii[0][1], 1.25)
+		and is_equal_approx(float(Game.combat["gear"]["drops"]["boss_size"]["dragon"]), 1.25) and is_equal_approx(float(Game.combat["gear"]["drops"]["boss_size"]["final"]), 1.25),
+		"판정 %.1f→%.1f 그림 %.2f→%.2f" % [radii[0][0], radii[1][0], radii[0][1], radii[1][1]])
 	# ② 알은 가방에서 쓴다: 없으면 부화, 있으면 결정 5개
 	Game.pets_owned.erase("drake_blue")
 	Game.materials["egg_blue"] = 2
@@ -1707,6 +1708,20 @@ func _rescale_admin_selftest() -> void:
 	_check("admin_opens_f1", ad != null and is_instance_valid(ad) and ad.layer >= 30)
 	if ad == null:
 		return
+	# 세이브 보호: 패널을 처음 열면 기본 ON → 저장 파일에 쓰지 않는다(읽기는 그대로). 끄면 다시 쓴다
+	Game.dev["save"] = "geartest_guard"      # 저장이 켜진 상태를 흉내(실제로 save()는 부르지 않는다)
+	var guard_on := Game.admin_save_guard and not Save.write_allowed() and Save.enabled()
+	ad.toggle_save_guard()
+	var guard_off := not Game.admin_save_guard and Save.write_allowed()
+	ad.toggle_save_guard()
+	Game.dev.erase("save")
+	_check("admin_save_guard", guard_on and guard_off and Game.admin_save_guard, "기본 ON·끄면 저장 허용")
+	# 런타임 줌 0.80 / 1.00 / 0.90: 카메라에 바로 적용, 저장 안 됨
+	var zs: Array = []
+	for z in [0.8, 1.0, 0.9]:
+		ad.set_zoom(z)
+		zs.append(cam.zoom.x)
+	_check("admin_zoom_switch", is_equal_approx(zs[0], 0.8) and is_equal_approx(zs[1], 1.0) and is_equal_approx(zs[2], 0.9) and not JSON.stringify(Game.to_save()).contains("zoom"), str(zs))
 	var cls_before := Game.weapon_class
 	_ui_key(KEY_2)
 	await _wait(0.05)

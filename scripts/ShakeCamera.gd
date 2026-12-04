@@ -9,7 +9,7 @@ var _kick := Vector2.ZERO
 
 func _ready() -> void:
 	# 시야 확장: 줌 0.82(더 넓게 본다). 마을 캡처용 --zoom 은 TownPlaza가 나중에 덮어쓴다
-	zoom = Vector2.ONE * float(Game.combat["player_base"]["camera"].get("zoom", 1.0))
+	zoom = Vector2.ONE * Game.camera_zoom()
 
 
 func _process(delta: float) -> void:

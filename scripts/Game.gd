@@ -47,7 +47,10 @@ var dyes_owned: Dictionary = {}
 var hat := ""                   # 쓴 모자 id
 var advanced := false           # 1차 전직을 마쳤는가(세 무기 계열이 한꺼번에 전직한다)
 ## 관리자 패널(F1)의 런타임 치트. 저장하지 않는다(to_save에 없음). 끄면 원래 능력치로 바로 돌아온다
-var cheat: Dictionary = {"god": false, "inf_res": false, "no_cd": false, "drop100": false, "move": 1.0, "atk": 1.0}
+var cheat: Dictionary = {"god": false, "inf_res": false, "no_cd": false, "drop100": false, "move": 1.0, "atk": 1.0, "zoom": 0.0}
+## 관리자 패널 '본캐 세이브 보호': 패널을 처음 열면 켜진다(기본 ON). 켜져 있는 동안 자동 저장이 멈춘다. 이번 실행에만 적용
+var admin_save_guard := false
+var admin_seen := false
 var stats: Dictionary = {"str": 0, "agi": 0, "vit": 0, "wis": 0}   # 찍은 스탯 포인트
 var stat_points := 0            # 아직 안 찍은 포인트
 var pets_owned: Dictionary = {}  # 펫 id -> 펫 레벨(1~5)
@@ -150,6 +153,9 @@ func toggle_admin() -> AdminPanel:
 	var sc := get_tree().current_scene
 	if sc == null or sc.get("player") == null:
 		return null
+	if not admin_seen:
+		admin_seen = true
+		admin_save_guard = true      # 기본 ON: 테스트로 준 레벨·아이템이 본캐 저장에 덮어써지지 않게
 	admin = AdminPanel.new()
 	add_child(admin)
 	var opened := admin
@@ -1491,6 +1497,11 @@ func commas(n: int) -> String:
 		out = "," + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return ("-" if n < 0 else "") + s + out
+
+
+## 지금 쓸 카메라 줌: 관리자 패널의 런타임 줌(0이면 없음) 또는 기본값(0.90)
+func camera_zoom() -> float:
+	return float(cheat["zoom"]) if float(cheat["zoom"]) > 0.0 else float(combat["player_base"]["camera"].get("zoom", 1.0))
 
 
 func level_cap() -> int:

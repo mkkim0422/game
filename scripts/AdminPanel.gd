@@ -27,7 +27,7 @@ func build() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	box(Rect2(14, 10, 612, 340), Color(1.0, 0.45, 0.35))
-	text(root, "관리자 패널 (테스트용) — F1 / ` 닫기", Vector2(26, 16), Color(1.0, 0.6, 0.5))
+	text(root, "관리자 패널 — F1 / ` 닫기", Vector2(26, 16), Color(1.0, 0.6, 0.5))
 	for i in TABS.size():
 		_tab_b.append(button(root, TABS[i], Rect2(300 + i * 108, 14, 104, 18), set_tab.bind(i)))
 	_body = Control.new()
@@ -73,7 +73,24 @@ func refresh() -> void:
 			_page_items()
 		2:
 			_page_pets()
+	# 맨 위 세이브 보호(모든 탭 공통)
+	var g := _btn("%s 본캐 세이브 보호 (테스트 중 자동저장 일시정지)" % ("[v]" if Game.admin_save_guard else "[  ]"), 26, 36, 360, toggle_save_guard, Game.admin_save_guard)
+	g.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6) if Game.admin_save_guard else Color(1.0, 0.6, 0.5))
 	text(_body, last, Vector2(26, 330), Color(0.7, 1.0, 0.7), 590)
+
+
+func toggle_save_guard() -> void:
+	Game.admin_save_guard = not Game.admin_save_guard
+	_done("본캐 세이브 보호 %s" % ("ON — 자동저장 멈춤" if Game.admin_save_guard else "OFF — 다음 자동저장부터 지금 상태가 저장된다"))
+
+
+## 카메라 줌을 런타임으로 바꾼다(저장 안 함, 장면이 바뀌어도 이번 실행 동안 유지)
+func set_zoom(z: float) -> void:
+	Game.cheat["zoom"] = z
+	var p := _player()
+	if p != null and p.has_node("Camera"):
+		p.get_node("Camera").zoom = Vector2.ONE * z
+	_done("카메라 줌 %.2f" % z)
 
 
 func _done(msg: String) -> void:
@@ -92,7 +109,7 @@ func _btn(label: String, x: float, y: float, w: float, f: Callable, on := false)
 # ---------------------------------------------------------------- 탭 1 캐릭터 & 치트
 func _page_char() -> void:
 	text(_body, "Lv.%d  포인트 %d  골드 %s  결정 %d  %s" % [Game.level, Game.stat_points, Game.commas(Game.gold), int(Game.materials.get("broken_crystal", 0)), "전직함" if Game.advanced else "전직 전"],
-		Vector2(26, 40), Game.GOLD, 590)
+		Vector2(392, 38), Game.GOLD, 230)
 	var row := [["레벨 +1", func() -> void: level_up(1)], ["레벨 +5", func() -> void: level_up(5)], ["Lv.15 달성", func() -> void: level_up(15 - Game.level)],
 		["스탯 포인트 +10", func() -> void: give("points", 10)], ["골드 +100,000 G", func() -> void: give("gold", 100000)], ["에테르 결정 +100", func() -> void: give("crystal", 100)]]
 	for i in row.size():
@@ -109,6 +126,10 @@ func _page_char() -> void:
 		text(_body, ["이동속도 배율", "공격력 배율"][j], Vector2(26, 212 + j * 22), Color.WHITE)
 		for m in MULTS:
 			_btn("%dx" % int(m), 140 + MULTS.find(m) * 50, 210 + j * 22, 46, set_mult.bind(key, m), is_equal_approx(float(Game.cheat[key]), m))
+	text(_body, "카메라 줌", Vector2(26, 258), Color.WHITE)
+	var zs := [[0.8, "줌 0.80 (넓게)"], [0.9, "줌 0.90 (기본)"], [1.0, "줌 1.00 (원본)"]]
+	for i in zs.size():
+		_btn(zs[i][1], 140 + i * 150, 256, 144, set_zoom.bind(zs[i][0]), is_equal_approx(Game.camera_zoom(), zs[i][0]))
 
 
 func level_up(n: int) -> void:
@@ -179,7 +200,7 @@ func entries() -> Array:
 func _page_items() -> void:
 	var list := entries()
 	gen_i = posmod(gen_i, list.size())
-	text(_body, "전체 아이템 생성기", Vector2(26, 40), Game.GOLD)
+	text(_body, "전체 아이템 생성기", Vector2(392, 38), Game.GOLD)
 	var rows := [["항목", list[gen_i][1], func(s: int) -> void: gen_i += s],
 		["등급", GRADE_NAMES[gen_grade], func(s: int) -> void: gen_grade = clampi(gen_grade + s, 0, GRADE_IDS.size() - 1)],
 		["강화", "+%d" % gen_enh, func(s: int) -> void: gen_enh = clampi(gen_enh + s, 0, 15)],
@@ -290,7 +311,7 @@ func force_enhance(lv: int) -> int:
 
 # ---------------------------------------------------------------- 탭 3 펫 & 워프
 func _page_pets() -> void:
-	text(_body, "펫: %s Lv.%d · 보유 %d종" % [Game.pet_def()["name"] if Game.pet != "" else "없음", Game.pet_level(), Game.pets_owned.size()], Vector2(26, 40), Game.GOLD, 590)
+	text(_body, "펫: %s Lv.%d · 보유 %d종" % [Game.pet_def()["name"] if Game.pet != "" else "없음", Game.pet_level(), Game.pets_owned.size()], Vector2(392, 38), Game.GOLD, 230)
 	_btn("5종 펫 전체 해금", 26, 60, 170, func() -> void: _done("펫 %d종 해금" % unlock_all_pets()))
 	for i in 3:
 		var lv: int = [1, 3, 5][i]

@@ -18,12 +18,17 @@ func enabled() -> bool:
 	return Game.dev.is_empty() or Game.dev.has("save")
 
 
+## 지금 저장 파일에 써도 되는가. 관리자 패널의 '본캐 세이브 보호'가 켜져 있으면 쓰지 않는다(읽기는 그대로)
+func write_allowed() -> bool:
+	return enabled() and not Game.admin_save_guard
+
+
 func has_save() -> bool:
 	return enabled() and (FileAccess.file_exists(path()) or FileAccess.file_exists(path() + ".bak"))
 
 
 func save() -> bool:
-	if not enabled() or not Game.run.is_empty():
+	if not write_allowed() or not Game.run.is_empty():
 		return false         # 던전 한 판 도중에는 저장하지 않는다(귀환하면 저장)
 	var data := Game.to_save()
 	data["saved_at"] = Time.get_datetime_string_from_system()
