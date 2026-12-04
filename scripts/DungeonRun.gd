@@ -50,8 +50,12 @@ var _chest_open := false
 var _gold_found := 0          # 주운 동전
 var _gold_burst := 0          # 방금 연달아 주운 골드(0.35초 모아 머리 위에 한 번 띄운다)
 var _gold_burst_t := 0.0
-var pet: Pet
+var pet: Pet                  # 부대의 첫 펫(예전 코드·자가 검사용). 없으면 null
+var pets: Array = []          # 5종 전원 출격: 보유한 펫이 모두 따라와 싸운다
 var phud: PlayerHud
+var _title_l: Label
+var _keys_l: Label
+var _slot_row: HBoxContainer
 var _char_ui: CharacterUI
 var _end_lines: Array = []    # 주운 열쇠·룬·장비 상자 — 정산 화면에 적는다
 var _last_kill := Vector2.INF
@@ -200,8 +204,8 @@ func _ready() -> void:
 		add_child(_chest)
 		_solid(_chest, 7.0)
 	_build_hud()
-	pet = Pet.make(player, self)
-	player.get_parent().add_child(pet)
+	pets = Pet.squad(player, player.get_parent(), self)
+	pet = pets[0] if not pets.is_empty() else null
 	# 층 이동·워프마다 이 층의 펫은 정확히 한 마리(멈춰 둔 던전의 펫은 세지 않는다)
 	Game.test("pet_count", "%d마리" % get_tree().get_nodes_in_group("pets").filter(func(p) -> bool: return is_ancestor_of(p)).size())
 	_build_map()
@@ -1855,6 +1859,10 @@ func _clear(room: Dictionary) -> void:
 				_drop(at, {"kind": "key", "id": egg, "grade": "legendary", "label": String(eg["name"]), "burst": 1.3})
 		Game.test("lair_clear", String(_dragon["id"]))
 		Game.snap("lairdrop", 1.2)
+		if Game.run.get("arena_side", false):      # 사냥터 [비룡 둥지] 버튼으로 왔다: 처치하면 돌아가는 차원문
+			await get_tree().create_timer(1.8).timeout
+			_open_exit(room["rect"].get_center())
+			_say_banner("사냥터 귀환 차원문이 열렸습니다", Color(1.0, 0.9, 0.5), 2.2)
 	if room["kind"] == "boss":
 		_boss_box.visible = false
 		for o in _alive():      # 남은 하수인은 함께 쓰러진다
@@ -2055,7 +2063,7 @@ func _finish() -> void:
 			d.queue_free()
 	var bonus := Game.contract_reward()
 	var gain := 1.0 + bonus + Game.bless("material_gain")
-	var first := not Game.cleared.has(st["id"])
+	var first: bool = not Game.cleared.has(st["id"]) and not Game.run.get("arena_side", false)
 	var lines: Array = []     # [글, 색]
 	var names: Dictionary = Game.stages["materials"]
 	var total: Dictionary = {}
@@ -2093,7 +2101,7 @@ func _finish() -> void:
 		if ms.get("npc_rescue") != null:
 			Game.rescued[ms["npc_rescue"]] = true
 		lines.append([ms["summary"], Color(1.0, 0.9, 0.55)])
-	if not ranch:
+	if not ranch and not Game.run.get("arena_side", false):      # 사냥터에서 들른 비룡 둥지는 막 최종 보스 클리어로 치지 않는다
 		Game.cleared[st["id"]] = int(Game.cleared.get(st["id"], 0)) + 1
 	Game.test("result", "clear %s %s time %.1f hits %d power %d" % [st["id"], Game.weapon_class, _t + float(Game.run.get("time", 0.0)), int(Game.run.get("hits", 0)), Game.combat_power()])
 	var bounty_done: Array = Game.on_stage_clear() if not ranch else []
@@ -2181,6 +2189,7 @@ func _build_hud() -> void:
 	var title := Game.label("%s  %s" % [_stage_code(), st["name"]], 12, Game.GOLD)
 	title.position = Vector2(212, 5)      # 왼쪽 위는 프로필 카드(PlayerHud)
 	hud.add_child(title)
+	_title_l = title
 	_info_l = Game.label("", 12, Color(0.72, 0.9, 1.0))
 	_info_l.position = Vector2(212, 19)
 	hud.add_child(_info_l)
@@ -2213,6 +2222,7 @@ func _build_hud() -> void:
 	_refresh_bless_list()
 
 	var row := HBoxContainer.new()
+	_slot_row = row
 	row.position = Vector2(8, 318)
 	row.add_theme_constant_override("separation", 4)
 	hud.add_child(row)
@@ -2255,6 +2265,7 @@ func _build_hud() -> void:
 	var keys := Game.label("T 귀환 포탈 · Tab 지도 · C 캐릭터", 12, Color(1, 1, 1, 0.55))
 	keys.position = Vector2(8, 302)
 	hud.add_child(keys)
+	_keys_l = keys
 	phud = PlayerHud.new()
 	phud.player = player      # 프로필 카드(고양이 얼굴·체력·자원·골드)
 	phud.log_bottom = 300.0
@@ -2356,8 +2367,8 @@ func _process(delta: float) -> void:
 	if _gold_burst > 0:
 		_gold_burst_t -= delta
 		if _gold_burst_t <= 0.0:
-			player._say("+%s G" % PlayerHud.commas(_gold_burst), Game.GOLD)
-			Game.feed.emit("골드 +%s" % PlayerHud.commas(_gold_burst), Game.GOLD)
+			player._say("+%s G" % Game.big(_gold_burst), Game.GOLD)
+			Game.feed.emit("골드 +%s" % Game.big(_gold_burst), Game.GOLD)
 			_gold_burst = 0
 	_update_hud()
 	_update_lights(delta)
@@ -2558,8 +2569,8 @@ func _warp_arrive(target: String) -> void:
 		var door := (Vector2(dest["doors"][0]) + Vector2(0.5, 0.5)) * CELL
 		var inside: Vector2 = dest["rect"].get_center()
 		player.global_position = door + (inside - door).normalized() * 30.0
-	if pet != null:
-		pet.snap()
+	for pt in pets:
+		pt.snap()
 	Game.test("warp_arrived", "%s 방 %s 펫 거리 %.0f" % [target, String(dest.get("kind", "ranch")), pet.global_position.distance_to(player.global_position) if pet != null else -1.0])
 
 

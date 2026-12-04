@@ -28,8 +28,9 @@ func has_save() -> bool:
 
 
 func save() -> bool:
-	if not write_allowed() or not Game.run.is_empty():
-		return false         # 던전 한 판 도중에는 저장하지 않는다(귀환하면 저장)
+	var in_arena: bool = String(Game.run.get("stage", {}).get("mode", "")) == "arena"
+	if not write_allowed() or (not Game.run.is_empty() and not in_arena):
+		return false         # 던전 한 판 도중에는 저장하지 않는다(귀환하면 저장). 사냥터는 끝이 없는 판이라 언제든 저장한다
 	var data := Game.to_save()
 	data["saved_at"] = Time.get_datetime_string_from_system()
 	var tmp := path() + ".tmp"

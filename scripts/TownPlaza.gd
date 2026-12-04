@@ -1418,8 +1418,10 @@ func _gear_selftest() -> void:
 	await _skill_pet_map_selftest()
 	await _outfit_havoc_selftest()
 	await _sunny_ui_selftest()
-	print("TEST geartest done")
-	get_tree().quit()
+	# 마지막: 방치형 사냥터(자동 전투·5종 펫·골드 성장·보스 도전·관리자). 끝나면 사냥터 쪽에서 "geartest done"을 찍고 끝낸다
+	Game.run = {}
+	Game.dev["arenatest"] = "1"
+	Game.start_arena(0)
 
 
 ## 레벨업 스탯·수호 펫·공용 HUD·단축키 자가 검사(--geartest의 마지막)
@@ -1462,12 +1464,9 @@ func _stat_pet_selftest() -> void:
 		and is_equal_approx(Game.stat("max_mana"), 60.0) and is_equal_approx(Game.stat("skill_damage"), 0.125)
 		and Game.stat_points == 19 * per - 14 and not over,
 		"공격 ×%.3f 치명 +%.3f HP +%.0f 방어 +%.1f 마나 +%.0f" % [Game.attack() / atk0, Game.crit_chance() - crit0, Game.max_hp() - hp0, Game.armor_value() - arm0, Game.stat("max_mana")])
-	for i in 60:      # 지팡이가 없으면 하나 만든다
-		if Game.switch_class("staff"):
-			break
-		var it := Game.make_drop_item("common", 1)
-		if it["slot"] == "weapon" and it["cls"] == "staff":
-			Game.take_item(it)
+	if not Game.switch_class("staff"):      # 지팡이가 없으면 하나 만든다(무작위 드랍으로 만들면 가끔 안 나와 검사가 깨졌다)
+		Game.add_item("weapon", "common", "staff")
+		Game.switch_class("staff")
 	player.refresh_loadout()
 	_check("wis_mana_max", is_equal_approx(player._res_max(), float(player._resource()["max"]) + 60.0), "마나 최대 %.0f" % player._res_max())
 	Game.switch_class("greatsword")
@@ -1502,10 +1501,10 @@ func _stat_pet_selftest() -> void:
 		used[code] = true
 	_check("hotkey_table_unique", used.size() == 10 and InputMap.action_get_events("sprint").any(func(ev) -> bool: return ev is InputEventKey and ev.physical_keycode == KEY_SHIFT)
 		and InputMap.action_get_events("interact").any(func(ev) -> bool: return ev is InputEventKey and ev.physical_keycode == KEY_E))
-	# ⑤ 공용 HUD: 경험치 바·골드(쉼표)·스탯 버튼·로그 4줄
+	# ⑤ 공용 HUD: 경험치 바·골드(만 미만은 쉼표, 그 위는 K/M/B/T)·스탯 버튼·로그 4줄
 	Game.gold = 1234567
 	await _wait(0.8)
-	_check("hud_gold_commas", phud._gold_l.text == "1,234,567" and Game.commas(1000) == "1,000" and Game.commas(999) == "999", phud._gold_l.text)
+	_check("hud_gold_commas", phud._gold_l.text == "1.23M" and Game.big(9999) == "9,999" and Game.commas(1000) == "1,000" and Game.commas(999) == "999", phud._gold_l.text)
 	_check("hud_exp_label", phud._xp_l.text.begins_with("Lv.%d  EXP " % Game.level) and phud._stat_b.visible == (Game.stat_points > 0), phud._xp_l.text)
 	for i in 6:
 		Game.feed.emit("검사 %d" % i, Color.WHITE)

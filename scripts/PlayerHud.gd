@@ -166,7 +166,7 @@ func _update_profile() -> void:
 		var cd := maxf(0.01, float(Game.skill_def().get("cooldown", 1.0)))
 		mp_k = 1.0 if int(player.skill_charges) > 0 else clampf(1.0 - float(player.skill_cd) / cd, 0.0, 1.0)
 	_name_l.text = "Lv.%d %s" % [Game.level, "치즈냥" if Game.gender == "male" else "은빛냥"]
-	_hp_num.text = "%d/%d" % [int(player.hp), int(max_hp)]
+	_hp_num.text = "%s/%s" % [Game.big(ceilf(maxf(0.0, float(player.hp)))), Game.big(max_hp)]
 
 
 func _exit_tree() -> void:
@@ -216,7 +216,12 @@ func refresh(instant := false) -> void:
 
 func _set_gold(v: float) -> void:
 	_gold_shown = v
-	_gold_l.text = commas(int(round(v)))
+	_gold_l.text = Game.big(round(v))
+
+
+## 아레나: 하단 성장 카드가 자리를 쓰므로 [스탯 +N] 버튼을 옮긴다
+func move_stat_button(pos: Vector2) -> void:
+	_stat_b.position = pos
 
 
 func _process(delta: float) -> void:

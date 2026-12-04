@@ -140,7 +140,7 @@ func take_hit(amount: float, info: Dictionary = {}) -> float:
 
 func _popup(amount: float, crit: bool, info: Dictionary) -> void:
 	var color: Color = info.get("color", CRIT if crit else POPUP)
-	var text := str(int(round(amount)))
+	var text := Game.big(amount)      # 1,250 → 12.5K → 3.45M → 1.20B → 4.50T
 	if crit:
 		text = "Crit! " + text
 	if info.has("text"):

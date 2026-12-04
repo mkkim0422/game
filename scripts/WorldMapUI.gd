@@ -347,7 +347,10 @@ func _depart() -> void:
 		return
 	_leaving = true
 	Sfx.play("skill")
-	Game.start_run(st["id"], _chosen)
+	if st.has("mode") or Game.dev.has("oldrun"):      # 열쇠 던전은 예전처럼(--oldrun 이면 일반 스테이지도 예전 방 탐험)
+		Game.start_run(st["id"], _chosen)
+	else:      # 일반 스테이지: 방 탐험 대신 지금 사냥터 스테이지로
+		Game.start_arena()
 
 
 func _close() -> void:

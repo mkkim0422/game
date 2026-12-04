@@ -3126,6 +3126,42 @@
       "note": "Lv.1~2 아기 1.0배 · Lv.3~4 1.12배 + 빛나는 눈·원소 궤적 입자 · Lv.5 1.22배 + 황금 왕관(비룡은 원소 뿔) + 발밑 회전 오라 링 (Pet.EVOLVE와 같다)"
     }
   },
+  "idle": {
+    "note": "방치형 전투 루프(ArenaRun). 탁 트인 전장 한가운데로 몬스터가 끝없이 몰려오고, [보스 도전]으로 30초 안에 보스를 잡으면 다음 스테이지로. 스테이지 1-1~3-10(막마다 10개). 골드로 하단 5종 성장 카드를 실시간으로 올린다",
+    "arena": {
+      "per_act": 10,
+      "source_note": "n번째 스테이지(막 안 1~10)는 stages_master의 그 막 s(2n) 스테이지의 몬스터 풀·적 배율을 빌려 쓴다. 보스가 없는 스테이지는 그 막 중간 보스(s05·s10·s15)를 돌려 쓰고, 막 10번째는 막 최종 보스",
+      "enemy_growth": 1.34,
+      "damage_growth": 1.16,
+      "boss_hp_mult": 1.0,
+      "boss_damage_mult": 0.9,
+      "boss_time": 30.0,
+      "kills_to_boss": [30, 2],
+      "alive_cap": [14, 0.4],
+      "batch": 5,
+      "wave_tick": 0.8,
+      "swarm_chance": 0.3,
+      "elite_chance": 0.04,
+      "spawn_dist": [230, 330],
+      "gold_growth": 1.26,
+      "gold_per_coin": 4,
+      "boss_coins": 14,
+      "xp_per_kill_mult": 0.35,
+      "magnet_delay": 0.8,
+      "revive_time": 1.6,
+      "victory_time": 2.2,
+      "manual_hold": 1.5,
+      "skill_priority": ["greatsword", "staff", "bow"],
+      "calm_fx": {"hitstop": 0.25, "shake": 0.35, "kick": 0.4, "zoom": 0.3}
+    },
+    "upgrades": {
+      "atk": {"name": "공격력", "base_cost": 20, "cost_growth": 1.075, "growth": 1.035, "linear": 0.1},
+      "aspd": {"name": "공격속도", "base_cost": 40, "cost_growth": 1.11, "per_level": 0.02, "cap": 2.0, "skill_share": 0.5},
+      "crit": {"name": "치명확률", "base_cost": 50, "cost_growth": 1.1, "per_level": 0.005, "overflow_to_mult": 1.0},
+      "critdmg": {"name": "치명피해", "base_cost": 60, "cost_growth": 1.09, "per_level": 0.05},
+      "hp": {"name": "체력재생", "base_cost": 25, "cost_growth": 1.075, "growth": 1.03, "linear": 0.1, "regen_per_level": 0.0008, "regen_cap": 0.05}
+    }
+  },
   "field_rules": {
     "note": "우클릭 잔류 장판(용암 균열·감전 분화구)의 지속 피해는 타격 시 벼락·유성과 스킬 처치 연쇄 폭발을 일으키지 않는다. 장판은 지금 층 Fx 밑에 붙어 층을 옮기면 사라진다"
   }

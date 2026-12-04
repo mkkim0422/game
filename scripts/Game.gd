@@ -7,6 +7,8 @@ signal leveled(new_level: int)
 const TITLE := "res://scenes/Title.tscn"
 const TOWN := "res://scenes/TownPlaza.tscn"
 const DUNGEON := "res://scenes/DungeonRun.tscn"
+const ARENA := "res://scenes/ArenaRun.tscn"
+const UPG_IDS := ["atk", "aspd", "crit", "critdmg", "hp"]      # 하단 실시간 골드 성장 카드 5종
 const OPEN_FROM_START := ["a1_s01", "a1_s02", "a1_s03", "a1_s04", "a1_s05"]   # 초기 테스트용 기본 개방
 const GOLD := Color(0.93, 0.76, 0.36)
 const INK := Color(0.06, 0.06, 0.1, 0.93)      # (예전 어두운 창 바탕. panel_style이 밝은 크림으로 바꿔 그린다)
@@ -76,6 +78,15 @@ var expedition_day := 1         # 원정 일차. 던전을 클리어하고 돌�
 var supply_claimed := 0         # 지금까지 받은 일차 보급 횟수(받을 수 있는 횟수 = 일차 - 받은 횟수)
 var bounties: Array = []        # 현상수배 의뢰 3개 {type, target, need, have, limit, reward}
 var loop_phase := 0             # 자동 순환 검증(--loop)이 어디까지 갔는가
+# ---- 방치형 전투 루프(아레나): 스테이지 1-1~3-10 · 자동 사냥 · 하단 실시간 골드 성장
+var arena_stage := 0            # 지금 스테이지(0 = 1-1 … 29 = 3-10)
+var arena_best := 0             # 가장 멀리 간 스테이지
+var upgrades: Dictionary = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}   # 골드 성장 카드 레벨
+var auto_hunt := true           # [자동 사냥 ON/OFF]
+var auto_boss := false          # [보스 자동 도전 ON/OFF]
+var buy_mode := 1               # 구매 배수 1 | 10 | 0(MAX)
+var calm_fx := false            # 자동 전투 중: 역경직·흔들림·카메라 킥·줌 펀치를 약하게(Player가 매 틱 맞춘다)
+var return_arena := false       # 특수 던전(비룡 둥지·황금 목장)을 끝내면 아레나로 돌아온다
 const FACILITIES_OPEN := true   # 초기 테스트용: 대장간·용광로·룬 슬롯을 처음부터 연다(스테이지 1-1~1-5 기본 개방과 같은 취지)
 const ITEM_ICON := "res://assets/icons/items/alchemy_icon_r%d_c%d.png"
 const MATERIAL_ICON := {"scrap": [3, 0], "mana": [3, 2], "ember": [3, 3], "heart": [3, 4], "rune": [3, 1]}
@@ -230,13 +241,13 @@ func attack() -> float:
 	var w: Dictionary = combat["weapon_classes"][weapon_class]
 	return float(w["base_attack"]) * pow(float(p["aether_level"]["attack_growth_per_level"]), level - 1) \
 		* grade_mult(weapon_grade) * pow(float(p["enhancement"]["mult_per_step"]), weapon_enhance) * (1.0 + plaza_attack()) * (1.0 + gear("attack_pct")) \
-		* (1.0 + stat("attack_pct")) * float(cheat["atk"])
+		* (1.0 + stat("attack_pct")) * upg_value("atk") * float(cheat["atk"])
 
 
 func max_hp() -> float:
 	var p: Dictionary = combat["player_progression"]
 	return maxf(10.0, float(p["aether_level"]["base_max_hp"]) * pow(float(p["aether_level"]["max_hp_growth_per_level"]), level - 1) \
-		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) + bless("max_hp") + stat("max_hp"))
+		* grade_mult(armor_grade) * pow(float(p["enhancement"]["mult_per_step"]), armor_enhance) * (1.0 + gear("max_hp_pct")) * (1.0 + adv("max_hp_pct")) * upg_value("hp") + bless("max_hp") + stat("max_hp"))
 
 
 # ---------------------------------------------------------------- 전직(승급)
@@ -321,7 +332,7 @@ func set_weapon(id: String) -> void:
 
 
 ## 숫자 키 1~3: 그 직업의 무기 중 가장 좋은 것(등급 → 강화 순)으로 바꿔 든다. 가진 것이 없으면 false
-func switch_class(cls: String) -> bool:
+func switch_class(cls: String, save := true) -> bool:
 	var best: Dictionary = {}
 	for it in inventory:
 		if it["slot"] == "weapon" and it["cls"] == cls:
@@ -332,7 +343,8 @@ func switch_class(cls: String) -> bool:
 	if int(equipped["weapon"]) != int(best["uid"]):
 		equipped["weapon"] = best["uid"]
 		apply_equipped()
-		Save.save()
+		if save:      # 자동 전투의 각성기 순환은 1초에도 몇 번씩 바꾸므로 저장하지 않는다(다음 자동 저장에 실린다)
+			Save.save()
 	test("weapon_switch", item_name(best))
 	return true
 
@@ -399,20 +411,32 @@ func skill_def() -> Dictionary:
 	return s
 
 
-func skill_cooldown() -> float:
-	return float(skill_def().get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown")) * maxf(0.3, 1.0 + bless("skill_cooldown")) * (1.0 - minf(0.5, gear("skill_cdr")))
+func skill_cooldown(def: Dictionary = {}) -> float:
+	var s := def if not def.is_empty() else skill_def()
+	return float(s.get("cooldown", 6.0)) * (1.0 + cat("skill_cooldown")) * maxf(0.3, 1.0 + bless("skill_cooldown")) * (1.0 - minf(0.5, gear("skill_cdr"))) \
+		/ (1.0 + upg_value("aspd") * float(upg_def("aspd")["skill_share"]))
 
 
 func skill_max_charges() -> int:
 	return 1 + int(cat("skill_charges"))
 
 
+## 치명타 확률은 100%가 상한. 넘친 만큼은 crit_mult()에 치명타 피해로 옮겨 간다
 func crit_chance() -> float:
-	return float(combat["player_progression"]["crit"]["base_chance"]) + bless("crit_chance") + trinket_crit() + stat("crit_chance")
+	return minf(1.0, _crit_raw())
+
+
+func _crit_raw() -> float:
+	return float(combat["player_progression"]["crit"]["base_chance"]) + bless("crit_chance") + trinket_crit() + stat("crit_chance") + upg_value("crit")
+
+
+func crit_overflow() -> float:
+	return maxf(0.0, _crit_raw() - 1.0)
 
 
 func crit_mult() -> float:
-	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult") + gear("crit_mult") + adv("crit_mult")
+	return float(combat["player_progression"]["crit"]["base_mult"]) + cat("crit_mult") + gear("crit_mult") + adv("crit_mult") \
+		+ upg_value("critdmg") + crit_overflow() * float(upg_def("crit")["overflow_to_mult"])
 
 
 func element_color(element: String) -> Color:
@@ -464,6 +488,12 @@ func new_game() -> void:
 	expedition_day = 1
 	supply_claimed = 0
 	bounties = []
+	arena_stage = 0
+	arena_best = 0
+	upgrades = {"atk": 0, "aspd": 0, "crit": 0, "critdmg": 0, "hp": 0}
+	auto_hunt = true
+	auto_boss = false
+	buy_mode = 1
 	fill_bounties()
 	var st: Dictionary = alchemy()["starter"]
 	for key in st["materials"]:
@@ -962,7 +992,8 @@ func to_save() -> Dictionary:
 		"materials": materials, "runes_owned": runes_owned, "cleared": cleared, "rescued": rescued, "unlocked": unlocked,
 		"inventory": inventory, "equipped": equipped, "next_uid": _next_uid, "pity": pity, "plaza_buff": plaza_buff, "crafts": crafts,
 		"runes": {"form": rune_form, "modifier": rune_modifier, "catalyst": rune_catalyst},
-		"expedition_day": expedition_day, "supply_claimed": supply_claimed, "bounties": bounties}
+		"expedition_day": expedition_day, "supply_claimed": supply_claimed, "bounties": bounties,
+		"arena": {"stage": arena_stage, "best": arena_best, "upgrades": upgrades, "auto_hunt": auto_hunt, "auto_boss": auto_boss, "buy_mode": buy_mode}}
 
 
 ## 저장 파일 내용을 적용한다. 없는 항목은 새 게임 기본값을 그대로 둔다(버전이 올라가도 옛 저장이 깨지지 않게)
@@ -1094,6 +1125,16 @@ func from_save(d: Dictionary) -> void:
 	if not pets_owned.has(pet):
 		pet = ""
 	check_pet_unlocks()
+	if d.get("arena") is Dictionary:      # 방치형 루프 진행(예전 저장에는 없다 → 1-1·성장 0)
+		var ar: Dictionary = d["arena"]
+		arena_stage = clampi(int(ar.get("stage", 0)), 0, arena_count() - 1)
+		arena_best = clampi(int(ar.get("best", arena_stage)), arena_stage, arena_count() - 1)
+		if ar.get("upgrades") is Dictionary:
+			for k7 in upgrades:
+				upgrades[k7] = maxi(0, int(ar["upgrades"].get(k7, 0)))
+		auto_hunt = bool(ar.get("auto_hunt", true))
+		auto_boss = bool(ar.get("auto_boss", false))
+		buy_mode = int(ar.get("buy_mode", 1)) if [0, 1, 10].has(int(ar.get("buy_mode", 1))) else 1
 
 
 # ---------------------------------------------------------------- 레벨업 스탯
@@ -1152,10 +1193,12 @@ func pet_mult(id := "") -> float:
 
 
 ## 데리고 다니는 펫의 상시 보너스(황금 송아지의 magnet·drop_rate). 레벨 효율이 곱해진다
+## 5종 전원 출격: 보유한 모든 펫의 보너스를 더한다(지금은 황금 송아지만 가진다)
 func pet_bonus(key: String) -> float:
-	if pet == "" or not pets_owned.has(pet):
-		return 0.0
-	return float(pet_def().get("bonus", {}).get(key, 0.0)) * pet_mult()
+	var total := 0.0
+	for id in pets_owned:
+		total += float(pet_def(id).get("bonus", {}).get(key, 0.0)) * pet_mult(id)
+	return total
 
 
 func unlock_pet(id: String) -> bool:
@@ -1469,6 +1512,11 @@ func start_ranch(free := false) -> bool:
 func end_run() -> void:
 	run = {}
 	Save.save()
+	if return_arena:      # 아레나 상단 버튼으로 들어간 특수 던전: 끝나면 사냥터로 돌아온다
+		return_arena = false
+		test("returned_to_arena")
+		start_arena()
+		return
 	test("returned_to_town")
 	goto(TOWN)
 	if dev.has("untiltown"):
@@ -1581,6 +1629,10 @@ func type_name(st: Dictionary) -> String:
 
 # ---------------------------------------------------------------- 타격감
 func hitstop(seconds := 0.04) -> void:
+	if calm_fx:      # 자동 전투: 역경직을 최소로(어지럼 방지)
+		seconds *= float(idle_cfg()["arena"]["calm_fx"]["hitstop"])
+		if seconds < 0.012:
+			return
 	if Engine.time_scale < base_time_scale:
 		return
 	Engine.time_scale = 0.05 * base_time_scale
@@ -1593,11 +1645,15 @@ func add_shake(amount: float, ui := false) -> void:
 	if not ui:
 		var c: Dictionary = combat["player_base"]["camera"]
 		amount = clampf(amount, float(c["min"]), float(c["max"]))
+		if calm_fx:
+			amount *= float(idle_cfg()["arena"]["calm_fx"]["shake"])
 	shake = maxf(shake, amount)
 	shake_from = shake
 
 
 func add_kick(v: Vector2) -> void:
+	if calm_fx:
+		v *= float(idle_cfg()["arena"]["calm_fx"]["kick"])
 	if v.length() > kick.length():
 		kick = v
 
@@ -1866,6 +1922,8 @@ func _read_dev_args() -> void:
 			start_ranch.call_deferred()
 		else:
 			start_run.call_deferred(dev["run"], chosen)
+	if dev.has("arena"):    # --arena 또는 --arena=12 : 사냥터(그 스테이지)로 바로 들어간다. --arenatest 면 사냥터 자가 검사
+		start_arena.call_deferred(int(dev["arena"]) - 1 if String(dev["arena"]).is_valid_int() and dev["arena"] != "1" else (0 if dev["arena"] == "1" else -1))
 	if dev.has("press"):
 		for action in dev["press"].split(","):
 			Input.action_press(action)
@@ -2279,3 +2337,196 @@ func storm_act() -> int:
 
 func storm_bonus(act_index: int) -> float:
 	return float(expedition()["storm"]["drop_bonus"]) if act_index == storm_act() else 0.0
+
+
+# ---------------------------------------------------------------- 방치형 전투 루프(아레나)
+func idle_cfg() -> Dictionary:
+	return combat["idle"]
+
+
+func arena_count() -> int:
+	return stages["acts"].size() * int(idle_cfg()["arena"]["per_act"])
+
+
+## "1-3" 같은 스테이지 번호
+func arena_code(i := -1) -> String:
+	var n := arena_stage if i < 0 else i
+	var per := int(idle_cfg()["arena"]["per_act"])
+	return "%d-%d" % [n / per + 1, n % per + 1]
+
+
+## n번째 아레나 스테이지 사전. 그 막 s(2k) 스테이지의 몬스터 풀·배율을 빌리고, 적·보스는 스테이지가 오를수록 지수로 세진다
+func arena_stage_def(i := -1) -> Dictionary:
+	var ic: Dictionary = idle_cfg()["arena"]
+	var per := int(ic["per_act"])
+	var n := clampi(arena_stage if i < 0 else i, 0, arena_count() - 1)
+	var a: Dictionary = stages["acts"][n / per]
+	var ids: Array = a["stages"]
+	var k := n % per
+	var src := stage(String(ids[mini(ids.size() - 1, (k + 1) * 2 - 1)]))
+	var st: Dictionary = src.duplicate(true)
+	for key in ["milestone", "first_clear_bonus", "reward", "requires", "entry_cost", "boss"]:
+		st.erase(key)
+	st["mode"] = "arena"
+	st["arena"] = n
+	st["id"] = "arena_%d" % n
+	st["name"] = String(a["name"])
+	var hp_g := pow(float(ic["enemy_growth"]), n)
+	var dmg_g := pow(float(ic["damage_growth"]), n)
+	st["enemy_scale"] = {"hp": float(src["enemy_scale"]["hp"]) * hp_g, "damage": float(src["enemy_scale"]["damage"]) * dmg_g}
+	# 보스: 막 10번째는 막 최종 보스, 나머지는 그 막 중간 보스(s05·s10·s15)를 돌려 쓴다. 체력·피해는 이 깊이의 기대 보스 수치(floor3_boss)
+	var boss_src: Dictionary = stage(String(ids[-1]))
+	if k < per - 1:
+		var mids: Array = []
+		for id in ids:
+			var s2 := stage(String(id))
+			if s2.has("boss") and String(s2["boss"].get("kind", "")) == "mid_boss":
+				mids.append(s2)
+		if not mids.is_empty():
+			boss_src = mids[k % mids.size()]
+	var b: Dictionary = boss_src["boss"].duplicate(true)
+	var fb: Dictionary = src.get("floor3_boss", {"hp": b["hp"], "damage": b["damage"]})
+	b["hp"] = float(fb["hp"]) * hp_g * float(ic["boss_hp_mult"])
+	b["damage"] = float(fb["damage"]) * dmg_g * float(ic["boss_damage_mult"])
+	b["count"] = 1
+	st["boss"] = b
+	return st
+
+
+## 지금(또는 i번) 스테이지의 아레나로 들어간다
+func start_arena(i := -1) -> void:
+	if i >= 0:
+		arena_stage = clampi(i, 0, arena_count() - 1)
+	drop_parked()
+	return_arena = false
+	if not dev.has("run"):
+		apply_equipped()
+	run = {"stage": arena_stage_def(), "contracts": [], "blessings": {}, "stat": {}, "kills": 0, "picks_left": 0, "revive_used": false,
+		"seed": randi(), "plaza_buff": false, "floor": 1, "buffs": {}, "bonus_kills": 0, "time": 0.0}
+	test("arena_enter", arena_code())
+	goto(ARENA)
+
+
+## 큰 숫자 축약: 1,250 → 12.5K → 3.45M → 1.20B → 4.50T (만 미만은 쉼표)
+func big(v: float) -> String:
+	var a := absf(v)
+	var sign := "-" if v < 0.0 else ""
+	if a < 10000.0:
+		return sign + commas(int(round(a)))
+	var units := ["K", "M", "B", "T", "Qa", "Qi", "Sx"]
+	var i := -1
+	while a >= 1000.0 and i < units.size() - 1:
+		a /= 1000.0
+		i += 1
+	var txt := ("%.2f" % a) if a < 10.0 else (("%.1f" % a) if a < 100.0 else str(int(a)))
+	return sign + txt + String(units[i])
+
+
+func upg_def(id: String) -> Dictionary:
+	return idle_cfg()["upgrades"][id]
+
+
+func upg_level(id: String) -> int:
+	return int(upgrades.get(id, 0))
+
+
+## 성장 카드 하나의 효과. atk·hp는 곱하는 배율(1이 기본), aspd·crit·critdmg는 더하는 값
+func upg_value(id: String, lv := -1) -> float:
+	if combat.is_empty() or not combat.has("idle"):
+		return 1.0 if id == "atk" or id == "hp" else 0.0
+	var d := upg_def(id)
+	var l := upg_level(id) if lv < 0 else lv
+	match id:
+		"atk", "hp":
+			return pow(float(d["growth"]), l) * (1.0 + float(d["linear"]) * l)
+		"aspd":
+			return minf(float(d["cap"]), float(d["per_level"]) * l)
+	return float(d["per_level"]) * l
+
+
+## 체력 카드의 초당 자연 회복(최대 체력 대비)
+func upg_regen() -> float:
+	var d := upg_def("hp")
+	return minf(float(d["regen_cap"]), float(d["regen_per_level"]) * upg_level("hp"))
+
+
+## 더 올릴 수 없는가(공격 속도는 상한이 있다)
+func upg_maxed(id: String) -> bool:
+	return id == "aspd" and upg_value("aspd") >= float(upg_def("aspd")["cap"]) - 0.0001
+
+
+## lv → lv+1 비용. 64비트 정수를 넘을 만큼 커지면 INF(살 수 없음)
+func upg_cost(id: String, lv := -1) -> float:
+	var d := upg_def(id)
+	var c := float(d["base_cost"]) * pow(float(d["cost_growth"]), upg_level(id) if lv < 0 else lv)
+	return c if c < 9.0e18 else INF
+
+
+## 지금 배수(1·10·MAX)로 누르면 몇 레벨을 얼마에 사는가. [레벨 수, 총비용]. MAX는 가진 골드로 살 수 있는 만큼(한 번에 최대 5000)
+func upg_plan(id: String, mode := -1) -> Array:
+	var m := buy_mode if mode < 0 else mode
+	var want := 5000 if m == 0 else m
+	var lv := upg_level(id)
+	var n := 0
+	var total := 0.0
+	var cap_lv := 1 << 30
+	if id == "aspd":
+		cap_lv = int(ceil(float(upg_def("aspd")["cap"]) / float(upg_def("aspd")["per_level"])))
+	while n < want and lv + n < cap_lv:
+		var c := upg_cost(id, lv + n)
+		if total + c > float(gold):
+			break
+		total += c
+		n += 1
+	return [n, total]
+
+
+## 산다. 산 레벨 수(골드가 모자라면 0)
+func upg_buy(id: String, mode := -1) -> int:
+	var plan := upg_plan(id, mode)
+	var n := int(plan[0])
+	if n <= 0:
+		return 0
+	gold -= int(ceil(float(plan[1])))
+	upgrades[id] = upg_level(id) + n
+	test("upgrade_buy", "%s +%d → Lv.%d (골드 %s)" % [id, n, upg_level(id), big(gold)])
+	return n
+
+
+## 카드에 적는 효과 한 줄
+func upg_text(id: String) -> String:
+	match id:
+		"atk":
+			return "피해 ×%s" % big_mult(upg_value("atk"))
+		"aspd":
+			return "공속 +%d%%" % int(round(upg_value("aspd") * 100.0))
+		"crit":
+			return ("확률 %d%%" % int(round(crit_chance() * 100.0))) + (" +%d%%" % int(round(crit_overflow() * 100.0)) if crit_overflow() > 0.0 else "")
+		"critdmg":
+			return "배율 ×%s" % big_mult(crit_mult())
+		"hp":
+			return "×%s 재생%.1f%%" % [big_mult(upg_value("hp")), upg_regen() * 100.0]
+	return ""
+
+
+func big_mult(v: float) -> String:
+	return ("%.2f" % v) if v < 10.0 else (("%.1f" % v) if v < 100.0 else big(v))
+
+
+## --sidetest: 사냥터 상단 [비룡 둥지]/[황금 목장] → 특수 던전 → 끝(end_run) → 사냥터로 돌아오는지
+func side_test(which: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	var ar := get_tree().current_scene
+	if which == "ranch":
+		ar.enter_ranch()
+	else:
+		ar.enter_lair()
+	await get_tree().create_timer(4.0).timeout
+	var dg := get_tree().current_scene
+	var ok := dg != null and dg.has_method("spawn_swarm") and not dg.has_method("challenge") and bool(run.get("arena_side", false))
+	print("TEST check %s side_enter %s (%s)" % ["PASS" if ok else "FAIL", which, dg.name if dg != null else "없음"])
+	end_run()
+	await get_tree().create_timer(2.0).timeout
+	var back := get_tree().current_scene
+	print("TEST check %s side_return %s" % ["PASS" if back != null and back.has_method("challenge") else "FAIL", back.name if back != null else "없음"])
+	get_tree().quit()

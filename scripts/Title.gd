@@ -184,7 +184,7 @@ func _begin() -> void:
 	if not Game.dev.is_empty():
 		Game._read_dev_args_again()
 	Save.save()
-	Game.goto(Game.TOWN)
+	Game.start_arena(0)      # 새 게임: 1-1 사냥터에서 바로 시작(마을은 사냥터 [마을로] 버튼)
 
 
 func _continue() -> void:
@@ -196,7 +196,7 @@ func _continue() -> void:
 		_hint.text = "저장을 읽지 못했습니다"
 		_starting = false
 		return
-	Game.goto(Game.TOWN)
+	Game.start_arena()      # 이어하기: 마지막 스테이지 사냥터로
 
 
 ## 둥근 베벨 버튼: 주 버튼은 로열 블루 + 크림 글씨, 나머지는 크림 + 남색 글씨

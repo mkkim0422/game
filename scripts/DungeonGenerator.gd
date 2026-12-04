@@ -38,6 +38,8 @@ static func generate(st: Dictionary, seed_value: int) -> Dictionary:
 		kinds.append("boss" if st.has("boss") else "reward")
 	if st.get("mode", "") == "ranch":      # 비밀 목장: 탁 트인 큰 방 하나
 		kinds = ["ranch"]
+	if st.get("mode", "") == "arena":      # 방치형 사냥터: 장애물 없는 넓은 전장 하나
+		kinds = ["arena"]
 
 	var cells: Dictionary = {}
 	var corridor: Dictionary = {}
@@ -156,6 +158,8 @@ static func _room_size(kind: String, rng: RandomNumberGenerator) -> Vector2i:
 			return Vector2i(10, 8)        # 보스 방의 1.5배쯤 되는 투기장
 		"ranch":
 			return Vector2i(16, 11)
+		"arena":
+			return Vector2i(14, 10)
 		"boss":
 			return Vector2i(8, 6)
 		"trap":

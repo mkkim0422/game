@@ -126,6 +126,12 @@ var _loadout_cls := ""
 var test_aim := Vector2.INF  # 자가 검사용 조준점(INF면 마우스)
 var skill_casts := 0          # 우클릭을 실제로 쓴 횟수(자가 검사용)
 var _skill_buf := 0.0        # 우클릭 선입력(0.12초): 잠금·쿨타임이 곧 끝나면 그때 나간다
+# ---- 자동 전투(아레나)
+var auto_battle := false     # 아레나 [자동 사냥 ON]: auto_move로 걷고, 적이 가까우면 기본 공격·각성기를 알아서 쓴다
+var manual_t := 0.0          # 방향키·클릭을 누르면 1.5초 동안 수동 조작이 우선한다
+var auto_dash := false       # 자동 전투가 한 번 대시를 부탁한다(쓰면 꺼진다)
+var forced_move := Vector2.ZERO   # 보스 돌파 연출: 이 방향으로 질주(입력·자동보다 앞선다)
+var _cls_cd: Dictionary = {}  # 무기 계열마다 우클릭 쿨타임 [남은 쿨, 충전 수, 기록한 시각] — 무기를 바꿔도 각자 돈다
 static var _shadow_img: Texture2D
 
 
@@ -218,6 +224,8 @@ func _cast_alive(gen: int) -> bool:
 
 ## 카메라 줌 펀치: 지금 줌(0.80/0.90/1.00 무엇이든)에 대한 상대값 k만큼 당겼다가 돌아온다
 func zoom_punch(k: float, time: float) -> void:
+	if Game.calm_fx:      # 자동 전투: 줌 펀치를 부드럽게
+		k *= float(Game.idle_cfg()["arena"]["calm_fx"]["zoom"])
 	var cam := get_node_or_null("Camera")
 	if cam != null and cam.has_method("punch"):
 		cam.punch(k, time)
@@ -251,6 +259,7 @@ func _apply_dye() -> void:
 func refresh_loadout() -> void:
 	if _loadout_cls != "" and _loadout_cls != Game.weapon_class:
 		cancel_cast()      # 시전 중 무기 교체(1~3): 남은 단계를 버리고 땅으로
+		_swap_skill_cd(_loadout_cls, Game.weapon_class)
 	_loadout_cls = Game.weapon_class
 	var tex := Game.weapon_icon()
 	weapon_spr.texture = tex
@@ -312,14 +321,27 @@ func refresh_wardrobe() -> void:
 
 
 # ---------------------------------------------------------------- 매 프레임
+## 지금 자동 전투가 조종하는가(--autoplay 봇, 또는 아레나 자동 사냥 중 수동 입력이 없을 때)
+func ai_on() -> bool:
+	return Game.dev.has("autoplay") or (auto_battle and manual_t <= 0.0)
+
+
 func _physics_process(delta: float) -> void:
 	_tick(delta)
-	_update_aim()
 	var input := Vector2.ZERO
+	manual_t = maxf(0.0, manual_t - delta)
 	if can_move and not dead:
 		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		if Game.dev.has("autoplay") and input == Vector2.ZERO:
+		if auto_battle and (input != Vector2.ZERO or Input.is_action_pressed("attack") or Input.is_action_pressed("skill") or Input.is_action_pressed("dash")):
+			if manual_t <= 0.0:
+				Game.test("manual_override", "수동 %.1f초" % float(Game.idle_cfg()["arena"]["manual_hold"]))
+			manual_t = float(Game.idle_cfg()["arena"]["manual_hold"])      # 수동 입력 우선: 손을 떼고 1.5초 뒤 자동으로
+		if ai_on() and input == Vector2.ZERO:
 			input = auto_move
+		if forced_move != Vector2.ZERO:
+			input = forced_move
+	Game.calm_fx = auto_battle and ai_on()
+	_update_aim()
 
 	var pushing := false
 	if _dash_t > 0.0:
@@ -356,10 +378,11 @@ func _physics_process(delta: float) -> void:
 	cam_lag = cam_lag.lerp(Vector2.ZERO, 1.0 - exp(-float(camc["lunge_catchup"]) * delta))
 
 	if can_move and not dead:
-		var auto := Game.dev.has("autoplay")
+		var auto := ai_on()
 		if auto:
 			_auto_t += delta
-		if Input.is_action_just_pressed("dash") or (auto and Game.dev.has("dash") and fmod(_auto_t, 1.5) < delta):
+		if Input.is_action_just_pressed("dash") or (auto and Game.dev.has("dash") and fmod(_auto_t, 1.5) < delta) or (auto and auto_dash and dash_cd <= 0.0):
+			auto_dash = false
 			_dash(input)
 		if (Input.is_action_pressed("attack") or (auto and not Game.dev.has("noattack") and _nearest_enemy(center(), 230.0) != null)) and _atk_cd <= 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0:
 			_basic()
@@ -370,7 +393,7 @@ func _physics_process(delta: float) -> void:
 		if _skill_buf > 0.0 and _skill_lock <= 0.0 and _dash_t <= 0.0 and skill_charges > 0:
 			_skill_buf = 0.0
 			press = true
-		if press or (auto and Game.dev.has("skill") and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0 and _nearest_enemy(center(), 210.0) != null):      # 봇은 적이 가까이 있을 때만 쓴다
+		if press or (auto and (Game.dev.has("skill") or auto_battle) and _auto_t > 0.5 and skill_charges > 0 and _skill_lock <= 0.0 and _nearest_enemy(center(), 210.0) != null):      # 봇은 적이 가까이 있을 때만 쓴다
 			_skill()
 
 	_update_visual(delta, input)
@@ -396,6 +419,8 @@ func _tick(delta: float) -> void:
 	if Game.cheat["no_cd"]:
 		skill_charges = Game.skill_max_charges()
 		skill_cd = 0.0
+	if not dead and Game.upg_regen() > 0.0 and hp < Game.max_hp():      # 체력·재생 카드: 초당 자연 회복
+		hp = minf(Game.max_hp(), hp + Game.max_hp() * Game.upg_regen() * delta)
 	_proc_cd = maxf(0.0, _proc_cd - delta)
 	_callout_t = maxf(0.0, _callout_t - delta)
 	_atk_cd = maxf(0.0, _atk_cd - delta)
@@ -476,7 +501,7 @@ func _biome_id() -> int:
 
 
 func _attack_speed() -> float:
-	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed") + Game.potion("attack_speed") + Game.stat("attack_speed")
+	var s := 1.0 + Game.bless("attack_speed") + Game.gear("attack_speed") + Game.potion("attack_speed") + Game.stat("attack_speed") + Game.upg_value("aspd")
 	if Game.buff("frenzy"):
 		s += float(Game.combat["gear"]["shrines"]["frenzy"]["attack_speed"])
 	if hp <= Game.max_hp() * 0.3:
@@ -488,7 +513,7 @@ func _attack_speed() -> float:
 
 func _update_aim() -> void:
 	var target := get_global_mouse_position() if test_aim == Vector2.INF else test_aim
-	if Game.dev.has("autoplay") and test_aim == Vector2.INF:
+	if ai_on() and test_aim == Vector2.INF:
 		var e := _nearest_enemy(center(), 400.0)
 		if e != null:
 			target = e.center()
@@ -1556,7 +1581,7 @@ func _skill() -> void:
 
 func _mouse_point(max_range: float) -> Vector2:
 	var target := get_global_mouse_position() if test_aim == Vector2.INF else test_aim
-	if Game.dev.has("autoplay") and test_aim == Vector2.INF:
+	if ai_on() and test_aim == Vector2.INF:
 		var e := _nearest_enemy(center(), 400.0)
 		if e != null:
 			target = e.global_position
@@ -2173,6 +2198,47 @@ func _tick_flames(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- 회복·피격·사망
+## 무기를 바꿀 때 우클릭 쿨타임을 계열마다 따로 보관하고 꺼낸다. 처음 드는 계열은 바로 쓸 수 있다
+func _swap_skill_cd(from_cls: String, to_cls: String) -> void:
+	_cls_cd[from_cls] = [skill_cd, skill_charges, _t_alive]
+	var mx := Game.skill_max_charges()
+	if not _cls_cd.has(to_cls):
+		skill_charges = mx
+		skill_cd = 0.0
+		return
+	var e: Array = _cls_cd[to_cls]
+	var left := float(e[0]) - (_t_alive - float(e[2]))
+	var ch := int(e[1])
+	while ch < mx and left <= 0.0:
+		ch += 1
+		left = left + Game.skill_cooldown() if ch < mx else 0.0
+	skill_charges = mini(ch, mx)
+	skill_cd = maxf(0.0, left) if skill_charges < mx else 0.0
+
+
+## 그 계열의 우클릭을 지금 쓸 수 있는가(든 무기는 지금 충전, 안 든 무기는 보관한 쿨타임으로)
+func skill_ready(cls: String) -> bool:
+	if cls == Game.weapon_class:
+		return skill_charges > 0
+	if not _cls_cd.has(cls):
+		return true
+	var e: Array = _cls_cd[cls]
+	return int(e[1]) > 0 or float(e[0]) - (_t_alive - float(e[2])) <= 0.0
+
+
+## 아레나: 쓰러진 자리에서 체력을 가득 채우고 일어난다(페널티 없음)
+func revive() -> void:
+	dead = false
+	hp = Game.max_hp()
+	shield = 0.0
+	pivot.visible = true
+	spr.rotation = 0.0
+	spr.modulate = Color.WHITE
+	_invuln = 1.5
+	reset_z()
+	Game.test("player_revive", "")
+
+
 func heal(amount: float, show := true) -> void:
 	if dead:
 		return

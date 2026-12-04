@@ -10,6 +10,8 @@ const MAGNET_DELAY := 0.35
 const MAGNET_RANGE := 72.0
 const GRAVITY := 900.0
 const CHEST := preload("res://assets/tiles/biome_prop_r1_c2.png")
+## 아레나 자석: 0 이상이면 떨어지고 이 시간(초)이 지난 모든 전리품(장비 포함)이 거리와 상관없이 쾌속으로 날아온다. ArenaRun이 켜고 끈다
+static var auto_magnet := -1.0
 
 var kind := "gold"
 var id := ""
@@ -32,6 +34,8 @@ var _t := 0.0
 var _tex: Texture2D
 var _done := false
 var _bounced := false
+var _age := 0.0               # 떨어진 뒤 흐른 시간(아레나 자석)
+var _fast := false
 
 
 static func spawn(parent: Node, pos: Vector2, p: Dictionary) -> FieldDrop:
@@ -97,6 +101,7 @@ func pull_all() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_age += delta
 	queue_redraw()
 	if _done:
 		return
@@ -126,8 +131,11 @@ func _process(delta: float) -> void:
 	var to := target.global_position - global_position
 	if _landed >= MAGNET_DELAY and (_all or to.length() <= (22.0 if heavy() else MAGNET_RANGE * (1.0 + Game.pet_bonus("magnet")))):
 		_pull = true
+	if auto_magnet >= 0.0 and _age >= auto_magnet:
+		_pull = true
+		_fast = true
 	if _pull:
-		_speed = minf(_speed + 1100.0 * delta, 640.0)
+		_speed = minf(_speed + (2600.0 if _fast else 1100.0) * delta, 1200.0 if _fast else 640.0)
 		global_position += to.normalized() * minf(_speed * delta, to.length())
 		_z = lerpf(_z, 10.0, minf(1.0, delta * 8.0))       # 빨려 갈 때는 살짝 떠서 손으로 들어온다
 		if to.length() < 9.0:

@@ -81,6 +81,7 @@ static var _frame_cache: Dictionary = {}  # "id" -> {anim: [Texture2D]}
 
 var player: Node2D
 var dungeon: Node = null       # 던전(DungeonRun)이면 싸운다. 마을이면 따라다니기만 한다
+var fixed := ""                # 전원 출격 부대의 한 자리: 이 종류로 고정(Game.pet과 상관없다). 비어 있으면 예전처럼 Game.pet을 따른다
 var kind := ""
 var level := 0
 var _body: Node2D              # 높이(z)만큼 위로 올라가는 몸
@@ -233,11 +234,30 @@ static func eyes(id: String) -> Array:
 	return out
 
 
-static func make(owner_player: Node2D, dungeon_node: Node = null) -> Pet:
+static func make(owner_player: Node2D, dungeon_node: Node = null, kind_id := "") -> Pet:
 	var p := Pet.new()
 	p.player = owner_player
 	p.dungeon = dungeon_node
+	p.fixed = kind_id
 	return p
+
+
+## 5종 전원 동시 출격: 보유한 펫을 전부 만들어 parent에 붙인다(순서: 강아지·송아지·요정·붉은 비룡·푸른 비룡). 하나도 없으면 빈 배열
+static func squad(owner_player: Node2D, parent: Node, dungeon_node: Node = null) -> Array:
+	var out: Array = []
+	for id in Game.combat["pets"]["order"]:
+		if Game.pets_owned.has(id):
+			var p := make(owner_player, dungeon_node, String(id))
+			parent.add_child(p)
+			out.append(p)
+	Game.test("pet_squad", "%d마리 %s" % [out.size(), ",".join(out.map(func(q) -> String: return q.kind))])
+	return out
+
+
+func _want() -> String:
+	if fixed != "":
+		return fixed if Game.pets_owned.has(fixed) else ""
+	return Game.pet
 
 
 func _ready() -> void:
@@ -291,15 +311,22 @@ func stage() -> int:
 	return 3 if lv >= 5 else (2 if lv >= 3 else 1)
 
 
-## 주인 옆 자리. 지상형은 주인이 바라보는 반대쪽 뒤, 요정은 8자 부유, 비룡은 주인 주위 선회
+## 주인 옆 자리. 지상형은 주인이 바라보는 반대쪽 뒤, 요정은 8자 부유, 비룡은 주인 주위 선회.
+## 전원 출격 대형: 강아지는 뒤 왼쪽, 송아지는 뒤 오른쪽(조금 아래), 요정은 머리 위, 두 비룡은 서로 반대편에서 선회
 func home() -> Vector2:
 	var side := 1.0 if player.get("facing_left") == true else -1.0
 	match kind:
 		"fairy":
+			if fixed != "":
+				return player.global_position + Vector2(sin(_t * 1.6) * 16.0, -30.0 + sin(_t * 3.2) * 5.0)
 			return player.global_position + Vector2(side * 18.0 + sin(_t * 1.6) * 14.0, -6.0 + sin(_t * 3.2) * 5.0)
 		"drake_red", "drake_blue":
-			var a := _t * 1.5
-			return player.global_position + Vector2(cos(a) * 30.0, -4.0 + sin(a) * 12.0)
+			var a := _t * 1.5 + (PI if kind == "drake_blue" and fixed != "" else 0.0)
+			var r := 38.0 if fixed != "" else 30.0
+			return player.global_position + Vector2(cos(a) * r, -4.0 + sin(a) * 14.0)
+		"calf":
+			if fixed != "":
+				return player.global_position + Vector2(-side * float(cfg()["follow_dist"]), 12.0)
 	return player.global_position + Vector2(side * float(cfg()["follow_dist"]), 2.0)
 
 
@@ -317,7 +344,7 @@ func snap() -> void:
 
 
 func _refresh() -> void:
-	kind = Game.pet
+	kind = _want()
 	visible = kind != ""
 	if kind == "":
 		return
@@ -336,7 +363,7 @@ func _set_state(s: String) -> void:
 
 
 func _process(delta: float) -> void:
-	if kind != Game.pet or (kind != "" and level != Game.pet_level(kind)):
+	if kind != _want() or (kind != "" and level != Game.pet_level(kind)):
 		_refresh()
 		snap()
 	if kind == "" or player == null or not is_instance_valid(player):

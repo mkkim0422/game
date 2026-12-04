@@ -3,9 +3,9 @@ extends UiPanel
 ## 관리자(테스트) 패널. 마을·던전 어디서든 F1 또는 ` 키로 열고 닫는다(Game._input). 열려 있는 동안 입력은 뒤로 새지 않는다(UiPanel).
 ## 치트 토글·배율은 Game.cheat(런타임 전용, 저장 안 함)에만 쓴다 → 끄면 원래 능력치로 돌아오고 세이브는 오염되지 않는다.
 ## 레벨·골드·아이템 지급, 강제 강화, 전직, 펫 해금은 실제로 바뀌는 '지급'이다(테스트용).
-##   탭 1 캐릭터 & 치트 · 탭 2 아이템 & 강화 · 탭 3 펫 & 던전 워프
+##   탭 1 캐릭터 & 치트 · 탭 2 아이템 & 강화 · 탭 3 펫 & 던전 워프 · 탭 4 사냥터 스테이지(1-1~3-10 이동·보스 소환·성장 카드)
 
-const TABS := ["캐릭터 & 치트", "아이템 & 강화", "펫 & 워프"]
+const TABS := ["캐릭터 & 치트", "아이템 & 강화", "펫 & 워프", "스테이지"]
 const GRADE_IDS := ["common", "uncommon", "rare", "legendary", "unique", "mythic"]
 const GRADE_NAMES := ["일반", "고급", "희귀", "전설", "고유", "신화"]
 const MULTS := [1.0, 2.0, 5.0]
@@ -29,7 +29,7 @@ func build() -> void:
 	box(Rect2(14, 10, 612, 340), Color(1.0, 0.45, 0.35))
 	text(root, "관리자 패널 — F1 / ` 닫기", Vector2(26, 16), Color(1.0, 0.6, 0.5))
 	for i in TABS.size():
-		_tab_b.append(button(root, TABS[i], Rect2(300 + i * 108, 14, 104, 18), set_tab.bind(i)))
+		_tab_b.append(button(root, TABS[i], Rect2(230 + i * 98, 14, 94, 18), set_tab.bind(i)))
 	_body = Control.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_body)
@@ -73,6 +73,8 @@ func refresh() -> void:
 			_page_items()
 		2:
 			_page_pets()
+		3:
+			_page_stage()
 	# 맨 위 세이브 보호(모든 탭 공통)
 	var g := _btn("%s 본캐 세이브 보호 (테스트 중 자동저장 일시정지)" % ("[v]" if Game.admin_save_guard else "[  ]"), 26, 36, 360, toggle_save_guard, Game.admin_save_guard)
 	g.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6) if Game.admin_save_guard else Color(1.0, 0.6, 0.5))
@@ -319,7 +321,7 @@ func _page_pets() -> void:
 	_btn("5종 펫 전체 해금", 26, 60, 170, func() -> void: _done("펫 %d종 해금" % unlock_all_pets()))
 	for i in 3:
 		var lv: int = [1, 3, 5][i]
-		_btn("동행 펫 Lv.%d" % lv, 204 + i * 104, 60, 100, func() -> void: _done("동행 펫 레벨 → %d" % set_pet_level(lv)))
+		_btn("전체 펫 Lv.%d" % lv, 204 + i * 104, 60, 100, func() -> void: _done("보유 펫 전체 레벨 → %d" % set_pet_level(lv)))
 	text(_body, "스테이지 즉시 이동", Vector2(26, 92), Game.GOLD)
 	for a in 3:
 		_btn("%d막" % (a + 1), 160 + a * 54, 90, 50, func() -> void:
@@ -399,11 +401,13 @@ func unlock_all_pets() -> int:
 	return Game.pets_owned.size()
 
 
+## 5종 전원 출격이라 보유한 모든 펫의 레벨을 맞춘다
 func set_pet_level(lv: int) -> int:
-	if Game.pet == "":
+	if Game.pets_owned.is_empty():
 		return 0
-	Game.pets_owned[Game.pet] = clampi(lv, 1, int(Game.combat["pets"]["max_level"]))
-	return Game.pet_level()
+	for id in Game.pets_owned:
+		Game.pets_owned[id] = clampi(lv, 1, int(Game.combat["pets"]["max_level"]))
+	return Game.pet_level(Game.pets_owned.keys()[0])
 
 
 func warp(act_n: int, target: String) -> void:
@@ -442,6 +446,94 @@ func summon_swarm(count: int) -> int:
 		var m: Monster = dg.spawn_swarm(String(pool[i % pool.size()]), at, room)
 		m.awake = true
 	return count
+
+
+# ---------------------------------------------------------------- 탭 4 사냥터 스테이지
+func _page_stage() -> void:
+	text(_body, "지금 %s · 최고 %s · 골드 %s" % [Game.arena_code(), Game.arena_code(Game.arena_best), Game.big(Game.gold)], Vector2(392, 38), Game.GOLD, 230)
+	text(_body, "스테이지 즉시 이동 (사냥터로 바로 들어간다)", Vector2(26, 60), Game.GOLD)
+	var per := int(Game.idle_cfg()["arena"]["per_act"])
+	for i in Game.arena_count():
+		var a := i / per
+		_btn(Game.arena_code(i), 26 + (i % per) * 58, 80 + a * 22, 54, goto_stage.bind(i), i == Game.arena_stage)
+	text(_body, "보스 · 성장", Vector2(26, 152), Game.GOLD)
+	_btn("스테이지 보스 즉시 소환", 26, 172, 290, func() -> void: _done(summon_stage_boss()))
+	_btn("하단 골드 업그레이드 5종 +100레벨", 322, 172, 290, func() -> void: _done("성장 카드 5종 +100 (합계 +%d레벨)" % upgrade_all(100)))
+	_btn("성장 카드 레벨 초기화", 26, 194, 290, func() -> void: _done(reset_upgrades()))
+	_btn("골드 +1.00B", 322, 194, 290, func() -> void:
+		Game.gold += 1000000000
+		_done("골드 +1.00B → %s" % Game.big(Game.gold)))
+	_btn("%s  자동 사냥" % ("ON " if Game.auto_hunt else "OFF"), 26, 216, 290, func() -> void: _toggle_arena("hunt"), Game.auto_hunt)
+	_btn("%s  보스 자동 도전" % ("ON " if Game.auto_boss else "OFF"), 322, 216, 290, func() -> void: _toggle_arena("boss"), Game.auto_boss)
+	for i in Game.UPG_IDS.size():
+		var id: String = Game.UPG_IDS[i]
+		text(_body, "%s Lv.%d  %s" % [Game.upg_def(id)["name"], Game.upg_level(id), Game.upg_text(id)], Vector2(26 + (i % 2) * 296, 244 + (i / 2) * 18), Color.WHITE, 290)
+
+
+func _arena() -> Node:
+	var s := _scene()
+	return s if s != null and s.has_method("challenge") else null
+
+
+## 1-1(0) ~ 3-10(29) 사냥터로 곧바로 간다(진행 기록도 그 스테이지로)
+func goto_stage(i: int) -> void:
+	last = "사냥터 %s로 이동" % Game.arena_code(i)
+	Game.test("admin", last)
+	Game.arena_best = maxi(Game.arena_best, i)
+	close()
+	Game.start_arena(i)
+
+
+## 사냥터에서 지금 스테이지 보스를 바로 부른다(이미 보스전이면 그대로)
+func summon_stage_boss() -> String:
+	var ar := _arena()
+	if ar == null:
+		Game.feed.emit("사냥터에서만 사용 가능합니다", Color(1.0, 0.6, 0.5))
+		return "사냥터에서만 사용 가능합니다"
+	if ar.mode == "boss":
+		return "이미 보스전 중이다"
+	if not ar.challenge():
+		return "지금은 소환할 수 없다(%s)" % ar.mode
+	return "%s 보스 소환: %s" % [Game.arena_code(), String(ar._boss.get("name", ""))]
+
+
+## 성장 카드 5종에 n레벨씩(골드는 쓰지 않는다). 공격 속도는 상한에서 멈춘다. 늘린 레벨 합
+func upgrade_all(n: int) -> int:
+	var total := 0
+	for id in Game.UPG_IDS:
+		var before := Game.upg_level(id)
+		Game.upgrades[id] = before + n
+		if id == "aspd":
+			var cap_lv := int(ceil(float(Game.upg_def("aspd")["cap"]) / float(Game.upg_def("aspd")["per_level"])))
+			Game.upgrades[id] = maxi(before, mini(before + n, cap_lv)) if before < cap_lv else before
+			total += n      # 상한에 막혀도 '눌렀다'는 기준으로 센다(실제 레벨은 상한)
+			continue
+		total += Game.upg_level(id) - before
+	var p := _player()
+	if p != null and p.get("hp") != null:
+		p.hp = Game.max_hp()
+	return total
+
+
+func reset_upgrades() -> String:
+	for id in Game.UPG_IDS:
+		Game.upgrades[id] = 0
+	return "성장 카드 5종 Lv.0"
+
+
+func _toggle_arena(which: String) -> void:
+	var ar := _arena()
+	if which == "hunt":
+		if ar != null:
+			ar.toggle_hunt()
+		else:
+			Game.auto_hunt = not Game.auto_hunt
+	else:
+		if ar != null:
+			ar.toggle_auto_boss()
+		else:
+			Game.auto_boss = not Game.auto_boss
+	_done("자동 사냥 %s · 보스 자동 %s" % ["ON" if Game.auto_hunt else "OFF", "ON" if Game.auto_boss else "OFF"])
 
 
 func preview_warning() -> void:
